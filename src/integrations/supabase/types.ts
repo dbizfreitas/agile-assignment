@@ -77,8 +77,39 @@ export type Database = {
         }
         Relationships: []
       }
+      allocation_categories: {
+        Row: {
+          color: string
+          created_at: string
+          id: string
+          jira_project: string
+          name: string
+          position: number
+          tipos: Database["public"]["Enums"]["allocation_tipo"][]
+        }
+        Insert: {
+          color: string
+          created_at?: string
+          id?: string
+          jira_project: string
+          name: string
+          position?: number
+          tipos?: Database["public"]["Enums"]["allocation_tipo"][]
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          id?: string
+          jira_project?: string
+          name?: string
+          position?: number
+          tipos?: Database["public"]["Enums"]["allocation_tipo"][]
+        }
+        Relationships: []
+      }
       allocations: {
         Row: {
+          category_id: string | null
           created_at: string
           dev_id: string
           id: string
@@ -95,6 +126,7 @@ export type Database = {
           week_start: number | null
         }
         Insert: {
+          category_id?: string | null
           created_at?: string
           dev_id: string
           id?: string
@@ -111,6 +143,7 @@ export type Database = {
           week_start?: number | null
         }
         Update: {
+          category_id?: string | null
           created_at?: string
           dev_id?: string
           id?: string
@@ -127,6 +160,13 @@ export type Database = {
           week_start?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "allocations_category_project_fkey"
+            columns: ["category_id", "jira_project"]
+            isOneToOne: false
+            referencedRelation: "allocation_categories"
+            referencedColumns: ["id", "jira_project"]
+          },
           {
             foreignKeyName: "allocations_dev_id_fkey"
             columns: ["dev_id"]
