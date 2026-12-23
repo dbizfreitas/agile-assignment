@@ -3,6 +3,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { sanitizeTickets, type Allocation, type Dev, type Sprint, type Team } from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
 
+/** Teto de linhas por resposta do PostgREST. */
+export const PAGE_SIZE = 1000;
+
 /**
  * Leituras compartilhadas entre telas: `teams` e `devs` por BoardGrid, DevDialog
  * e TeamsDialog (#109); `sprints` por BoardGrid e relatório (#4).
@@ -69,16 +72,29 @@ export function useAllocationsQuery(project: JiraProjectKey) {
   return useQuery({
     queryKey: ["board", "allocations", project],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("allocations")
-        .select("*")
-        .eq("jira_project", project)
-        .order("position");
-      if (error) throw error;
+      // Em páginas: o PostgREST corta a resposta em 1000 linhas sem avisar.
+      // O desempate por `id` impede que um card se repita ou suma entre páginas.
+      const fetchPage = async (from: number) => {
+        const { data, error } = await supabase
+          .from("allocations")
+          .select("*")
+          .eq("jira_project", project)
+          .order("position")
+          .order("id")
+          .range(from, from + PAGE_SIZE - 1);
+        if (error) throw error;
+        return data;
+      };
+      const rows = await fetchPage(0);
+      while (rows.length > 0 && rows.length % PAGE_SIZE === 0) {
+        const page = await fetchPage(rows.length);
+        if (page.length === 0) break;
+        rows.push(...page);
+      }
       // `tickets` é jsonb (tipado como `Json` pelo codegen do Supabase) — cada
       // linha passa por `sanitizeTickets` para nunca expor `key: null` (dado
       // legado do backfill) ao resto da UI.
-      return (data ?? []).map((a) => ({
+      return rows.map((a) => ({
         ...a,
         tickets: sanitizeTickets(a.tickets),
       })) as unknown as Allocation[];

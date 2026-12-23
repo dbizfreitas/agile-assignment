@@ -10,7 +10,7 @@ export type ReportSearch = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const uuid = (raw: unknown) => (typeof raw === "string" && UUID.test(raw) ? raw : undefined);
+export const uuid = (raw: unknown) => (typeof raw === "string" && UUID.test(raw) ? raw : undefined);
 
 /** Valor inválido vira ausente e nunca lança, como em `parseBoardSearch`. */
 export function parseReportSearch(search: Record<string, unknown>): ReportSearch {
