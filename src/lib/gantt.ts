@@ -134,14 +134,15 @@ function devItems(
   });
 }
 
-/** Trechos contínuos: mesmo título e tipo, um começando na semana seguinte ao fim do outro. */
-function runs(items: Item[]): Item[][] {
+/** Trechos contínuos: mesmo título, tipo e categoria, um começando na semana seguinte ao fim do outro. */
+function runs(items: Item[], categoryKey: (a: Allocation) => string): Item[][] {
   const groups = new Map<string, Item[][]>();
   const sorted = [...items].sort(
     (a, b) => a.from - b.from || b.to - a.to || a.allocation.position - b.allocation.position,
   );
   for (const item of sorted) {
-    const key = `${item.allocation.tipo}:${normalizeSearchText(item.allocation.title)}`;
+    const { tipo, title } = item.allocation;
+    const key = JSON.stringify([tipo, categoryKey(item.allocation), normalizeSearchText(title)]);
     const list = groups.get(key) ?? [];
     groups.set(key, list);
     const run = list.find((r) => r[r.length - 1]!.to + 1 === item.from);
@@ -183,6 +184,7 @@ export function buildRows(
   quarters: GanttQuarter[],
   devs: Dev[],
   allocations: Allocation[],
+  categoryKey: (a: Allocation) => string,
 ): Map<string, GanttRow[]> {
   // Colunas de cada sprint: a posição global e a posição dentro do trimestre.
   const localFrom = new Map(
@@ -206,7 +208,7 @@ export function buildRows(
   const result = new Map<string, GanttRow[]>(quarters.map((q) => [q.key, []]));
   for (const dev of devs) {
     const bars = new Map<string, GanttBar[]>();
-    for (const run of runs(devItems(columns, byDev.get(dev.id) ?? []))) {
+    for (const run of runs(devItems(columns, byDev.get(dev.id) ?? []), categoryKey)) {
       const chunks = splitByQuarter(run);
       chunks.forEach((chunk, i) => {
         const first = chunk[0]!;

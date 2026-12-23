@@ -1,8 +1,9 @@
 import { ChevronLeft, ChevronRight, CircleCheck, CircleDashed } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatRange, hasSpecStatus, statusInfo, tipoInfo, type Allocation } from "@/lib/board";
+import { categoryOf, type AllocationCategory } from "@/lib/categories";
 import type { GanttBar, GanttQuarter, GanttSegment } from "@/lib/gantt";
-import { categoryFor, TIPO_ICON } from "./category";
+import { TIPO_ICON } from "./category";
 import { DEV_COL_PX } from "./layout";
 
 /** Semanas do segmento dentro da própria sprint: `sem. 1–2`. */
@@ -14,6 +15,7 @@ function segmentWeeks(quarter: GanttQuarter, segment: GanttSegment) {
 
 export function GanttBarView({
   bar,
+  categories,
   quarter,
   row,
   selected,
@@ -24,6 +26,7 @@ export function GanttBarView({
   onEdit,
 }: {
   bar: GanttBar;
+  categories: AllocationCategory[];
   quarter: GanttQuarter;
   /** Linha da grade da faixa desta barra. */
   row: number;
@@ -35,7 +38,10 @@ export function GanttBarView({
   onSelect: (barId: string, allocationId: string) => void;
   onEdit: (a: Allocation) => void;
 }) {
-  const category = categoryFor(bar.tipo);
+  // Os segmentos de uma barra têm a mesma categoria; basta um ter sido
+  // escolhido no card para o nome aparecer.
+  const category = categoryOf(bar.segments[0]!.allocation, categories);
+  const chosen = bar.segments.some((s) => categoryOf(s.allocation, categories).chosen);
   const TipoIcon = TIPO_ICON[bar.tipo];
   const specified = bar.segments.every((s) => s.allocation.status === "especificada");
   const StatusIcon = specified ? CircleCheck : CircleDashed;
@@ -46,6 +52,7 @@ export function GanttBarView({
   const label = [
     bar.title,
     tipoInfo(bar.tipo).label,
+    category.name,
     hasSpecStatus(bar.tipo) ? (specified ? "Especificada" : "Não especificada") : null,
     period,
     bar.continuesBefore ? "continua do trimestre anterior" : null,
@@ -105,7 +112,10 @@ export function GanttBarView({
             {hasSpecStatus(bar.tipo) ? (
               <StatusIcon aria-hidden className="size-3.5 shrink-0" />
             ) : null}
-            <span className="min-w-0 truncate">{bar.title}</span>
+            <span className="min-w-0 truncate">
+              {bar.title}
+              {chosen ? <span className="text-xs"> · {category.name}</span> : null}
+            </span>
           </span>
           {bar.continuesAfter ? (
             <ChevronRight aria-hidden className="ml-auto size-3.5 shrink-0" />
@@ -115,7 +125,7 @@ export function GanttBarView({
       <TooltipContent className="pointer-events-none max-w-xs break-words">
         <span className="block font-semibold">{bar.title}</span>
         <span className="block">
-          {category.label} · {tipoInfo(bar.tipo).label}
+          {category.name} · {tipoInfo(bar.tipo).label}
         </span>
         <span className="block">{period}</span>
         {bar.segments.map((s) => (

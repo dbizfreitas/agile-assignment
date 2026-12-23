@@ -66,6 +66,8 @@ export type Allocation = {
    */
   week_start: number | null;
   week_end: number | null;
+  /** Categoria escolhida (#12); nulo = a padrão do tipo. */
+  category_id: string | null;
 };
 
 /**

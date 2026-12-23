@@ -20,6 +20,10 @@ const FK_MESSAGES: { constraint: string; message: string }[] = [
     message: "Este time já tem pessoas; não é possível trocar o projeto dele.",
   },
   {
+    constraint: "allocations_category_project_fkey",
+    message: "Esta categoria foi excluída. Recarregue a página.",
+  },
+  {
     // .from("teams").delete() direto, fora da RPC — a RPC valida antes e nunca chega aqui.
     constraint: "devs_team_id_fkey",
     message: "Este time tem pessoas; escolha para qual time elas devem ir antes de excluí-lo.",
@@ -32,6 +36,10 @@ const FK_MESSAGES: { constraint: string; message: string }[] = [
 // mover a pessoa de time — o caso do DevDialog, não o de quem edita um card.
 // Todas indicam dado velho na tela: algo mudou em outra aba ou por outra pessoa.
 const ALLOCATION_FK_MESSAGES: { constraint: string; message: string }[] = [
+  {
+    constraint: "allocations_category_project_fkey",
+    message: "Esta categoria foi excluída. Recarregue a página.",
+  },
   {
     constraint: "allocations_dev_project_fkey",
     message: "Esta pessoa não está mais neste projeto. Recarregue a página.",
@@ -82,6 +90,13 @@ export function boardErrorMessage(error: unknown, context?: BoardErrorContext): 
   if (code === "W3001") return "Time ou pessoa não encontrado. Recarregue a página.";
 
   if (code && TEAM_CODES[code]) return TEAM_CODES[code];
+
+  // W6001: o diálogo já bloqueia o botão; cobre lista desatualizada.
+  if (code === "W6001") return "Categoria padrão de um tipo não pode ser excluída.";
+
+  if (code === "23505" && haystack.includes("allocation_categories_project_name_key")) {
+    return "Já existe uma categoria com este nome neste projeto.";
+  }
 
   if (code === "23503") {
     const specific =

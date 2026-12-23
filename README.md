@@ -110,3 +110,9 @@ bloqueado (AADSTS500213).
 `20261223121000_security_invariants_allocation_audit.sql` (nessa ordem), depois
 rodar `supabase/tests/allocation_audit_log_smoke.sql`. Aplique **antes** do
 merge; o histórico de alocações começa nesse momento.
+
+**Categorias de alocação (issue #12):** aplicar
+`supabase/migrations/20261224120000_allocation_categories.sql` e
+`20261224121000_security_invariants_allocation_categories.sql` (nessa ordem),
+depois rodar `supabase/tests/allocation_categories_smoke.sql`. Aplique **antes**
+do merge.

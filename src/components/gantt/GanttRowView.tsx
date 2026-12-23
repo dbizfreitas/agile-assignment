@@ -8,6 +8,7 @@ import {
   type Dev,
   type Team,
 } from "@/lib/board";
+import type { AllocationCategory } from "@/lib/categories";
 import type { GanttQuarter, GanttRow } from "@/lib/gantt";
 import { GanttBarView } from "./GanttBarView";
 import { gridColumns, HATCH } from "./layout";
@@ -15,6 +16,7 @@ import { gridColumns, HATCH } from "./layout";
 export type GanttSelection = { barId: string; allocationId: string };
 
 export type GanttRowActions = {
+  categories: AllocationCategory[];
   matches: (a: Allocation) => boolean;
   canEdit: boolean;
   onEditAllocation: (a: Allocation) => void;
@@ -34,6 +36,7 @@ export function GanttRowView({
   team,
   selection,
   onSelect,
+  categories,
   matches,
   canEdit,
   onEditAllocation,
@@ -196,6 +199,7 @@ export function GanttRowView({
           <GanttBarView
             key={bar.id}
             bar={bar}
+            categories={categories}
             quarter={quarter}
             row={bar.lane + 2}
             selected={selected}

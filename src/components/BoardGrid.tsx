@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { CategoriesDialog } from "@/components/CategoriesDialog";
 import { GanttView } from "@/components/gantt/GanttView";
 import { sprintQuarterYear } from "@/lib/gantt";
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,7 @@ import {
   Search,
   UserPlus,
   Users,
+  Tags,
 } from "lucide-react";
 import {
   accentClassFor,
@@ -63,6 +65,7 @@ import { boardErrorMessage } from "@/lib/board-errors";
 import { ticketUrlProblem } from "@/lib/tickets";
 import {
   useAllocationsQuery,
+  useCategoriesQuery,
   useDevsQuery,
   useSprintsQuery,
   useTeamsQuery,
@@ -150,6 +153,7 @@ export function BoardGrid({
     sprint: null,
   });
   const [teamsDialog, setTeamsDialog] = useState(false);
+  const [categoriesDialog, setCategoriesDialog] = useState(false);
   // Reordenação de colunas por arraste (#83).
   const [draggingDevId, setDraggingDevId] = useState<string | null>(null);
   const [columnDrop, setColumnDrop] = useState<{
@@ -212,6 +216,9 @@ export function BoardGrid({
 
   const sprintsQ = useSprintsQuery(project);
   const allocQ = useAllocationsQuery(project);
+  // Fora de `loading`: sem a lista (carregando ou com erro) o Gantt usa as
+  // cores de reserva.
+  const categoriesQ = useCategoriesQuery(project);
 
   // Memoizados: `?? []` sozinho cria um array novo a cada render enquanto a
   // query não tem dado, e isso invalidaria os useMemo que dependem deles.
@@ -242,6 +249,7 @@ export function BoardGrid({
   );
 
   const allocations = useMemo(() => allocQ.data ?? [], [allocQ.data]);
+  const categories = useMemo(() => categoriesQ.data ?? [], [categoriesQ.data]);
 
   // O projeto do cartão é recalculado pelo trigger a cada movimento, e
   // allocations_sprint_project_fkey valida o destino. As semanas vêm cortadas
@@ -313,6 +321,7 @@ export function BoardGrid({
         tickets: allocation.tickets,
         status: allocation.status,
         tipo: allocation.tipo,
+        category_id: allocation.category_id,
         notes: allocation.notes,
         // Semanas mantidas se existirem na sprint de destino (#91).
         ...clampWeeksToSprint(allocation, nextSprint),
@@ -550,6 +559,9 @@ export function BoardGrid({
                 <Button size="sm" variant="secondary" onClick={() => setTeamsDialog(true)}>
                   <Users className="size-4" /> Times
                 </Button>
+                <Button size="sm" variant="secondary" onClick={() => setCategoriesDialog(true)}>
+                  <Tags className="size-4" /> Categorias
+                </Button>
                 <Button
                   size="sm"
                   variant="secondary"
@@ -727,6 +739,7 @@ export function BoardGrid({
                 teams={teams}
                 allocations={allocations}
                 year={ganttYear}
+                categories={categories}
                 matches={matches}
                 canEdit={canEdit}
                 onEditAllocation={(a) => {
@@ -1048,6 +1061,12 @@ export function BoardGrid({
           onOpenChange={(o) => setSprintDialog({ open: o, sprint: o ? sprintDialog.sprint : null })}
         />
         <TeamsDialog open={teamsDialog} project={project} onOpenChange={setTeamsDialog} />
+        <CategoriesDialog
+          open={categoriesDialog}
+          project={project}
+          allocations={allocations}
+          onOpenChange={setCategoriesDialog}
+        />
       </div>
     </TooltipProvider>
   );

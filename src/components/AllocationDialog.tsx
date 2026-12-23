@@ -45,6 +45,8 @@ import {
 } from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
 import type { AllocationDraft } from "@/lib/allocation-draft";
+import { defaultCategory } from "@/lib/categories";
+import { useCategoriesQuery } from "@/hooks/use-board-queries";
 import { boardErrorMessage } from "@/lib/board-errors";
 import {
   extractJiraKey,
@@ -62,6 +64,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 // O Radix Select não aceita `value=""`, então "Sem semana" usa um sentinela.
 const NO_WEEK = "none";
+const DEFAULT_CATEGORY = "default";
 
 export function AllocationDialog({
   draft,
@@ -94,6 +97,11 @@ export function AllocationDialog({
   const [notes, setNotes] = useState("");
   const [weekStart, setWeekStart] = useState<number | null>(null);
   const [weekEnd, setWeekEnd] = useState<number | null>(null);
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  // `undefined` enquanto a lista não carrega: o campo some e o card mantém o
+  // que está no banco.
+  const categories = useCategoriesQuery(project).data;
+  const knownCategory = categories?.find((c) => c.id === categoryId) ?? null;
   const [confirming, setConfirming] = useState(false);
   const ticketsListRef = useRef<HTMLDivElement>(null);
   const prevTicketsCount = useRef(0);
@@ -118,6 +126,7 @@ export function AllocationDialog({
     setStatus(draft.status ?? "nao_especificada");
     setTipo(draft.tipo ?? "planejado");
     setNotes(draft.notes ?? "");
+    setCategoryId(draft.category_id ?? null);
     // Sprint editada depois pode ter menos semanas que o card guarda: exibe o
     // valor já cortado (salvar grava o cortado).
     const weeks = sprint
@@ -278,10 +287,21 @@ export function AllocationDialog({
         week_start: weekStart,
         week_end: weekStart == null ? null : (weekEnd ?? weekStart),
       };
+      // Id que a lista não conhece vale como padrão. Se a pessoa não mexeu, não
+      // grava: a categoria pode ter sido criada em outra aba (a excluída o banco
+      // já anulou).
+      const untouchedUnknown =
+        categoryId != null && !knownCategory && categoryId === draft.category_id;
+      const category =
+        categories && !untouchedUnknown ? { category_id: knownCategory?.id ?? null } : {};
       const res = draft.id
-        ? await supabase.from("allocations").update(payload).eq("id", draft.id)
+        ? await supabase
+            .from("allocations")
+            .update({ ...payload, ...category })
+            .eq("id", draft.id)
         : await supabase.from("allocations").insert({
             ...payload,
+            ...category,
             sprint_id: draft.sprint_id,
             dev_id: draft.dev_id,
             jira_project: project,
@@ -309,6 +329,7 @@ export function AllocationDialog({
     if (status !== (draft.status ?? "nao_especificada")) return true;
     if (tipo !== (draft.tipo ?? "planejado")) return true;
     if ((notes.trim() || null) !== (draft.notes ?? null)) return true;
+    if (categoryId !== (draft.category_id ?? null)) return true;
     if (weekStart !== (draft.week_start ?? null)) return true;
     if (weekStart != null && (weekEnd ?? weekStart) !== (draft.week_end ?? draft.week_start))
       return true;
@@ -455,6 +476,36 @@ export function AllocationDialog({
                 </Select>
               </div>
             </div>
+
+            {categories ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="alloc-category">Categoria</Label>
+                <Select
+                  value={knownCategory?.id ?? DEFAULT_CATEGORY}
+                  onValueChange={(v) => setCategoryId(v === DEFAULT_CATEGORY ? null : v)}
+                >
+                  <SelectTrigger id="alloc-category">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={DEFAULT_CATEGORY}>
+                      Padrão do tipo ({defaultCategory(tipo, categories).name})
+                    </SelectItem>
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        <span className="flex items-center gap-2">
+                          <span
+                            className="size-2 rounded-full"
+                            style={{ backgroundColor: c.color }}
+                          />
+                          {c.name}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
 
             {weeks.length > 0 ? (
               <div className="grid grid-cols-2 gap-3">
