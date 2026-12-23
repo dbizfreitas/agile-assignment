@@ -7,16 +7,25 @@ import {
   Filter,
   LoadError,
   Message,
+  Notice,
   PeriodFilters,
 } from "@/components/relatorio/ReportControls";
 import { Button } from "@/components/ui/button";
 import { useReportScope } from "@/hooks/use-report-scope";
+import type { Dev } from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
 import type { PersonSearch } from "@/lib/relatorio/demand-search";
 import { allocatedCards } from "@/lib/relatorio/effort";
 import { buildPersonReport } from "@/lib/relatorio/people";
+import { cn } from "@/lib/utils";
 
 const ALL = "todas";
+
+/**
+ * A tabela é mais larga que a tela: os blocos de texto ficam presos à esquerda
+ * e na largura visível, para não sumirem na rolagem lateral.
+ */
+const TEXT_BLOCK = "sticky left-4 w-[calc(100vw-3rem)] max-w-5xl";
 
 export function PessoasView({
   project,
@@ -47,6 +56,14 @@ export function PessoasView({
     return allocatedCards(own, range).filter((c) => c.noWeek).length;
   }, [allocations, range, person]);
 
+  // Homônimos ganham o time ao lado do nome.
+  const nameOf = (dev: Dev) => {
+    const repeated = scope.devs.some((d) => d.id !== dev.id && d.name === dev.name);
+    const team = scope.teams.find((t) => t.id === dev.team_id);
+    return repeated && team ? `${dev.name} (${team.name})` : dev.name;
+  };
+  const hasOverlap = people.some((p) => p.days < p.demands.reduce((sum, d) => sum + d.days, 0));
+
   const renderBody = () => {
     if (scope.hasError) return <LoadError onRetry={scope.retry} />;
     if (scope.isLoading) return <Message>Carregando relatório…</Message>;
@@ -66,8 +83,14 @@ export function PessoasView({
       <>
         {people.length > 0 ? (
           <>
-            <div className="flex max-w-5xl flex-col gap-2 empty:hidden">
+            <div className={cn(TEXT_BLOCK, "flex flex-col gap-2 empty:hidden")}>
               <DataNotices openCodes={scope.openCodes} noWeekCards={noWeekCards} />
+              {hasOverlap ? (
+                <Notice>
+                  Quem esteve em mais de uma demanda no mesmo dia tem total menor que a soma das
+                  linhas.
+                </Notice>
+              ) : null}
             </div>
             <PersonTable
               people={people}
@@ -81,8 +104,8 @@ export function PessoasView({
           <Message>Nenhuma alocação no período escolhido.</Message>
         )}
         {idle.length > 0 ? (
-          <p className="max-w-5xl text-sm">
-            Sem alocação no período: {idle.map((d) => d.name).join(", ")}.
+          <p className={cn(TEXT_BLOCK, "text-sm")}>
+            Sem alocação no período: {idle.map(nameOf).join(", ")}.
           </p>
         ) : null}
         {people.length > 0 ? <HowItWorks /> : null}
@@ -115,7 +138,7 @@ export function PessoasView({
               options={[
                 { value: ALL, label: "Todas" },
                 ...scope.devs
-                  .map((d) => ({ value: d.id, label: d.name }))
+                  .map((d) => ({ value: d.id, label: nameOf(d) }))
                   .sort((a, b) => a.label.localeCompare(b.label, "pt-BR")),
               ]}
             />
@@ -125,7 +148,7 @@ export function PessoasView({
 
       {/* `relative`: sem ele, os textos `sr-only` da tabela alargam a página inteira. */}
       <main className="relative min-h-0 flex-1 overflow-auto">
-        <div className="flex flex-col gap-4 p-4">{renderBody()}</div>
+        <div className="flex w-max min-w-full flex-col gap-4 p-4">{renderBody()}</div>
       </main>
     </div>
   );
@@ -133,7 +156,7 @@ export function PessoasView({
 
 function HowItWorks() {
   return (
-    <section className="max-w-5xl rounded-lg border border-border p-4 text-sm">
+    <section className={cn(TEXT_BLOCK, "rounded-lg border border-border p-4 text-sm")}>
       <h2 className="font-semibold">Como é calculado</h2>
       <p className="mt-1">
         Os números são de alocação, não de horas trabalhadas nem de desempenho.
