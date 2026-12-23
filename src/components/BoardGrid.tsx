@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -113,6 +113,7 @@ export function BoardGrid({
   project,
   filters,
   onFiltersChange,
+  toolbarExtra,
 }: {
   canEdit: boolean;
   /**
@@ -133,6 +134,8 @@ export function BoardGrid({
    */
   filters: BoardSearch;
   onFiltersChange: (patch: Partial<BoardSearch>) => void;
+  /** Conteúdo extra no fim da primeira linha da toolbar; o embed não passa. */
+  toolbarExtra?: ReactNode;
 }) {
   const qc = useQueryClient();
   const [draft, setDraft] = useState<AllocationDraft | null>(null);
@@ -589,6 +592,8 @@ export function BoardGrid({
                 ) : null}
               </div>
             ) : null}
+
+            {toolbarExtra}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-4 py-2">

@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { History } from "lucide-react";
 import { BoardGrid } from "@/components/BoardGrid";
 import { useShell } from "@/components/shell/shell-context";
+import { Button } from "@/components/ui/button";
 import { parseBoardSearch, type BoardSearch } from "@/lib/board-search";
 
 const DESCRIPTION =
@@ -59,6 +61,13 @@ function AlocacoesPage() {
       filters={filters}
       onFiltersChange={onFiltersChange}
       key={project}
+      toolbarExtra={
+        <Button size="sm" variant="ghost" className="ml-auto" asChild>
+          <Link to="/alocacoes/relatorio">
+            <History className="size-4" /> Relatório de mudanças
+          </Link>
+        </Button>
+      }
     />
   );
 }

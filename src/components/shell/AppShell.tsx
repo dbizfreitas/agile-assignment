@@ -79,7 +79,7 @@ export function AppShell({
                 id={`tab-${tab.id}`}
                 role="tab"
                 to={tab.to}
-                activeOptions={{ exact: true }}
+                activeOptions={{ exact: false }}
                 activeProps={{
                   "aria-selected": true,
                   className: `${TAB_BASE} bg-primary/15 text-foreground`,
