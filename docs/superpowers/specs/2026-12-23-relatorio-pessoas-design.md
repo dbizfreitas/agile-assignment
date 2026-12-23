@@ -1,6 +1,6 @@
 # Relatório por pessoa: em quais demandas cada um esteve
 
-Issue: [dbizfreitas/agile-assignment#5](https://github.com/dbizfreitas/agile-assignment/issues/5). Decisões propostas em 23/12/2026; as marcadas com ⚠ esperam a confirmação de Diego.
+Issue: [dbizfreitas/agile-assignment#5](https://github.com/dbizfreitas/agile-assignment/issues/5). Decisões propostas em 23/12/2026 e aceitas por Diego.
 
 ## Objetivo
 
@@ -12,14 +12,14 @@ Mostrar, por pessoa, em quais demandas ela esteve alocada, em quantas sprints e 
 
 Sim, e a #9 já entregou o cálculo de que ela depende. O quadro já mostra pessoa × sprint; o que falta nele, e justifica a tela, são as **somas**: sprints e dias por demanda, e total por pessoa e categoria. O desenho parte daí.
 
-| Ponto da issue | Problema | Tratamento |
-|---|---|---|
-| "Semana = 5 dias úteis" | A #9 conta datas úteis | Usar a regra da #9. Em semanas cheias, o resultado é igual |
-| "Os dois relatórios fecharem entre si" | Os totais usam regras diferentes para cards simultâneos | Fecham assim: a soma de uma demanda entre as pessoas é igual aos dias-dev dela na #9. A soma dos totais por pessoa é igual ao total da #9 menos os dias-dev sobrepostos |
-| Categorias | A issue sugere os quatro tipos do app; a #9 usa três seções | ⚠ Usar as três seções da #9, para os dois relatórios falarem a mesma língua |
-| Tabela com as demandas dentro das células | Repetiria o quadro com os eixos trocados, e as quantidades precisariam de outra tabela | Uma linha por demanda dentro de cada pessoa. A célula mostra os dias naquela sprint |
-| "Conferem com a planilha" | A comparação foi dispensada na #9 | ⚠ Dispensar aqui também. O fechamento com a #9 é testado no lugar |
-| #6, #12 e #153 | Citadas como relacionadas | Não bloqueiam |
+| Ponto da issue                            | Problema                                                                               | Tratamento                                                                                                                                                              |
+| ----------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Semana = 5 dias úteis"                   | A #9 conta datas úteis                                                                 | Usar a regra da #9. Em semanas cheias, o resultado é igual                                                                                                              |
+| "Os dois relatórios fecharem entre si"    | Os totais usam regras diferentes para cards simultâneos                                | Fecham assim: a soma de uma demanda entre as pessoas é igual aos dias-dev dela na #9. A soma dos totais por pessoa é igual ao total da #9 menos os dias-dev sobrepostos |
+| Categorias                                | A issue sugere os quatro tipos do app; a #9 usa três seções                            | Usar as três seções da #9, para os dois relatórios falarem a mesma língua                                                                                               |
+| Tabela com as demandas dentro das células | Repetiria o quadro com os eixos trocados, e as quantidades precisariam de outra tabela | Uma linha por demanda dentro de cada pessoa. A célula mostra os dias naquela sprint                                                                                     |
+| "Conferem com a planilha"                 | A comparação foi dispensada na #9                                                      | Dispensar aqui também. O fechamento com a #9 é testado no lugar                                                                                                         |
+| #6, #12 e #153                            | Citadas como relacionadas                                                              | Não bloqueiam                                                                                                                                                           |
 
 ## Regras de cálculo
 

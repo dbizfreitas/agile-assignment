@@ -33,18 +33,25 @@
 ### Task 1: Cálculo
 
 **Files:**
+
 - Create: `src/lib/relatorio/people.ts`
 - Modify: `src/lib/relatorio/effort.ts`
 
 **Interfaces:**
+
 - Produces:
 
 ```ts
 // effort.ts — SECTIONS ganha `short`: "Bugs/Sustentação", "Produto", "Não produtivo"
 export type AllocatedCard = {
-  allocation: Allocation; sprint: Sprint; section: SectionKey;
+  allocation: Allocation;
+  sprint: Sprint;
+  section: SectionKey;
   /** Título normalizado: identifica a demanda dentro da seção. */
-  demandKey: string; label: string; days: string[]; noWeek: boolean;
+  demandKey: string;
+  label: string;
+  days: string[];
+  noWeek: boolean;
 };
 /** Cards com ao menos um dia útil, das sprints mais antigas para as mais novas. */
 export function allocatedCards(allocations: Allocation[], sprints: Sprint[]): AllocatedCard[];
@@ -52,18 +59,26 @@ export function allocatedCards(allocations: Allocation[], sprints: Sprint[]): Al
 // people.ts
 export type SprintCell = { days: number; noWeek: boolean };
 export type PersonDemand = {
-  section: SectionKey; key: string; label: string; days: number; sprintCount: number;
+  section: SectionKey;
+  key: string;
+  label: string;
+  days: number;
+  sprintCount: number;
   bySprint: Map<string, SprintCell>; // chave: sprint.id; sem dias = ausente
 };
 export type PersonReport = {
-  devId: string; days: number; sprintCount: number;
+  devId: string;
+  days: number;
+  sprintCount: number;
   bySection: { section: SectionKey; days: number }[]; // ordem de SECTIONS, sem zeros
   bySprint: Map<string, SprintCell>;
   demands: PersonDemand[];
 };
 /** Na ordem de `devIds`; quem não tem dias no período fica de fora. */
 export function buildPersonReport(
-  allocations: Allocation[], sprints: Sprint[], devIds: string[],
+  allocations: Allocation[],
+  sprints: Sprint[],
+  devIds: string[],
 ): PersonReport[];
 ```
 
@@ -71,16 +86,16 @@ export function buildPersonReport(
 - [ ] **Step 2:** extrair `allocatedCards` de `buildDemandReport`, que passa a usá-la. Os testes do Step 1 continuam passando, sem edição.
 - [ ] **Step 3: teste de `buildPersonReport`**, com sprints de 15 dias úteis:
 
-| Entrada | Esperado |
-|---|---|
-| "VEE" nas sprints 1 e 2 (sem semana) e na 3 (semana 1) | 1 demanda, 3 sprints, 35 dias; células 15, 15 e 5; `noWeek` só nas duas primeiras |
-| "VEE" (`planejado`) e "Bug X" (`bug`), as duas na semana 1 | 2 demandas de 5 dias; total 5; `bySection` 5 e 5; célula total 5 |
-| Dois cards da mesma demanda, semanas 1–2 e 2–3 | 1 demanda, 15 dias, 1 sprint |
-| "vee" e "VEE " na mesma seção | 1 demanda, com o nome da sprint mais recente |
-| Mesmo título em `planejado` e `bug` | 2 demandas |
-| Produto: "B" na sprint 1 e "A" na 2; e um bug na 3 | Ordem: o bug, "B", "A" (seção, primeira data, nome) |
-| `devIds` em ordem [2, 1], com mais dias em 1 | Ordem [2, 1] |
-| Pessoa sem cards no período, ou cards de alguém fora de `devIds` | Ausentes |
+| Entrada                                                          | Esperado                                                                          |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| "VEE" nas sprints 1 e 2 (sem semana) e na 3 (semana 1)           | 1 demanda, 3 sprints, 35 dias; células 15, 15 e 5; `noWeek` só nas duas primeiras |
+| "VEE" (`planejado`) e "Bug X" (`bug`), as duas na semana 1       | 2 demandas de 5 dias; total 5; `bySection` 5 e 5; célula total 5                  |
+| Dois cards da mesma demanda, semanas 1–2 e 2–3                   | 1 demanda, 15 dias, 1 sprint                                                      |
+| "vee" e "VEE " na mesma seção                                    | 1 demanda, com o nome da sprint mais recente                                      |
+| Mesmo título em `planejado` e `bug`                              | 2 demandas                                                                        |
+| Produto: "B" na sprint 1 e "A" na 2; e um bug na 3               | Ordem: o bug, "B", "A" (seção, primeira data, nome)                               |
+| `devIds` em ordem [2, 1], com mais dias em 1                     | Ordem [2, 1]                                                                      |
+| Pessoa sem cards no período, ou cards de alguém fora de `devIds` | Ausentes                                                                          |
 
 - [ ] **Step 4: teste de fechamento**, com os dados do exemplo da #9 mais cinco pessoas com cards simultâneos:
 
@@ -97,24 +112,39 @@ export function buildPersonReport(
 ### Task 2: Filtros e partes comuns
 
 **Files:**
+
 - Create: `src/hooks/use-report-scope.ts`
 - Modify: `src/lib/relatorio/demand-search.ts`, `src/components/relatorio/ReportControls.tsx`, `src/components/relatorio/DemandasView.tsx`
 
 **Interfaces:**
+
 - Produces:
 
 ```ts
 // demand-search.ts
-export type PeriodSearch = { de?: string | undefined; ate?: string | undefined; time?: string | undefined };
+export type PeriodSearch = {
+  de?: string | undefined;
+  ate?: string | undefined;
+  time?: string | undefined;
+};
 export type PersonSearch = PeriodSearch & { pessoa?: string | undefined };
 export function parsePersonSearch(search: Record<string, unknown>): PersonSearch;
 // DemandSearch = PeriodSearch & { dias?: number | undefined }
 
 // use-report-scope.ts
-export function useReportScope(project: JiraProjectKey, filters: PeriodSearch): {
-  isLoading: boolean; hasError: boolean; retry: () => void;
-  today: string; sprints: Sprint[]; range: Sprint[]; openCodes: string[];
-  teams: Team[]; teamId: string | undefined;
+export function useReportScope(
+  project: JiraProjectKey,
+  filters: PeriodSearch,
+): {
+  isLoading: boolean;
+  hasError: boolean;
+  retry: () => void;
+  today: string;
+  sprints: Sprint[];
+  range: Sprint[];
+  openCodes: string[];
+  teams: Team[];
+  teamId: string | undefined;
   /** Do time escolhido, na ordem do quadro: time, posição, nome. */
   devs: Dev[];
   allocations: Allocation[]; // só de `devs`
@@ -122,7 +152,8 @@ export function useReportScope(project: JiraProjectKey, filters: PeriodSearch): 
 
 // ReportControls.tsx
 export function PeriodFilters(props: {
-  scope: ReturnType<typeof useReportScope>; onFiltersChange: (patch: PeriodSearch) => void;
+  scope: ReturnType<typeof useReportScope>;
+  onFiltersChange: (patch: PeriodSearch) => void;
 }): JSX.Element; // De, Até e Time
 export function Notice(props: { children: React.ReactNode }): JSX.Element;
 export function DataNotices(props: { openCodes: string[]; noWeekCards: number }): JSX.Element;
@@ -138,20 +169,27 @@ export function DataNotices(props: { openCodes: string[]; noWeekCards: number })
 ### Task 3: Tela
 
 **Files:**
+
 - Create: `src/routes/_shell/alocacoes_.pessoas.tsx`, `src/components/relatorio/PessoasView.tsx`, `src/components/relatorio/PersonTable.tsx`, `src/components/relatorio/ReportsMenu.tsx`
 - Modify: `src/routes/_shell/alocacoes.tsx`; `src/routeTree.gen.ts` é gerado pelo build
 
 **Interfaces:**
+
 - Consumes: Tasks 1 e 2.
 - Produces:
 
 ```tsx
 export function PessoasView(props: {
-  project: JiraProjectKey; filters: PersonSearch;
+  project: JiraProjectKey;
+  filters: PersonSearch;
   onFiltersChange: (patch: Partial<PersonSearch>) => void;
 }): JSX.Element;
 export function PersonTable(props: {
-  people: PersonReport[]; devs: Dev[]; teams: Team[]; sprints: Sprint[]; today: string;
+  people: PersonReport[];
+  devs: Dev[];
+  teams: Team[];
+  sprints: Sprint[];
+  today: string;
 }): JSX.Element;
 export function ReportsMenu(): JSX.Element;
 ```
