@@ -36,3 +36,10 @@ export function defaultSprint(sprints: Sprint[], today: string): Sprint | null {
   const started = ordered.filter((s) => s.start_date <= today);
   return started.find((s) => today <= s.end_date) ?? started.at(-1) ?? ordered[0] ?? null;
 }
+
+export const TIME_ZONE = "America/Sao_Paulo";
+
+/** Hoje em `YYYY-MM-DD` (é o formato do `en-CA`), no fuso do time. */
+export function todayIso(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(new Date());
+}
