@@ -114,9 +114,7 @@ export function GanttBarView({
             ) : null}
             <span className="min-w-0 truncate">
               {bar.title}
-              {chosen ? (
-                <span className="text-xs text-muted-foreground"> · {category.name}</span>
-              ) : null}
+              {chosen ? <span className="text-xs"> · {category.name}</span> : null}
             </span>
           </span>
           {bar.continuesAfter ? (
