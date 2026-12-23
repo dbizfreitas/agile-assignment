@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { GanttView } from "@/components/gantt/GanttView";
+import { sprintQuarterYear } from "@/lib/gantt";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -163,12 +165,15 @@ export function BoardGrid({
     id: string;
     side: "before" | "after";
   } | null>(null);
-  // Filtros derivados da URL. Sem `ano`, vale o ano corrente do relógio, não o
-  // da sprint mais próxima — decisão da spec.
+  // Filtros derivados da URL. No Quadro, sem `ano` vale o ano corrente do
+  // relógio, não o da sprint mais próxima — decisão da spec.
   const urlQ = filters.q ?? "";
   const statusFilter: AllocationStatus | "todos" = filters.status ?? "todos";
   const tipoFilter: AllocationTipo | "todos" = filters.tipo ?? "todos";
+  // Gantt (#12) é o padrão; sem `ano` ele mostra todos, o Quadro o corrente.
+  const view = filters.visao ?? "gantt";
   const yearFilter = filters.ano ?? new Date().getFullYear();
+  const ganttYear = filters.ano ?? null;
 
   // O input NÃO é controlado direto pela URL: o router aplica a navegação de
   // forma assíncrona (transition), então o valor voltaria atrasado e o cursor
@@ -223,6 +228,13 @@ export function BoardGrid({
     set.add(yearFilter); // o ano selecionado sempre tem opção correspondente
     return Array.from(set).sort((a, b) => b - a);
   }, [sprints, yearFilter]);
+
+  // No Gantt o ano é o do trimestre (#12), e "Todos" é o padrão.
+  const ganttYears = useMemo(() => {
+    const set = new Set(sprints.map(sprintQuarterYear));
+    if (ganttYear != null) set.add(ganttYear);
+    return Array.from(set).sort((a, b) => b - a);
+  }, [sprints, ganttYear]);
 
   const sprintsInYear = useMemo(
     () => sprints.filter((s) => getSprintYear(s) === yearFilter),
@@ -477,6 +489,16 @@ export function BoardGrid({
     },
   };
 
+  // Ano sem nenhuma sprint, pela regra de ano da visão ativa.
+  const emptyYear =
+    view === "quadro"
+      ? sprintsInYear.length === 0
+        ? yearFilter
+        : null
+      : ganttYear != null && !sprints.some((s) => sprintQuarterYear(s) === ganttYear)
+        ? ganttYear
+        : null;
+
   const loading = devsQ.isLoading || teamsQ.isLoading || sprintsQ.isLoading || allocQ.isLoading;
 
   return (
@@ -489,6 +511,26 @@ export function BoardGrid({
             logout e "Usuários" moram no cabeçalho da casca. */}
         <div className="shrink-0 border-b border-border bg-surface-2">
           <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+            <div
+              role="group"
+              aria-label="Visão"
+              className="inline-flex h-9 items-center gap-0.5 rounded-md border border-border bg-surface p-0.5"
+            >
+              {(["gantt", "quadro"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={view === v}
+                  onClick={() => onFiltersChange({ visao: v === "quadro" ? v : undefined })}
+                  className={`h-full rounded px-3 text-sm font-medium ${
+                    view === v ? "bg-primary text-primary-foreground" : "hover:bg-secondary"
+                  }`}
+                >
+                  {v === "gantt" ? "Gantt" : "Quadro"}
+                </button>
+              ))}
+            </div>
+
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -530,14 +572,17 @@ export function BoardGrid({
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-medium text-muted-foreground">Ano</span>
               <Select
-                value={String(yearFilter)}
-                onValueChange={(v) => onFiltersChange({ ano: Number(v) })}
+                value={view === "quadro" ? String(yearFilter) : String(ganttYear ?? "todos")}
+                onValueChange={(v) =>
+                  onFiltersChange({ ano: v === "todos" ? undefined : Number(v) })
+                }
               >
                 <SelectTrigger className="h-9 w-24" aria-label="Ano">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {years.map((y) => (
+                  {view === "gantt" ? <SelectItem value="todos">Todos</SelectItem> : null}
+                  {(view === "gantt" ? ganttYears : years).map((y) => (
                     <SelectItem key={y} value={String(y)}>
                       {y}
                     </SelectItem>
@@ -657,12 +702,48 @@ export function BoardGrid({
                 As alocações do {project} ainda não foram montadas.
               </p>
             )
-          ) : sprintsInYear.length === 0 ? (
+          ) : emptyYear != null ? (
             <EmptyYearState
-              year={yearFilter}
+              year={emptyYear}
               canEdit={canEdit}
               onAddSprint={() => setSprintDialog({ open: true, sprint: null })}
             />
+          ) : view === "gantt" ? (
+            visibleDevs.length === 0 ? (
+              <p className="py-20 text-center text-sm text-muted-foreground">
+                Todas as pessoas estão ocultas.{" "}
+                <button
+                  type="button"
+                  onClick={visibility.showAll}
+                  className="font-medium text-primary underline-offset-2 hover:underline"
+                >
+                  Exibir todos
+                </button>
+              </p>
+            ) : (
+              <GanttView
+                sprints={sprints}
+                devs={visibleDevs}
+                teams={teams}
+                allocations={allocations}
+                year={ganttYear}
+                matches={matches}
+                canEdit={canEdit}
+                onEditAllocation={(a) => {
+                  if (canEdit) setDraft(toDraft(a));
+                }}
+                onAddAllocation={(v) => {
+                  if (canEdit) setDraft(v);
+                }}
+                onEditSprint={(s) => {
+                  if (canEdit) setSprintDialog({ open: true, sprint: s });
+                }}
+                onEditDev={(d) => {
+                  if (canEdit) setDevDialog({ open: true, dev: d });
+                }}
+                onHideDev={visibility.hideDev}
+              />
+            )
           ) : (
             <div className="h-full w-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll">
               <div
