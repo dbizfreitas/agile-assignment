@@ -117,7 +117,11 @@ function changePhrases(before: AllocState, after: AllocState, from: string, to: 
   if (before.tipo !== after.tipo) fields.push("tipo");
   if (before.notes !== after.notes) fields.push("observações");
   if (!sameWeeks(before, after)) fields.push("semanas");
-  if (fields.length) phrases.push(`${demand}: alterou ${fields.join(", ")}`);
+  if (fields.length) {
+    const change = `alterou ${fields.join(", ")}`;
+    // A demanda já foi citada nas frases anteriores.
+    phrases.push(phrases.length ? change : `${demand}: ${change}`);
+  }
 
   return phrases;
 }
