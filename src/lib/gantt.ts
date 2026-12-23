@@ -61,7 +61,7 @@ const quarterName = (s: Sprint) => s.quarter.trim().toUpperCase();
 const quarterKey = (s: Sprint) => `${sprintQuarterYear(s)}-${quarterName(s)}`;
 
 /** Sprints com semanas válidas, em ordem cronológica. */
-function timeline(sprints: Sprint[]) {
+function sortedSprints(sprints: Sprint[]) {
   return sprints
     .map((sprint) => ({ sprint, weeks: sprintWeeks(sprint) }))
     .filter((s) => s.weeks.length > 0)
@@ -72,10 +72,37 @@ function timeline(sprints: Sprint[]) {
     );
 }
 
+/** Colunas de todas as sprints em ordem; `global` é a coluna da 1ª semana. */
+export type GanttTimeline = {
+  weeks: number;
+  sprints: { sprint: Sprint; global: number; weeks: number }[];
+};
+
+export function buildTimeline(sprints: Sprint[]): GanttTimeline {
+  let total = 0;
+  const list = sortedSprints(sprints).map(({ sprint, weeks }) => {
+    const entry = { sprint, global: total, weeks: weeks.length };
+    total += weeks.length;
+    return entry;
+  });
+  return { weeks: total, sprints: list };
+}
+
+/** Colunas globais (inclusivas) que o card ocupa na sprint dele. */
+export function globalSpan(
+  allocation: Pick<Allocation, "week_start" | "week_end">,
+  { sprint, global, weeks }: GanttTimeline["sprints"][number],
+): { from: number; to: number } {
+  const { week_start, week_end } = clampWeeksToSprint(allocation, sprint);
+  const first = week_start ?? 1;
+  const last = week_start == null ? weeks : (week_end ?? first);
+  return { from: global + first - 1, to: global + last - 1 };
+}
+
 export function buildQuarters(sprints: Sprint[]): GanttQuarter[] {
   // A entrada já vem cronológica, então a ordem de inserção é a de `start`.
   const map = new Map<string, GanttQuarter>();
-  for (const { sprint, weeks } of timeline(sprints)) {
+  for (const { sprint, weeks } of sortedSprints(sprints)) {
     const key = quarterKey(sprint);
     let q = map.get(key);
     if (!q) {
@@ -110,25 +137,21 @@ type Item = {
   localFrom: number;
 };
 
-function devItems(
-  columns: Map<string, { sprint: Sprint; global: number; local: number }>,
-  allocations: Allocation[],
-): Item[] {
+type Column = GanttTimeline["sprints"][number] & { local: number };
+
+function devItems(columns: Map<string, Column>, allocations: Allocation[]): Item[] {
   return allocations.flatMap((allocation) => {
     const at = columns.get(allocation.sprint_id);
     if (!at) return [];
-    const weeks = clampWeeksToSprint(allocation, at.sprint);
-    const first = weeks.week_start ?? 1;
-    const last =
-      weeks.week_start == null ? sprintWeeks(at.sprint).length : (weeks.week_end ?? first);
+    const { from, to } = globalSpan(allocation, at);
     return [
       {
         allocation,
         sprint: at.sprint,
         quarter: quarterKey(at.sprint),
-        from: at.global + first - 1,
-        to: at.global + last - 1,
-        localFrom: at.local + first - 1,
+        from,
+        to,
+        localFrom: at.local + from - at.global,
       },
     ];
   });
@@ -190,13 +213,13 @@ export function buildRows(
   const localFrom = new Map(
     quarters.flatMap((q) => q.sprints.map((s) => [s.sprint.id, s.from] as const)),
   );
-  const columns = new Map<string, { sprint: Sprint; global: number; local: number }>();
-  let global = 0;
   const all = quarters.flatMap((q) => q.sprints.map((s) => s.sprint));
-  for (const { sprint, weeks } of timeline(all)) {
-    columns.set(sprint.id, { sprint, global, local: localFrom.get(sprint.id)! });
-    global += weeks.length;
-  }
+  const columns = new Map<string, Column>(
+    buildTimeline(all).sprints.map((s) => [
+      s.sprint.id,
+      { ...s, local: localFrom.get(s.sprint.id)! },
+    ]),
+  );
 
   const byDev = new Map<string, Allocation[]>();
   for (const a of allocations) {

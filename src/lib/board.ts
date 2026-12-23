@@ -68,6 +68,8 @@ export type Allocation = {
   week_end: number | null;
   /** Categoria escolhida (#12); nulo = a padrão do tipo. */
   category_id: string | null;
+  /** Do banco; a exclusão por gesto (#12) confere se o card não mudou. */
+  updated_at: string;
 };
 
 /**
