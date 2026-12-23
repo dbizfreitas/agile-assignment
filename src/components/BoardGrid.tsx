@@ -63,6 +63,7 @@ import { boardErrorMessage } from "@/lib/board-errors";
 import { ticketUrlProblem } from "@/lib/tickets";
 import {
   useAllocationsQuery,
+  useCategoriesQuery,
   useDevsQuery,
   useSprintsQuery,
   useTeamsQuery,
@@ -212,6 +213,9 @@ export function BoardGrid({
 
   const sprintsQ = useSprintsQuery(project);
   const allocQ = useAllocationsQuery(project);
+  // Fora de `loading`: sem a lista (carregando ou com erro) o Gantt usa as
+  // cores de reserva.
+  const categoriesQ = useCategoriesQuery(project);
 
   // Memoizados: `?? []` sozinho cria um array novo a cada render enquanto a
   // query não tem dado, e isso invalidaria os useMemo que dependem deles.
@@ -242,6 +246,7 @@ export function BoardGrid({
   );
 
   const allocations = useMemo(() => allocQ.data ?? [], [allocQ.data]);
+  const categories = useMemo(() => categoriesQ.data ?? [], [categoriesQ.data]);
 
   // O projeto do cartão é recalculado pelo trigger a cada movimento, e
   // allocations_sprint_project_fkey valida o destino. As semanas vêm cortadas
@@ -727,6 +732,7 @@ export function BoardGrid({
                 teams={teams}
                 allocations={allocations}
                 year={ganttYear}
+                categories={categories}
                 matches={matches}
                 canEdit={canEdit}
                 onEditAllocation={(a) => {

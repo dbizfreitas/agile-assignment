@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { sanitizeTickets, type Allocation, type Dev, type Sprint, type Team } from "@/lib/board";
+import type { AllocationCategory } from "@/lib/categories";
 import type { JiraProjectKey } from "@/lib/projects";
 
 /** Teto de linhas por resposta do PostgREST. */
@@ -64,6 +65,22 @@ export function useSprintsQuery(project: JiraProjectKey) {
         .order("position");
       if (error) throw error;
       return data as Sprint[];
+    },
+  });
+}
+
+export function useCategoriesQuery(project: JiraProjectKey) {
+  return useQuery({
+    queryKey: ["board", "categories", project],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("allocation_categories")
+        .select("*")
+        .eq("jira_project", project)
+        .order("position")
+        .order("name");
+      if (error) throw error;
+      return data as AllocationCategory[];
     },
   });
 }

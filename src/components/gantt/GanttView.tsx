@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Allocation, Dev, Sprint, Team } from "@/lib/board";
+import { categoryOf, type AllocationCategory } from "@/lib/categories";
 import {
   buildQuarters,
   buildRows,
@@ -11,7 +12,6 @@ import {
   type GanttRow,
 } from "@/lib/gantt";
 import { todayIso } from "@/lib/relatorio/search";
-import { categoryFor } from "./category";
 import { GanttLegend } from "./GanttLegend";
 import { GanttQuarterSection } from "./GanttQuarterSection";
 import type { GanttRowActions, GanttSelection } from "./GanttRowView";
@@ -54,9 +54,10 @@ export function GanttView({
   // A união de barras usa TODOS os trimestres; o filtro de ano só recorta o
   // que é desenhado, para não perder o "continua" na borda do ano.
   const allQuarters = useMemo(() => buildQuarters(sprints), [sprints]);
+  const { categories } = actions;
   const rows = useMemo(
-    () => buildRows(allQuarters, devs, allocations),
-    [allQuarters, devs, allocations],
+    () => buildRows(allQuarters, devs, allocations, (a) => categoryOf(a, categories).key),
+    [allQuarters, devs, allocations, categories],
   );
   const quarters = year == null ? allQuarters : allQuarters.filter((q) => q.year === year);
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
@@ -111,9 +112,10 @@ export function GanttView({
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <GanttLegend />
+      <GanttLegend categories={categories} />
       <ContextBar
         selected={selected}
+        categories={categories}
         canEdit={actions.canEdit}
         onEdit={actions.onEditAllocation}
         onClear={() => setSelection(null)}
@@ -149,11 +151,13 @@ export function GanttView({
 /** Resumo da barra selecionada. Altura fixa, para a grade não pular. */
 function ContextBar({
   selected,
+  categories,
   canEdit,
   onEdit,
   onClear,
 }: {
   selected: Selected | null;
+  categories: AllocationCategory[];
   canEdit: boolean;
   onEdit: (a: Allocation) => void;
   onClear: () => void;
@@ -167,7 +171,7 @@ function ContextBar({
       `Selecionado — ${row.dev.name}`,
       `${quarter.label} ${quarter.year}`,
       `${first.sprint.code} · sem. ${first.week.number} → ${last.sprint.code} · sem. ${last.week.number}`,
-      categoryFor(bar.tipo).label,
+      categoryOf(bar.segments[0]!.allocation, categories).name,
     ].join(" · ");
   }
 
