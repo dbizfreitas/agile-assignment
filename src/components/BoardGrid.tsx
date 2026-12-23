@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,7 +60,12 @@ import type { BoardSearch } from "@/lib/board-search";
 import type { JiraProjectKey } from "@/lib/projects";
 import { boardErrorMessage } from "@/lib/board-errors";
 import { ticketUrlProblem } from "@/lib/tickets";
-import { useDevsQuery, useTeamsQuery } from "@/hooks/use-board-queries";
+import {
+  useAllocationsQuery,
+  useDevsQuery,
+  useSprintsQuery,
+  useTeamsQuery,
+} from "@/hooks/use-board-queries";
 import { useBoardVisibility } from "@/hooks/use-board-visibility";
 import { hiddenCount, isDevHidden } from "@/lib/board-visibility";
 import { useReorderDevs } from "@/hooks/use-reorder-devs";
@@ -193,43 +198,13 @@ export function BoardGrid({
 
   // As quatro queries são `select("*")` planas com um `.eq("jira_project", …)`
   // cada — sem `!inner`, sem query dependente: `devs` e `allocations` têm o
-  // projeto denormalizado, derivado do pai por trigger no banco. `devs` e
-  // `teams` vêm de hooks compartilhados com os diálogos (use-board-queries.ts).
+  // projeto denormalizado, derivado do pai por trigger no banco. As quatro vêm
+  // de hooks compartilhados com os diálogos e o relatório (use-board-queries.ts).
   const devsQ = useDevsQuery(project);
   const teamsQ = useTeamsQuery(project);
 
-  const sprintsQ = useQuery({
-    queryKey: ["board", "sprints", project],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("sprints")
-        .select("*")
-        .eq("jira_project", project)
-        .order("start_date")
-        .order("position");
-      if (error) throw error;
-      return data as Sprint[];
-    },
-  });
-
-  const allocQ = useQuery({
-    queryKey: ["board", "allocations", project],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("allocations")
-        .select("*")
-        .eq("jira_project", project)
-        .order("position");
-      if (error) throw error;
-      // `tickets` é jsonb (tipado como `Json` pelo codegen do Supabase) — cada
-      // linha passa por `sanitizeTickets` para nunca expor `key: null` (dado
-      // legado do backfill) ao resto da UI.
-      return (data ?? []).map((a) => ({
-        ...a,
-        tickets: sanitizeTickets(a.tickets),
-      })) as unknown as Allocation[];
-    },
-  });
+  const sprintsQ = useSprintsQuery(project);
+  const allocQ = useAllocationsQuery(project);
 
   // Memoizados: `?? []` sozinho cria um array novo a cada render enquanto a
   // query não tem dado, e isso invalidaria os useMemo que dependem deles.
@@ -974,7 +949,8 @@ export function BoardGrid({
           onOpenChange={(o) => setDevDialog({ open: o, dev: o ? devDialog.dev : null })}
         />
         <SprintDialog
-          sprint={sprintDialog.sprint}
+          // Versão viva: o estado do planejamento muda com o diálogo aberto.
+          sprint={sprints.find((s) => s.id === sprintDialog.sprint?.id) ?? sprintDialog.sprint}
           open={sprintDialog.open}
           count={sprints.length}
           sprints={sprints}
