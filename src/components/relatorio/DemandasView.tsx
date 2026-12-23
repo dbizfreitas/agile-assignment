@@ -2,13 +2,8 @@ import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { DemandTable } from "@/components/relatorio/DemandTable";
-import {
-  DataNotices,
-  LoadError,
-  Message,
-  Notice,
-  PeriodFilters,
-} from "@/components/relatorio/ReportControls";
+import { LoadError } from "@/components/LoadError";
+import { DataNotices, Message, Notice, PeriodFilters } from "@/components/relatorio/ReportControls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useReportScope } from "@/hooks/use-report-scope";
@@ -34,7 +29,8 @@ export function DemandasView({
   );
 
   const renderBody = () => {
-    if (scope.hasError) return <LoadError onRetry={scope.retry} />;
+    if (scope.hasError)
+      return <LoadError message="Não foi possível carregar o relatório." onRetry={scope.retry} />;
     if (scope.isLoading) return <Message>Carregando relatório…</Message>;
     if (range.length === 0)
       return <Message>O {project} ainda não tem sprints cadastradas.</Message>;

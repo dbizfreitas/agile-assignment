@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { toast } from "sonner";
 import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
 import { TEAM_COLORS, type Dev, type Team } from "@/lib/board";
+import { LoadError } from "@/components/LoadError";
 import { useDevsQuery, useTeamsQuery } from "@/hooks/use-board-queries";
 import type { JiraProjectKey } from "@/lib/projects";
 import { boardErrorMessage } from "@/lib/board-errors";
@@ -54,6 +55,12 @@ export function TeamsDialog({
     }
     return map;
   }, [devsQ.data]);
+
+  // As pessoas também contam: sem elas, a lista diria "0 pessoa(s)" e a exclusão
+  // trataria o time como vazio (#254).
+  const queries = [teamsQ, devsQ];
+  const failed = queries.some((q) => q.isError && !q.data);
+  const ready = queries.every((q) => q.data);
 
   const [editing, setEditing] = useState<string | null>(null); // team.id, ou "__new__"
   const [draftName, setDraftName] = useState("");
@@ -265,7 +272,14 @@ export function TeamsDialog({
         </DialogHeader>
 
         <div className="space-y-2">
-          {teams.length === 0 && editing !== NEW_TEAM ? (
+          {failed ? (
+            <LoadError
+              message="Não foi possível carregar os times."
+              onRetry={() => queries.forEach((q) => (q.isError ? void q.refetch() : undefined))}
+            />
+          ) : !ready ? (
+            <p className="text-sm text-muted-foreground">Carregando times…</p>
+          ) : teams.length === 0 && editing !== NEW_TEAM ? (
             <p className="text-sm text-muted-foreground">
               Nenhum time cadastrado no {project} ainda.
             </p>
@@ -326,7 +340,7 @@ export function TeamsDialog({
         </div>
 
         <DialogFooter className="sm:justify-between">
-          {editing === null ? (
+          {editing === null && ready ? (
             <Button variant="outline" size="sm" onClick={startNew}>
               + Novo time
             </Button>

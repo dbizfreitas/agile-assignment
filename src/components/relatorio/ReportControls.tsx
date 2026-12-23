@@ -1,5 +1,4 @@
 import { Info } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -49,18 +48,6 @@ export function Filter({
 
 export function Message({ children }: { children: React.ReactNode }) {
   return <p className="py-20 text-center text-sm text-muted-foreground">{children}</p>;
-}
-
-// Texto fixo: o erro do banco não vai para a tela.
-export function LoadError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div role="alert" className="flex flex-col items-center gap-3 py-20">
-      <p className="text-sm text-muted-foreground">Não foi possível carregar o relatório.</p>
-      <Button size="sm" variant="outline" onClick={onRetry}>
-        Tentar de novo
-      </Button>
-    </div>
-  );
 }
 
 /** Selects "De", "Até" e "Time". Só aparece com sprints no projeto. */

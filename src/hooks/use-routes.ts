@@ -22,6 +22,9 @@ export function useRoutes(userId: string | undefined) {
 
   return {
     routes: q.data ?? new Set<AppRoute>(),
-    loading: q.isLoading,
+    // Sem resposta não é "sem rotas": quem consome precisa distinguir (#255).
+    loading: q.data === undefined && !q.isError,
+    failed: q.data === undefined && q.isError,
+    refetch: q.refetch,
   };
 }

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { CategoriesDialog } from "@/components/CategoriesDialog";
+import { LoadError } from "@/components/LoadError";
 import { GanttView } from "@/components/gantt/GanttView";
 import { sprintQuarterYear } from "@/lib/gantt";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,7 @@ import {
 import { toast } from "sonner";
 import {
   CalendarPlus,
+  CloudOff,
   Copy,
   ExternalLink,
   Eye,
@@ -518,7 +520,13 @@ export function BoardGrid({
         ? ganttYear
         : null;
 
-  const loading = devsQ.isLoading || teamsQ.isLoading || sprintsQ.isLoading || allocQ.isLoading;
+  // Sem dado e com erro é falha, nunca quadro vazio (#254). Com dado antigo na
+  // tela, ele fica e um aviso diz que pode estar desatualizado.
+  const queries = [devsQ, teamsQ, sprintsQ, allocQ];
+  const failed = queries.some((q) => q.isError && !q.data);
+  const loading = queries.some((q) => !q.data);
+  const stale = !loading && queries.some((q) => q.isError);
+  const retry = () => queries.forEach((q) => (q.isError ? void q.refetch() : undefined));
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -725,8 +733,29 @@ export function BoardGrid({
           </div>
         </div>
 
+        {stale ? (
+          <div
+            role="status"
+            className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface px-4 py-2 text-sm"
+          >
+            <CloudOff className="size-4 shrink-0 text-muted-foreground" />
+            <p>Não foi possível atualizar. As alocações podem estar desatualizadas.</p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7"
+              disabled={queries.some((q) => q.isFetching)}
+              onClick={retry}
+            >
+              Tentar de novo
+            </Button>
+          </div>
+        ) : null}
+
         <main className="min-h-0 flex-1 p-4">
-          {loading ? (
+          {failed ? (
+            <LoadError message="Não foi possível carregar as alocações." onRetry={retry} />
+          ) : loading ? (
             <p className="py-20 text-center text-sm text-muted-foreground">Carregando alocações…</p>
           ) : sprints.length === 0 || devs.length === 0 ? (
             canEdit ? (
