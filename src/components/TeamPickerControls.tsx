@@ -5,18 +5,21 @@ import { TEAM_COLORS, type Team } from "@/lib/board";
  * Faixa de bolinhas de cor clicáveis para escolher a cor de um time. Extraída
  * do TeamsDialog e do DevDialog (achado de duplicação no code review do PR
  * #33): as duas cópias só divergiam no par de estado (`draftColor` vs
- * `newTeamColor`) que cada diálogo usa para guardar a seleção.
+ * `newTeamColor`) que cada diálogo usa para guardar a seleção. O cadastro de
+ * categorias (#12) usa a mesma faixa com a própria paleta.
  */
 export function TeamColorSwatches({
   value,
   onChange,
+  colors = TEAM_COLORS,
 }: {
   value: string;
   onChange: (color: string) => void;
+  colors?: readonly string[];
 }) {
   return (
     <div className="flex flex-wrap gap-2">
-      {TEAM_COLORS.map((c) => (
+      {colors.map((c) => (
         <button
           key={c}
           type="button"

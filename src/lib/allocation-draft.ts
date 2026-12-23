@@ -13,6 +13,7 @@ export type AllocationDraft = {
   notes?: string | null;
   week_start?: number | null;
   week_end?: number | null;
+  category_id?: string | null;
 };
 
 export function toDraft(a: Allocation): AllocationDraft {
@@ -27,5 +28,6 @@ export function toDraft(a: Allocation): AllocationDraft {
     notes: a.notes,
     week_start: a.week_start,
     week_end: a.week_end,
+    category_id: a.category_id,
   };
 }
