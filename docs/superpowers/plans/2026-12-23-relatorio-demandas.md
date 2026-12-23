@@ -35,7 +35,7 @@
 
 - [x] Confirmar que o tipo Evolutiva entra em Bugs/Sustentação.
 - [x] Confirmar que Onboarding é lançado com o tipo "Férias / ausência" e o título "Onboarding".
-- [ ] Escolher o período de validação e medir os dados no SQL Editor:
+- [ ] Opcional, para números mais precisos: medir os dados no SQL Editor:
 
 ```sql
 SELECT s.jira_project, s.code, s.start_date, s.end_date,
@@ -48,7 +48,7 @@ SELECT jira_project, tipo, title, count(*) AS cards
 FROM public.allocations GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
 ```
 
-- [ ] Preencher as semanas dos cards e unificar os títulos do período escolhido.
+- [ ] Preencher as semanas dos cards e unificar os títulos.
 
 As Tasks 1 a 3 não dependem dos dados. As duas confirmações mudam só a constante `SECTIONS`.
 
@@ -223,8 +223,6 @@ export function DemandTable(props: { report: DemandReport }): JSX.Element; // us
 
 ---
 
-### Task 4: Validação com a planilha (Diego)
+### Task 4: Validação com a planilha (dispensada)
 
-- [ ] Abrir o relatório no período da Task 0 e comparar linha a linha com a planilha.
-- [ ] Em cada diferença, conferir nesta ordem: card sem semana, título divergente, tipo do card, card que falta no quadro.
-- [ ] Fechar a issue só depois dessa conferência, que é um critério de aceite.
+Diego dispensou a comparação com a planilha em 23/12/2026. O cálculo foi conferido só com o exemplo da issue, em dados fictícios. Cards sem semana continuam contando a sprint inteira, com aviso na tela.

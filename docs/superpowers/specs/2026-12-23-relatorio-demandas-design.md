@@ -16,7 +16,7 @@ Pontos do texto que precisam de ajuste:
 
 | Ponto | Problema | Tratamento |
 |---|---|---|
-| "Números conferem com a planilha no período já fechado" | A semana por card só existe desde 06/10/2026 (#91). Card sem semana conta a sprint inteira. No exemplo, 17 das 27 linhas não são múltiplas de 15 dias e sairiam erradas; o total iria de 1.555 para 1.725 dias-dev. | Preencher as semanas do período escolhido antes de validar, ou validar com um período posterior a 06/10/2026 |
+| "Números conferem com a planilha no período já fechado" | A semana por card só existe desde 06/10/2026 (#91). Card sem semana conta a sprint inteira. No exemplo, 17 das 27 linhas não são múltiplas de 15 dias e sairiam erradas; o total iria de 1.555 para 1.725 dias-dev. | Diego dispensou a comparação com a planilha. A tela avisa quantos cards estão sem semana |
 | Agrupamento | O primeiro critério pede Produto / Bug / Melhoria; o adicional pede Bugs/Sustentação, Produto e Não produtivo | Valem as três seções do exemplo real |
 | Categorias não produtivas "cadastráveis" | O app só tem o tipo "Férias / ausência", sem Onboarding | A classificação é o título do card. Não há cadastro novo |
 | "VEE = 24% da capacidade" | É ilustrativo. Com os números do exemplo, são 505 / 1.555 = 32,5% | Calcular sobre dias-dev |
