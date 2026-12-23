@@ -40,10 +40,10 @@ function AlocacoesPage() {
   const onFiltersChange = (patch: Partial<BoardSearch>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  // Trocar de projeto zera os filtros, mas mantém a visão escolhida. `key={project}` remonta o board, mas com
-  // o estado na URL isso não basta: sem limpar a URL, o filtro do projeto
-  // anterior vazaria para o próximo. Ignora a montagem inicial para não apagar
-  // os filtros de um link compartilhado.
+  // Trocar de projeto zera os filtros, mas mantém a visão escolhida.
+  // `key={project}` remonta o board, mas com o estado na URL isso não basta: sem
+  // limpar a URL, o filtro do projeto anterior vazaria para o próximo. Ignora a
+  // montagem inicial para não apagar os filtros de um link compartilhado.
   const previousProject = useRef(project);
   useEffect(() => {
     if (previousProject.current === project) return;

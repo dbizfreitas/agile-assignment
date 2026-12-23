@@ -83,16 +83,22 @@ export function GanttRowView({
               {dev.name}
             </span>
           )}
-          {team ? (
-            <span className="block truncate text-xs text-muted-foreground">{team.name}</span>
-          ) : null}
-          <span
-            title="Semanas com alocação sobre semanas disponíveis no trimestre (férias contam como alocadas)"
-            className="block text-xs text-muted-foreground"
-          >
-            {row.availableWeeks === 0
-              ? "Indisponível"
-              : `${row.allocatedWeeks}/${row.availableWeeks} sem.`}
+          {/* Uma linha só: o time trunca, a carga nunca. */}
+          <span className="flex min-w-0 whitespace-pre text-xs text-muted-foreground">
+            {team ? (
+              <>
+                <span className="min-w-0 truncate">{team.name}</span>
+                <span className="shrink-0"> · </span>
+              </>
+            ) : null}
+            <span
+              title="Semanas com alocação sobre semanas disponíveis no trimestre (férias contam como alocadas)"
+              className="shrink-0"
+            >
+              {row.availableWeeks === 0
+                ? "Indisponível"
+                : `${row.allocatedWeeks}/${row.availableWeeks} sem.`}
+            </span>
           </span>
         </div>
         <button
@@ -162,7 +168,7 @@ export function GanttRowView({
       {row.unavailable.map((u) => {
         const text = `Fora da disponibilidade de ${dev.name}: ${formatRange(u.start, u.end)}`;
         return (
-          <Tooltip key={u.from}>
+          <Tooltip key={u.from} disableHoverableContent>
             <TooltipTrigger asChild>
               <div
                 tabIndex={0}
@@ -176,7 +182,7 @@ export function GanttRowView({
                 className="relative z-[1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               />
             </TooltipTrigger>
-            <TooltipContent>
+            <TooltipContent className="pointer-events-none">
               {text}
               {availability ? <span className="block">{availability}</span> : null}
             </TooltipContent>

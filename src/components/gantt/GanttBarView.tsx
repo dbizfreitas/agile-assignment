@@ -3,6 +3,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { formatRange, hasSpecStatus, statusInfo, tipoInfo, type Allocation } from "@/lib/board";
 import type { GanttBar, GanttQuarter, GanttSegment } from "@/lib/gantt";
 import { categoryFor, TIPO_ICON } from "./category";
+import { DEV_COL_PX } from "./layout";
 
 /** Semanas do segmento dentro da própria sprint: `sem. 1–2`. */
 function segmentWeeks(quarter: GanttQuarter, segment: GanttSegment) {
@@ -64,7 +65,7 @@ export function GanttBarView({
   };
 
   return (
-    <Tooltip>
+    <Tooltip disableHoverableContent>
       <TooltipTrigger asChild>
         <button
           type="button"
@@ -87,22 +88,31 @@ export function GanttBarView({
             borderColor: category.color,
             backgroundColor: `color-mix(in oklab, ${category.color} 18%, var(--surface))`,
           }}
-          className={`relative z-[2] mx-0.5 flex h-7 min-w-0 items-center gap-1 self-center overflow-hidden rounded-md border px-1 text-left text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          className={`relative z-[2] mx-0.5 flex h-7 min-w-0 items-center gap-1 self-center overflow-clip rounded-md border px-1 text-left text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             selected ? "ring-2 ring-ring" : ""
           } ${bar.continuesBefore ? "rounded-l-none" : ""} ${
             bar.continuesAfter ? "rounded-r-none" : ""
           } ${dimmed ? "opacity-25" : ""}`}
         >
           {bar.continuesBefore ? <ChevronLeft aria-hidden className="size-3.5 shrink-0" /> : null}
-          <TipoIcon aria-hidden className="size-3.5 shrink-0" />
-          {hasSpecStatus(bar.tipo) ? (
-            <StatusIcon aria-hidden className="size-3.5 shrink-0" />
+          {/* Acompanha a rolagem horizontal, para não sumir sob a coluna fixa.
+              Sem `flex-1`: a folga da barra é o espaço em que ele desliza. */}
+          <span
+            className="sticky flex min-w-0 max-w-full items-center gap-1"
+            style={{ left: DEV_COL_PX + 8 }}
+          >
+            <TipoIcon aria-hidden className="size-3.5 shrink-0" />
+            {hasSpecStatus(bar.tipo) ? (
+              <StatusIcon aria-hidden className="size-3.5 shrink-0" />
+            ) : null}
+            <span className="min-w-0 truncate">{bar.title}</span>
+          </span>
+          {bar.continuesAfter ? (
+            <ChevronRight aria-hidden className="ml-auto size-3.5 shrink-0" />
           ) : null}
-          <span className="min-w-0 flex-1 truncate">{bar.title}</span>
-          {bar.continuesAfter ? <ChevronRight aria-hidden className="size-3.5 shrink-0" /> : null}
         </button>
       </TooltipTrigger>
-      <TooltipContent className="max-w-xs break-words">
+      <TooltipContent className="pointer-events-none max-w-xs break-words">
         <span className="block font-semibold">{bar.title}</span>
         <span className="block">
           {category.label} · {tipoInfo(bar.tipo).label}
