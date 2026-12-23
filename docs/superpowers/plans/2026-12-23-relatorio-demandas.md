@@ -33,8 +33,8 @@
 
 ### Task 0: Decisões e dados (Diego e Dariel)
 
-- [ ] Confirmar que o tipo Evolutiva entra em Bugs/Sustentação.
-- [ ] Confirmar que Onboarding é lançado com o tipo "Férias / ausência" e o título "Onboarding".
+- [x] Confirmar que o tipo Evolutiva entra em Bugs/Sustentação.
+- [x] Confirmar que Onboarding é lançado com o tipo "Férias / ausência" e o título "Onboarding".
 - [ ] Escolher o período de validação e medir os dados no SQL Editor:
 
 ```sql

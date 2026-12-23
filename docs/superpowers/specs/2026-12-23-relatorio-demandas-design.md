@@ -1,6 +1,6 @@
 # Relatório por demanda: quanto do tempo do time foi para cada uma
 
-Issue: [dbizfreitas/agile-assignment#9](https://github.com/dbizfreitas/agile-assignment/issues/9). Decisões **propostas** em 23/12/2026; as marcadas com ⚠ esperam a confirmação de Diego e Dariel.
+Issue: [dbizfreitas/agile-assignment#9](https://github.com/dbizfreitas/agile-assignment/issues/9). Decisões propostas em 23/12/2026. Diego confirmou que Evolutiva entra em Bugs/Sustentação e que Onboarding é lançado como "Férias / ausência".
 
 ## Objetivo
 
@@ -18,7 +18,7 @@ Pontos do texto que precisam de ajuste:
 |---|---|---|
 | "Números conferem com a planilha no período já fechado" | A semana por card só existe desde 06/10/2026 (#91). Card sem semana conta a sprint inteira. No exemplo, 17 das 27 linhas não são múltiplas de 15 dias e sairiam erradas; o total iria de 1.555 para 1.725 dias-dev. | Preencher as semanas do período escolhido antes de validar, ou validar com um período posterior a 06/10/2026 |
 | Agrupamento | O primeiro critério pede Produto / Bug / Melhoria; o adicional pede Bugs/Sustentação, Produto e Não produtivo | Valem as três seções do exemplo real |
-| Categorias não produtivas "cadastráveis" | O app só tem o tipo "Férias / ausência", sem Onboarding | ⚠ A classificação é o título do card. Não há cadastro novo |
+| Categorias não produtivas "cadastráveis" | O app só tem o tipo "Férias / ausência", sem Onboarding | A classificação é o título do card. Não há cadastro novo |
 | "VEE = 24% da capacidade" | É ilustrativo. Com os números do exemplo, são 505 / 1.555 = 32,5% | Calcular sobre dias-dev |
 | #6 e #153 como pré-requisitos | O card já tem título legível e tipo | Não bloqueiam. Se a #153 mudar a origem do tipo, o cálculo não muda |
 
@@ -40,7 +40,7 @@ Contar datas, e não "5 por semana", dá o mesmo resultado em semanas cheias, ac
 
 | Seção | Tipos do card | Primeira coluna | Subtotal |
 |---|---|---|---|
-| Bugs/Sustentação | `bug`, `evolutiva` ⚠ | Demanda | Subtotal do pacote |
+| Bugs/Sustentação | `bug`, `evolutiva` | Demanda | Subtotal do pacote |
 | Demandas de Produto | `planejado` | Demanda | Subtotal Produto |
 | Alocações não produtivas | `ferias` | Classificação | Subtotal não produtivo |
 
