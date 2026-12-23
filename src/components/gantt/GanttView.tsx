@@ -1,37 +1,85 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import type { Allocation, Dev, Sprint, Team } from "@/lib/board";
-import { categoryOf, type AllocationCategory } from "@/lib/categories";
+import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import type { AllocationHistory } from "@/hooks/use-allocation-changes";
+import {
+  formatRange,
+  sprintWeeks,
+  type Allocation,
+  type Dev,
+  type Sprint,
+  type Team,
+} from "@/lib/board";
+import { categoryOf } from "@/lib/categories";
 import {
   buildQuarters,
   buildRows,
+  buildTimeline,
   defaultCollapsed,
   type GanttBar,
   type GanttQuarter,
   type GanttRow,
 } from "@/lib/gantt";
+import {
+  blockReason,
+  lossyDeletes,
+  moveTo,
+  planEdit,
+  resizeTo,
+  startEdit,
+  type AllocationChanges,
+  type BarEdit,
+} from "@/lib/gantt-edit";
 import { todayIso } from "@/lib/relatorio/search";
+import { ContextBar, type Selected } from "./ContextBar";
 import { GanttLegend } from "./GanttLegend";
 import { GanttQuarterSection } from "./GanttQuarterSection";
-import type { GanttRowActions, GanttSelection } from "./GanttRowView";
+import type { GanttGhost, GanttRowActions } from "./GanttRowView";
 import { DEV_COL_PX, WEEK_MIN_PX } from "./layout";
+import { useBarDrag } from "./use-bar-drag";
 
-type Selected = { quarter: GanttQuarter; row: GanttRow; bar: GanttBar };
-
+/** A barra que contém o primeiro dos cards que ainda existir. */
 function findBar(
   quarters: GanttQuarter[],
   rows: Map<string, GanttRow[]>,
-  id: string | undefined,
+  ids: string[],
 ): Selected | null {
-  for (const quarter of quarters) {
-    for (const row of rows.get(quarter.key) ?? []) {
-      const bar = row.bars.find((b) => b.id === id);
-      if (bar) return { quarter, row, bar };
+  for (const id of ids) {
+    for (const quarter of quarters) {
+      for (const row of rows.get(quarter.key) ?? []) {
+        const bar = row.bars.find((b) => b.segments.some((s) => s.allocation.id === id));
+        if (bar) return { quarter, row, bar };
+      }
     }
   }
   return null;
 }
+
+type Editing = {
+  bar: GanttBar;
+  edit: BarEdit;
+  year: number | null;
+  source: "mouse" | "teclado";
+};
+
+type Confirmation = {
+  bar: GanttBar;
+  mode: BarEdit["mode"];
+  changes: AllocationChanges;
+};
+
+/** `26.4.2 e 26.4.3`. */
+const sprintList = (codes: string[]) =>
+  codes.length > 1 ? `${codes.slice(0, -1).join(", ")} e ${codes[codes.length - 1]}` : codes[0];
 
 export function GanttView({
   sprints,
@@ -39,6 +87,7 @@ export function GanttView({
   teams,
   allocations,
   year,
+  history,
   onEditSprint,
   ...actions
 }: {
@@ -49,6 +98,7 @@ export function GanttView({
   allocations: Allocation[];
   /** Ano do trimestre; `null` = todos. */
   year: number | null;
+  history: AllocationHistory;
   onEditSprint: (s: Sprint) => void;
 } & GanttRowActions) {
   // A união de barras usa TODOS os trimestres; o filtro de ano só recorta o
@@ -69,12 +119,15 @@ export function GanttView({
   const isCollapsed = (key: string) =>
     toggled.get(key) ?? (year == null && collapsedByDefault.has(key));
 
-  const [selection, setSelection] = useState<GanttSelection | null>(null);
-  const selected = findBar(quarters, rows, selection?.barId);
+  // A seleção segue os cards, não a barra: o id dela muda quando eles andam.
+  const [selection, setSelection] = useState<{ ids: string[]; active: string } | null>(null);
+  const selected = selection ? findBar(quarters, rows, [selection.active, ...selection.ids]) : null;
   const stale = selection != null && !selected;
   useEffect(() => {
     if (stale) setSelection(null);
   }, [stale]);
+  const select = (bar: GanttBar, active = bar.segments[0]!.allocation.id) =>
+    setSelection({ ids: bar.segments.map((s) => s.allocation.id), active });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -85,9 +138,198 @@ export function GanttView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const timeline = useMemo(() => buildTimeline(sprints), [sprints]);
+  const weeks = useMemo(() => timeline.sprints.flatMap((s) => sprintWeeks(s.sprint)), [timeline]);
+  const columns = useMemo(() => {
+    const global = new Map(timeline.sprints.map((s) => [s.sprint.id, s.global]));
+    return new Map(
+      allQuarters.map((q) => [
+        q.key,
+        q.slots.map((slot) => global.get(slot.sprint.id)! + slot.week.number - 1),
+      ]),
+    );
+  }, [timeline, allQuarters]);
+
+  // Um gesto em andamento, do mouse ou do teclado. Sai sozinho se a seleção ou
+  // o ano mudarem, ou se a barra sumir.
+  const [editState, setEditing] = useState<Editing | null>(null);
+  const editing =
+    editState && editState.bar.id === selected?.bar.id && editState.year === year
+      ? editState
+      : null;
+  const dropped = editState != null && !editing;
+  useEffect(() => {
+    if (dropped) setEditing(null);
+  }, [dropped]);
+
+  const planFor = (bar: GanttBar, edit: BarEdit, newId: () => string) => {
+    const changes = planEdit(bar, edit, { timeline, allocations, newId });
+    return { changes, reason: blockReason(changes, devs, sprints) };
+  };
+
+  let ghost: GanttGhost | null = null;
+  let previewText = "";
+  if (editing) {
+    const { bar, edit } = editing;
+    let n = 0;
+    const { reason } = planFor(bar, edit, () => `previa-${n++}`);
+    const period = formatRange(weeks[edit.from]!.start, weeks[edit.to]!.end);
+    ghost = { devId: edit.devId, from: edit.from, to: edit.to, period, reason };
+    const dev = devs.find((d) => d.id === edit.devId);
+    previewText = `${edit.mode === "mover" ? "Mover" : "Redimensionar"} — ${bar.title}: ${
+      reason ? `${period} · ${reason}` : `${dev?.name} · ${period}`
+    }`;
+  }
+
+  // Depois de gravar, o foco volta à barra até a pessoa agir em outro lugar.
+  const refocus = useRef(false);
+  const focusBar = () =>
+    scrollRef.current
+      ?.querySelector<HTMLElement>(`[data-bar="${CSS.escape(selected?.bar.id ?? "")}"]`)
+      ?.focus();
+  useEffect(() => {
+    const stop = () => (refocus.current = false);
+    const onTab = (e: KeyboardEvent) => e.key === "Tab" && stop();
+    window.addEventListener("pointerdown", stop, true);
+    window.addEventListener("keydown", onTab, true);
+    return () => {
+      window.removeEventListener("pointerdown", stop, true);
+      window.removeEventListener("keydown", onTab, true);
+    };
+  }, []);
+  // O destino pode estar num trimestre recolhido.
+  const hiddenKey = selected && isCollapsed(selected.quarter.key) ? selected.quarter.key : null;
+  useLayoutEffect(() => {
+    if (hiddenKey && refocus.current) setToggled((prev) => new Map(prev).set(hiddenKey, false));
+  }, [hiddenKey]);
+  useLayoutEffect(() => {
+    if (refocus.current && selected && document.activeElement === document.body) focusBar();
+  });
+
+  const save = ({ bar, mode, changes }: Confirmation) => {
+    const gone = new Set(changes.deletes.map((a) => a.id));
+    // O primeiro card alterado leva a seleção.
+    const ids = [
+      ...changes.updates.map((u) => u.id),
+      ...changes.inserts.map((a) => a.id),
+      ...bar.segments.map((s) => s.allocation.id).filter((id) => !gone.has(id)),
+    ];
+    setSelection({ ids, active: ids[0]! });
+    refocus.current = true;
+    void history.apply(changes, mode === "mover" ? "Demanda movida." : "Demanda redimensionada.");
+  };
+
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const commit = (bar: GanttBar, edit: BarEdit, source: Editing["source"]) => {
+    const { changes, reason } = planFor(bar, edit, () => crypto.randomUUID());
+    if (changes.updates.length + changes.inserts.length + changes.deletes.length === 0) {
+      setEditing(null);
+      return;
+    }
+    if (reason) {
+      // Pelo teclado, o modo continua para escolher outro destino.
+      if (source === "mouse") {
+        setEditing(null);
+        toast.error(reason);
+      }
+      return;
+    }
+    setEditing(null);
+    const next = { bar, mode: edit.mode, changes };
+    if (lossyDeletes(changes).length > 0) setConfirmation(next);
+    else save(next);
+  };
+
+  const begin = (bar: GanttBar, mode: BarEdit["mode"], source: Editing["source"]) => {
+    const edit = startEdit(bar, bar.segments[0]!.allocation.dev_id, timeline, mode);
+    select(bar);
+    setEditing({ bar, edit, year, source });
+    return edit;
+  };
+  const startByKeyboard = (bar: GanttBar, mode: BarEdit["mode"]) => {
+    if (!history.isPending) begin(bar, mode, "teclado");
+  };
+
+  const onPointerDown = useBarDrag({
+    containerRef: scrollRef,
+    timeline,
+    columns,
+    disabled: !actions.canEdit || history.isPending,
+    onStart: (bar, mode) => begin(bar, mode, "mouse"),
+    onChange: (edit) => setEditing((prev) => prev && { ...prev, edit }),
+    onDrop: (bar, edit) => commit(bar, edit, "mouse"),
+    onCancel: () => setEditing(null),
+  });
+
+  const undo = () => {
+    refocus.current = selected != null;
+    void history.undo();
+  };
+
+  // Teclas do modo de edição e Ctrl/Cmd+Z, antes dos demais ouvintes.
+  useEffect(() => {
+    if (!actions.canEdit) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      const overlay = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]';
+      if (target.closest('input,textarea,select,[contenteditable="true"]')) return;
+      if (document.querySelector(overlay)) return;
+      const take = () => {
+        e.preventDefault();
+        e.stopPropagation();
+      };
+
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+        if (editing || !history.canUndo) return;
+        take();
+        undo();
+        return;
+      }
+      if (editing?.source !== "teclado" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const { bar, edit } = editing;
+      const update = (next: BarEdit) => setEditing({ ...editing, edit: next });
+      const horizontal = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+      const vertical = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+
+      if (e.key === "Escape") {
+        take();
+        setEditing(null);
+        focusBar();
+      } else if (e.key === "Enter") {
+        // Num botão (Confirmar, Cancelar), o Enter é o dele.
+        if (target !== document.body && !target.closest("[data-bar]")) return;
+        take();
+        commit(bar, edit, "teclado");
+      } else if (horizontal || vertical) {
+        take();
+        if (edit.mode === "mover") {
+          const at = devs.findIndex((d) => d.id === edit.devId);
+          const dev = devs[at + vertical]?.id ?? edit.devId;
+          update(moveTo(edit, edit.from + horizontal, dev, timeline));
+        } else if (horizontal) {
+          const edge = e.shiftKey ? "inicio" : "fim";
+          const column = (e.shiftKey ? edit.from : edit.to) + horizontal;
+          update(resizeTo(edit, edge, column, bar, timeline));
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  });
+
+  // Pelo teclado, a prévia precisa continuar à vista.
+  const typed = editing?.source === "teclado" ? editing.edit : null;
+  useLayoutEffect(() => {
+    if (typed) {
+      scrollRef.current
+        ?.querySelector("[data-ghost]")
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [typed]);
+
   // Na abertura, uma vez só: rola até o trimestre e a sprint vigentes (ou os
   // próximos; se tudo já passou, os últimos).
-  const scrollRef = useRef<HTMLDivElement>(null);
   const scrolled = useRef(false);
   useLayoutEffect(() => {
     const container = scrollRef.current;
@@ -109,17 +351,44 @@ export function GanttView({
   }, [quarters, today]);
 
   const maxWeeks = Math.max(0, ...quarters.map((q) => q.slots.length));
+  const lossy = confirmation ? lossyDeletes(confirmation.changes) : [];
+  const lossyCodes = [
+    ...new Set(lossy.map((a) => sprints.find((s) => s.id === a.sprint_id)?.code ?? "")),
+  ];
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       <GanttLegend categories={categories} />
       <ContextBar
         selected={selected}
+        preview={editing ? { mode: editing.edit.mode, text: previewText } : null}
         categories={categories}
         canEdit={actions.canEdit}
+        canUndo={history.canUndo}
+        pending={history.isPending}
         onEdit={actions.onEditAllocation}
         onClear={() => setSelection(null)}
+        onStart={(mode) => {
+          if (!selected) return;
+          startByKeyboard(selected.bar, mode);
+          focusBar();
+        }}
+        onConfirm={() => {
+          if (!editing) return;
+          focusBar();
+          commit(editing.bar, editing.edit, "teclado");
+        }}
+        onCancel={() => {
+          setEditing(null);
+          focusBar();
+        }}
+        onUndo={undo}
       />
+      {actions.canEdit ? (
+        <p id="gantt-keys" className="sr-only">
+          M move a demanda e R redimensiona.
+        </p>
+      ) : null}
       <div
         ref={scrollRef}
         className="min-h-0 flex-1 overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
@@ -127,86 +396,88 @@ export function GanttView({
         {/* Largura mínima explícita: com `min-w-max` os rótulos truncados
             esticariam as colunas até o texto inteiro. */}
         <div className="w-full" style={{ minWidth: DEV_COL_PX + maxWeeks * WEEK_MIN_PX }}>
-          {quarters.map((q) => (
-            <GanttQuarterSection
-              key={q.key}
-              quarter={q}
-              rows={rows.get(q.key) ?? []}
-              teams={teamById}
-              today={today}
-              collapsed={isCollapsed(q.key)}
-              onToggle={() => setToggled((prev) => new Map(prev).set(q.key, !isCollapsed(q.key)))}
-              onEditSprint={onEditSprint}
-              selection={selection}
-              onSelect={(barId, allocationId) => setSelection({ barId, allocationId })}
-              {...actions}
-            />
-          ))}
+          {quarters.map((q) => {
+            // Colunas do trimestre que a prévia toca.
+            const touched = ghost
+              ? columns
+                  .get(q.key)!
+                  .flatMap((global, i) => (global >= ghost.from && global <= ghost.to ? [i] : []))
+              : [];
+            return (
+              <GanttQuarterSection
+                key={q.key}
+                quarter={q}
+                rows={rows.get(q.key) ?? []}
+                teams={teamById}
+                today={today}
+                collapsed={isCollapsed(q.key) && !(typed && touched.length > 0)}
+                onToggle={() => setToggled((prev) => new Map(prev).set(q.key, !isCollapsed(q.key)))}
+                onEditSprint={onEditSprint}
+                selection={
+                  selected && {
+                    barId: selected.bar.id,
+                    allocationId: selected.bar.segments.some(
+                      (s) => s.allocation.id === selection!.active,
+                    )
+                      ? selection!.active
+                      : selected.bar.segments[0]!.allocation.id,
+                  }
+                }
+                onSelect={(barId, allocationId) => {
+                  const bar = rows
+                    .get(q.key)!
+                    .flatMap((r) => r.bars)
+                    .find((b) => b.id === barId);
+                  if (bar) select(bar, allocationId);
+                }}
+                gesture={{
+                  editingId: editing?.bar.id ?? null,
+                  onStart: startByKeyboard,
+                  onPointerDown,
+                }}
+                ghost={
+                  ghost && touched.length > 0
+                    ? { ...ghost, from: touched[0]!, to: touched[touched.length - 1]! }
+                    : null
+                }
+                {...actions}
+                onEditAllocation={(a: Allocation) => {
+                  setEditing(null);
+                  actions.onEditAllocation(a);
+                }}
+              />
+            );
+          })}
         </div>
       </div>
-    </div>
-  );
-}
 
-/** Resumo da barra selecionada. Altura fixa, para a grade não pular. */
-function ContextBar({
-  selected,
-  categories,
-  canEdit,
-  onEdit,
-  onClear,
-}: {
-  selected: Selected | null;
-  categories: AllocationCategory[];
-  canEdit: boolean;
-  onEdit: (a: Allocation) => void;
-  onClear: () => void;
-}) {
-  let text = "Clique numa barra para ver os detalhes.";
-  if (selected) {
-    const { quarter, row, bar } = selected;
-    const first = quarter.slots[bar.from]!;
-    const last = quarter.slots[bar.to]!;
-    text = [
-      `Selecionado — ${row.dev.name}`,
-      `${quarter.label} ${quarter.year}`,
-      `${first.sprint.code} · sem. ${first.week.number} → ${last.sprint.code} · sem. ${last.week.number}`,
-      categoryOf(bar.segments[0]!.allocation, categories).name,
-    ].join(" · ");
-  }
-
-  return (
-    <div className="flex h-10 shrink-0 items-center gap-2 overflow-x-auto whitespace-nowrap rounded-md border border-border bg-surface-2 px-3 text-sm board-scroll">
-      <p aria-live="polite" className={selected ? "" : "text-muted-foreground"}>
-        {text}
-      </p>
-      {selected ? (
-        <>
-          {canEdit
-            ? selected.bar.segments.map((s) => {
-                // Dois cards na mesma sprint: a semana distingue os botões.
-                const repeated =
-                  selected.bar.segments.filter((o) => o.sprint.id === s.sprint.id).length > 1;
-                const week = selected.quarter.slots[s.from]!.week.number;
-                return (
-                  <Button
-                    key={s.allocation.id}
-                    size="sm"
-                    variant="secondary"
-                    className="h-7 shrink-0"
-                    onClick={() => onEdit(s.allocation)}
-                  >
-                    Editar {s.sprint.code}
-                    {repeated ? ` (sem. ${week})` : ""}
-                  </Button>
-                );
-              })
-            : null}
-          <Button size="sm" variant="ghost" className="ml-auto h-7 shrink-0" onClick={onClear}>
-            <X className="size-4" /> Limpar seleção
-          </Button>
-        </>
-      ) : null}
+      <AlertDialog
+        open={confirmation != null}
+        onOpenChange={(open) => !open && setConfirmation(null)}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            focusBar();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Encolher a demanda?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Encolher remove a demanda de {sprintList(lossyCodes)}, com tickets ou observações.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => confirmation && save(confirmation)}
+            >
+              Remover
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

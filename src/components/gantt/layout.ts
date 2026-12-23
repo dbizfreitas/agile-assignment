@@ -2,6 +2,8 @@
 
 export const DEV_COL_PX = 200;
 export const WEEK_MIN_PX = 56;
+/** Altura dos cabeçalhos fixos: trimestre e sprints. */
+export const STICKY_TOP_PX = 88;
 
 export const gridColumns = (weeks: number) =>
   `${DEV_COL_PX}px repeat(${weeks}, minmax(${WEEK_MIN_PX}px, 1fr))`;

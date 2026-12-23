@@ -74,6 +74,7 @@ import { useBoardVisibility } from "@/hooks/use-board-visibility";
 import { hiddenCount, isDevHidden } from "@/lib/board-visibility";
 import { useReorderDevs } from "@/hooks/use-reorder-devs";
 import { useReorderAllocations } from "@/hooks/use-reorder-allocations";
+import { useAllocationChanges } from "@/hooks/use-allocation-changes";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AllocationDialog } from "./AllocationDialog";
@@ -370,6 +371,8 @@ export function BoardGrid({
 
   const reorderDevs = useReorderDevs(project);
   const reorderAllocations = useReorderAllocations(project);
+  // Aqui e não no GanttView, que sai da tela num ano sem sprint.
+  const history = useAllocationChanges(project);
 
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
   const teamPosition = useMemo(() => new Map(teams.map((t, i) => [t.id, i])), [teams]);
@@ -739,6 +742,7 @@ export function BoardGrid({
                 teams={teams}
                 allocations={allocations}
                 year={ganttYear}
+                history={history}
                 categories={categories}
                 matches={matches}
                 canEdit={canEdit}

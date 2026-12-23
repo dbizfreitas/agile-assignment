@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { ChevronLeft, ChevronRight, CircleCheck, CircleDashed } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatRange, hasSpecStatus, statusInfo, tipoInfo, type Allocation } from "@/lib/board";
 import { categoryOf, type AllocationCategory } from "@/lib/categories";
 import type { GanttBar, GanttQuarter, GanttSegment } from "@/lib/gantt";
+import type { BarEdit } from "@/lib/gantt-edit";
 import { TIPO_ICON } from "./category";
 import { DEV_COL_PX } from "./layout";
 
@@ -11,6 +13,26 @@ function segmentWeeks(quarter: GanttQuarter, segment: GanttSegment) {
   const first = quarter.slots[segment.from]!.week.number;
   const last = quarter.slots[segment.to]!.week.number;
   return first === last ? `sem. ${first}` : `sem. ${first}–${last}`;
+}
+
+export type BarGesture = {
+  /** Barra em edição: esmaecida e sem tooltip. */
+  editingId: string | null;
+  onStart: (bar: GanttBar, mode: BarEdit["mode"]) => void;
+  onPointerDown: (e: React.PointerEvent<HTMLElement>, bar: GanttBar) => void;
+};
+
+/** Ponta arrastável; só para o mouse, o teclado usa o `R`. */
+function Handle({ edge }: { edge: "inicio" | "fim" }) {
+  return (
+    <span
+      aria-hidden
+      data-edge={edge}
+      className={`absolute inset-y-0 w-2 max-w-[25%] cursor-ew-resize ${
+        edge === "inicio" ? "left-0" : "right-0"
+      }`}
+    />
+  );
 }
 
 export function GanttBarView({
@@ -24,6 +46,7 @@ export function GanttBarView({
   canEdit,
   onSelect,
   onEdit,
+  gesture,
 }: {
   bar: GanttBar;
   categories: AllocationCategory[];
@@ -37,7 +60,10 @@ export function GanttBarView({
   canEdit: boolean;
   onSelect: (barId: string, allocationId: string) => void;
   onEdit: (a: Allocation) => void;
+  gesture: BarGesture;
 }) {
+  const [tooltip, setTooltip] = useState(false);
+  const editing = gesture.editingId === bar.id;
   // Os segmentos de uma barra têm a mesma categoria; basta um ter sido
   // escolhido no card para o nome aparecer.
   const category = categoryOf(bar.segments[0]!.allocation, categories);
@@ -72,19 +98,37 @@ export function GanttBarView({
   };
 
   return (
-    <Tooltip disableHoverableContent>
+    <Tooltip
+      disableHoverableContent
+      open={tooltip && gesture.editingId == null}
+      onOpenChange={setTooltip}
+    >
       <TooltipTrigger asChild>
         <button
           type="button"
+          data-bar={bar.id}
           aria-pressed={selected}
           aria-label={label}
+          // Em espalhamento: um `undefined` explícito apagaria o do tooltip.
+          {...(canEdit && {
+            "aria-keyshortcuts": "M R",
+            "aria-describedby": "gantt-keys",
+            onPointerDown: (e: React.PointerEvent<HTMLElement>) => gesture.onPointerDown(e, bar),
+          })}
           onClick={(e) => onSelect(bar.id, segmentAt(e).allocation.id)}
           onDoubleClick={(e) => {
             if (canEdit) onEdit(segmentAt(e).allocation);
           }}
           onKeyDown={(e) => {
+            if (!canEdit) return;
+            const key = e.key.toLowerCase();
+            if ((key === "m" || key === "r") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+              e.preventDefault();
+              gesture.onStart(bar, key === "m" ? "mover" : "redimensionar");
+              return;
+            }
             // Enter edita; Espaço segue como clique e só seleciona.
-            if (e.key !== "Enter" || !canEdit) return;
+            if (e.key !== "Enter") return;
             e.preventDefault();
             onSelect(bar.id, activeSegment.allocation.id);
             onEdit(activeSegment.allocation);
@@ -95,11 +139,11 @@ export function GanttBarView({
             borderColor: category.color,
             backgroundColor: `color-mix(in oklab, ${category.color} 18%, var(--surface))`,
           }}
-          className={`relative z-[2] mx-0.5 flex h-7 min-w-0 items-center gap-1 self-center overflow-clip rounded-md border px-1 text-left text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          className={`relative z-[2] mx-0.5 flex h-7 min-w-0 select-none items-center gap-1 self-center overflow-clip rounded-md border px-1 text-left text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             selected ? "ring-2 ring-ring" : ""
           } ${bar.continuesBefore ? "rounded-l-none" : ""} ${
             bar.continuesAfter ? "rounded-r-none" : ""
-          } ${dimmed ? "opacity-25" : ""}`}
+          } ${dimmed ? "opacity-25" : editing ? "opacity-40" : ""}`}
         >
           {bar.continuesBefore ? <ChevronLeft aria-hidden className="size-3.5 shrink-0" /> : null}
           {/* Acompanha a rolagem horizontal, para não sumir sob a coluna fixa.
@@ -120,6 +164,8 @@ export function GanttBarView({
           {bar.continuesAfter ? (
             <ChevronRight aria-hidden className="ml-auto size-3.5 shrink-0" />
           ) : null}
+          {canEdit && !bar.continuesBefore ? <Handle edge="inicio" /> : null}
+          {canEdit && !bar.continuesAfter ? <Handle edge="fim" /> : null}
         </button>
       </TooltipTrigger>
       <TooltipContent className="pointer-events-none max-w-xs break-words">
