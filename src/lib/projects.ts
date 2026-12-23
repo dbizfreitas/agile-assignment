@@ -3,7 +3,7 @@
  *
  * Por que uma constante local e não `getJiraProjects()`: Compromisso e Cycle
  * Time chamam o Jira porque os dados deles *são* do Jira — sem Jira não há
- * tela. O quadro de alocação é o oposto: funciona com zero dependência do
+ * tela. A guia Alocações é o oposto: funciona com zero dependência do
  * Jira, o dado é próprio e mora no Supabase. Fazer o seletor esperar uma ida à
  * Atlassian significaria que um token expirado derruba o *planejamento*.
  *
@@ -14,8 +14,8 @@
  * legal: o proibido é componente importar `*.server.ts`, não o contrário.
  *
  * A ordem importa: `JIRA_PROJECTS[0]` é o projeto padrão do seletor de
- * Alocações, e o backfill da migration levou o quadro existente para `PIM` —
- * então o primeiro acesso depois da migration mostra o quadro de hoje,
+ * Alocações, e o backfill da migration levou as alocações existentes para `PIM` —
+ * então o primeiro acesso depois da migration mostra os dados de hoje,
  * inalterado.
  */
 export const JIRA_PROJECTS = [

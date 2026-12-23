@@ -14,7 +14,7 @@ import type { Dev } from "@/lib/board";
 type DevRef = Pick<Dev, "id" | "team_id">;
 
 /**
- * Estado de visibilidade das colunas (#124), por projeto e salvo no
+ * Estado de visibilidade das pessoas (#124), por projeto e salvo no
  * localStorage. Trocar de projeto recarrega o que foi salvo para ele; cada
  * mudança é gravada na hora.
  */

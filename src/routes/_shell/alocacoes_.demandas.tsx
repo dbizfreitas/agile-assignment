@@ -6,7 +6,7 @@ import { parseDemandSearch, type DemandSearch } from "@/lib/relatorio/demand-sea
 
 const DESCRIPTION = "Quanto da alocação do time foi para cada demanda, por período.";
 
-// O `_` em `alocacoes_` evita aninhar esta rota no quadro (`alocacoes.tsx`).
+// O `_` em `alocacoes_` evita aninhar esta rota na de Alocações (`alocacoes.tsx`).
 export const Route = createFileRoute("/_shell/alocacoes_/demandas")({
   ssr: false,
   validateSearch: parseDemandSearch,

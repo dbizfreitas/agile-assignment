@@ -14,55 +14,24 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { CalendarPlus, Search, UserPlus, Users, Tags } from "lucide-react";
 import {
-  CalendarPlus,
-  Copy,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  Loader2,
-  Pencil,
-  Plus,
-  Search,
-  UserPlus,
-  Users,
-  Tags,
-} from "lucide-react";
-import {
-  accentClassFor,
-  chipClassFor,
   clampWeeksToSprint,
-  compareAllocations,
-  formatAvailability,
-  formatRange,
-  getSprintYear,
   hasSpecStatus,
   isDevAvailableInSprint,
   normalizeSearchText,
   resolveNextSprint,
-  sameWeeks,
-  sprintWeeks,
-  statusInfo,
-  tipoInfo,
-  washClassFor,
-  weekBadge,
-  teamMembers,
-  moveInTeam,
-  renumberChanges,
   STATUS_LIST,
   TIPO_LIST,
   type Allocation,
   type AllocationStatus,
-  type AllocationTicket,
   type AllocationTipo,
   type Dev,
   type Sprint,
-  type Team,
 } from "@/lib/board";
 import type { BoardSearch } from "@/lib/board-search";
 import type { JiraProjectKey } from "@/lib/projects";
 import { boardErrorMessage } from "@/lib/board-errors";
-import { ticketUrlProblem } from "@/lib/tickets";
 import {
   useAllocationsQuery,
   useCategoriesQuery,
@@ -71,48 +40,21 @@ import {
   useTeamsQuery,
 } from "@/hooks/use-board-queries";
 import { useBoardVisibility } from "@/hooks/use-board-visibility";
-import { hiddenCount, isDevHidden } from "@/lib/board-visibility";
-import { useReorderDevs } from "@/hooks/use-reorder-devs";
-import { useReorderAllocations } from "@/hooks/use-reorder-allocations";
+import { isDevHidden } from "@/lib/board-visibility";
 import { useAllocationChanges } from "@/hooks/use-allocation-changes";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { AllocationDialog } from "./AllocationDialog";
 import { toDraft, type AllocationDraft } from "@/lib/allocation-draft";
 import { DevDialog } from "./DevDialog";
 import { SprintDialog } from "./SprintDialog";
 import { TeamsDialog } from "./TeamsDialog";
-
-// Larguras mínimas das colunas (issue #48). Abaixo disso a grade rola na
-// horizontal, em vez de espremer os cards até ficarem ilegíveis. 144px
-// garante o período da sprint em uma linha (#94).
-const SPRINT_COL_MIN_PX = 144;
-const DEV_COL_MIN_PX = 152;
-// Pessoa oculta (#124) vira uma faixa estreita, não some: a faixa avisa que há
-// uma coluna ali e é o clique para exibi-la de volta.
-const HIDDEN_COL_PX = 28;
-
-// MIME próprio para arrastar a coluna da pessoa (#83). Separado de
-// "text/allocation" para que o arraste de coluna nunca seja confundido com o de
-// um card, e vice-versa.
-const DEV_COLUMN_MIME = "text/dev-column";
-
-// Faixa mínima de cada semana quando a sprint tem cards com semana (#91). Baixa
-// de propósito: semana vazia deve ocupar pouco espaço, e as faixas com card
-// crescem pelo conteúdo.
-const WEEK_BAND_MIN_PX = 30;
-
-type CardDnd = {
-  /** Lado do indicador de soltar neste card, ou `null` se ele não é o alvo. */
-  dropSide: (id: string) => "before" | "after" | null;
-  start: (a: Allocation) => void;
-  end: () => void;
-  /** O card arrastado agora vem desta célula? (então soltar na célula não faz nada) */
-  fromCell: (sprintId: string, devId: string) => boolean;
-  over: (e: React.DragEvent<HTMLElement>, target: Allocation) => void;
-  leave: (e: React.DragEvent<HTMLElement>, target: Allocation) => void;
-  drop: (e: React.DragEvent<HTMLElement>, target: Allocation) => void;
-};
 
 export function BoardGrid({
   canEdit,
@@ -128,7 +70,7 @@ export function BoardGrid({
    * que existiam aqui eram defesa contra um estado que não existe mais.
    *
    * `onProjectChange` saiu: o seletor mora no cabeçalho compartilhado, e um
-   * segundo seletor dentro do quadro é exatamente o que esta frente desfaz.
+   * segundo seletor dentro do painel é exatamente o que esta frente desfaz.
    */
   project: JiraProjectKey;
   /**
@@ -155,30 +97,11 @@ export function BoardGrid({
   });
   const [teamsDialog, setTeamsDialog] = useState(false);
   const [categoriesDialog, setCategoriesDialog] = useState(false);
-  // Reordenação de colunas por arraste (#83).
-  const [draggingDevId, setDraggingDevId] = useState<string | null>(null);
-  const [columnDrop, setColumnDrop] = useState<{
-    devId: string;
-    side: "before" | "after";
-  } | null>(null);
-  const [dragOver, setDragOver] = useState<string | null>(null);
-  // Reordenação de cards dentro da célula (#91). O card arrastado fica num ref
-  // porque `dataTransfer.getData` não é legível durante o `dragover`; o
-  // indicador (linha acima/abaixo do alvo) é estado, pois precisa renderizar.
-  const draggingAllocation = useRef<Allocation | null>(null);
-  const [cardDrop, setCardDrop] = useState<{
-    id: string;
-    side: "before" | "after";
-  } | null>(null);
-  // Filtros derivados da URL. No Quadro, sem `ano` vale o ano corrente do
-  // relógio, não o da sprint mais próxima — decisão da spec.
+  // Filtros derivados da URL. Sem `ano`, o Gantt mostra todos.
   const urlQ = filters.q ?? "";
   const statusFilter: AllocationStatus | "todos" = filters.status ?? "todos";
   const tipoFilter: AllocationTipo | "todos" = filters.tipo ?? "todos";
-  // Gantt (#12) é o padrão; sem `ano` ele mostra todos, o Quadro o corrente.
-  const view = filters.visao ?? "gantt";
-  const yearFilter = filters.ano ?? new Date().getFullYear();
-  const ganttYear = filters.ano ?? null;
+  const yearFilter = filters.ano ?? null;
 
   // O input NÃO é controlado direto pela URL: o router aplica a navegação de
   // forma assíncrona (transition), então o valor voltaria atrasado e o cursor
@@ -226,65 +149,19 @@ export function BoardGrid({
   const teams = useMemo(() => teamsQ.data ?? [], [teamsQ.data]);
   const sprints = useMemo(() => sprintsQ.data ?? [], [sprintsQ.data]);
 
-  // Anos com pelo menos uma sprint, mais o ano corrente sempre presente — sem
-  // isso, o valor padrão do dropdown (ano corrente) poderia não ter opção
-  // correspondente na lista se nenhuma sprint cair nele. Ordem decrescente: o
-  // ano mais recente primeiro, convenção usual em seletores de ano.
+  // O ano é o do trimestre (#12), e "Todos" é o padrão.
   const years = useMemo(() => {
-    const set = new Set(sprints.map(getSprintYear));
-    set.add(new Date().getFullYear());
-    set.add(yearFilter); // o ano selecionado sempre tem opção correspondente
+    const set = new Set(sprints.map(sprintQuarterYear));
+    if (yearFilter != null) set.add(yearFilter); // o ano selecionado sempre tem opção
     return Array.from(set).sort((a, b) => b - a);
   }, [sprints, yearFilter]);
-
-  // No Gantt o ano é o do trimestre (#12), e "Todos" é o padrão.
-  const ganttYears = useMemo(() => {
-    const set = new Set(sprints.map(sprintQuarterYear));
-    if (ganttYear != null) set.add(ganttYear);
-    return Array.from(set).sort((a, b) => b - a);
-  }, [sprints, ganttYear]);
-
-  const sprintsInYear = useMemo(
-    () => sprints.filter((s) => getSprintYear(s) === yearFilter),
-    [sprints, yearFilter],
-  );
 
   const allocations = useMemo(() => allocQ.data ?? [], [allocQ.data]);
   const categories = useMemo(() => categoriesQ.data ?? [], [categoriesQ.data]);
 
-  // O projeto do cartão é recalculado pelo trigger a cada movimento, e
-  // allocations_sprint_project_fkey valida o destino. As semanas vêm cortadas
-  // para a sprint de destino (#91): a final além da última vira a última, e sem
-  // a inicial o card fica sem semana.
-  const move = useMutation({
-    mutationFn: async (v: {
-      id: string;
-      sprint_id: string;
-      dev_id: string;
-      week_start: number | null;
-      week_end: number | null;
-    }) => {
-      const { error } = await supabase
-        .from("allocations")
-        .update({
-          sprint_id: v.sprint_id,
-          dev_id: v.dev_id,
-          week_start: v.week_start,
-          week_end: v.week_end,
-        })
-        .eq("id", v.id);
-      if (error) throw error;
-    },
-    // Invalida pelo PREFIXO, sem o projeto: derruba o cache do projeto atual e
-    // o dos outros que estiverem em cache, que é o comportamento desejado.
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["board", "allocations"] }),
-    onError: (e: Error) => toast.error(boardErrorMessage(e)),
-  });
-
-  // Motivo de bloqueio da replicação, ou `null` se pode replicar. Compartilhado
-  // pelos dois gatilhos (ícone de hover e botão do diálogo) — nenhum dos dois
-  // reimplementa esta checagem. Usa `sprints` (lista completa, sem filtro de
-  // ano): a próxima sprint pode cair no ano seguinte.
+  // Motivo de bloqueio do "Replicar" do diálogo, ou `null` se pode replicar. Usa
+  // `sprints` (lista completa, sem filtro de ano): a próxima sprint pode cair no
+  // ano seguinte.
   const buildReplicaBlockReason = (allocation: Allocation): string | null => {
     const nextSprint = resolveNextSprint(sprints, allocation.sprint_id);
     if (!nextSprint) {
@@ -369,12 +246,9 @@ export function BoardGrid({
     }
   };
 
-  const reorderDevs = useReorderDevs(project);
-  const reorderAllocations = useReorderAllocations(project);
   // Aqui e não no GanttView, que sai da tela num ano sem sprint.
   const history = useAllocationChanges(project);
 
-  const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
   const teamPosition = useMemo(() => new Map(teams.map((t, i) => [t.id, i])), [teams]);
 
   const devs = useMemo(() => {
@@ -385,13 +259,13 @@ export function BoardGrid({
     });
   }, [devsQ.data, teamPosition]);
 
-  // Visibilidade das colunas (#124). `devs` segue sendo a lista COMPLETA: a
-  // reordenação por arraste, as contagens dos diálogos e o estado vazio
-  // dependem dela. Só o desenho da grade usa `hidden`/`visibleDevs`.
+  // Visibilidade das pessoas (#124). `devs` segue sendo a lista COMPLETA: as
+  // contagens dos diálogos e o estado vazio dependem dela. Só o Gantt usa
+  // `visibleDevs`.
   const visibility = useBoardVisibility(project);
   const hidden = (d: Dev) => isDevHidden(d, visibility.vis);
   const visibleDevs = devs.filter((d) => !hidden(d));
-  const hiddenDevsCount = hiddenCount(devs, visibility.vis);
+  const hiddenDevs = devs.filter(hidden);
 
   const term = normalizeSearchText(search);
   const matches = (a: Allocation) => {
@@ -406,110 +280,10 @@ export function BoardGrid({
     return okStatus && okTipo && okTerm;
   };
 
-  const byCell = useMemo(() => {
-    const map = new Map<string, Allocation[]>();
-    for (const a of allocations) {
-      const key = `${a.sprint_id}:${a.dev_id}`;
-      const list = map.get(key) ?? [];
-      list.push(a);
-      map.set(key, list);
-    }
-    // Ordem da célula (#91): semana inicial, semana final, `position`.
-    for (const list of map.values()) list.sort(compareAllocations);
-    return map;
-  }, [allocations]);
-
-  const sprintsWithCards = useMemo(
-    () => new Set(allocations.map((a) => a.sprint_id)),
-    [allocations],
-  );
-
-  // Layout por semanas (#91): sprint com pelo menos um card com semana (já
-  // cortada ao tamanho atual da sprint) vira W faixas + 1 faixa "sem semana".
-  // Calculado sobre TODOS os cards, não só os que passam no filtro — a busca
-  // não deve rearrumar a altura das linhas.
-  const sprintLayout = useMemo(() => {
-    const map = new Map<string, { weekCount: number; hasWeeked: boolean }>();
-    const byId = new Map(sprintsInYear.map((s) => [s.id, s]));
-    for (const s of sprintsInYear) {
-      map.set(s.id, { weekCount: sprintWeeks(s).length, hasWeeked: false });
-    }
-    for (const a of allocations) {
-      const info = map.get(a.sprint_id);
-      const sprint = byId.get(a.sprint_id);
-      if (!info || !sprint || info.hasWeeked) continue;
-      if (clampWeeksToSprint(a, sprint).week_start != null) info.hasWeeked = true;
-    }
-    return map;
-  }, [sprintsInYear, allocations]);
-
-  // Arraste de card sobre outro card da MESMA célula e mesmas semanas = reordenar
-  // (#91). Qualquer outro caso não é tratado aqui e borbulha para a célula, que
-  // segue a lógica de mover.
-  const cardDnd: CardDnd = {
-    dropSide: (id) => (cardDrop?.id === id ? cardDrop.side : null),
-    start: (a) => {
-      draggingAllocation.current = a;
-    },
-    end: () => {
-      draggingAllocation.current = null;
-      setCardDrop(null);
-    },
-    fromCell: (sprintId, devId) => {
-      const a = draggingAllocation.current;
-      return !!a && a.sprint_id === sprintId && a.dev_id === devId;
-    },
-    over: (e, target) => {
-      const src = draggingAllocation.current;
-      // Durante a gravação não reordena: as posições em cache ainda são
-      // otimistas. Arrastar entre células continua liberado.
-      if (!canEdit || reorderAllocations.isPending || !src || src.id === target.id) return;
-      if (src.sprint_id !== target.sprint_id || src.dev_id !== target.dev_id) return;
-      if (!sameWeeks(src, target)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      e.dataTransfer.dropEffect = "move";
-      const rect = e.currentTarget.getBoundingClientRect();
-      const side = e.clientY < rect.top + rect.height / 2 ? "before" : "after";
-      if (cardDrop?.id !== target.id || cardDrop.side !== side) {
-        setCardDrop({ id: target.id, side });
-      }
-    },
-    leave: (e, target) => {
-      // Passar para um filho do próprio card também dispara dragleave.
-      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-      if (cardDrop?.id === target.id) setCardDrop(null);
-    },
-    drop: (e, target) => {
-      if (!cardDrop || cardDrop.id !== target.id) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const side = cardDrop.side;
-      setCardDrop(null);
-      const src = draggingAllocation.current;
-      draggingAllocation.current = null;
-      if (!src) return;
-      const cell = (byCell.get(`${target.sprint_id}:${target.dev_id}`) ?? []).filter(
-        (a) => a.id !== src.id,
-      );
-      const at = cell.findIndex((a) => a.id === target.id);
-      if (at === -1) return;
-      cell.splice(at + (side === "after" ? 1 : 0), 0, src);
-      // Renumera a célula inteira: normaliza duplicatas e buracos herdados.
-      const changes = renumberChanges(cell);
-      if (changes.length > 0) reorderAllocations.mutate({ changes });
-    },
-  };
-
-  // Ano sem nenhuma sprint, pela regra de ano da visão ativa.
   const emptyYear =
-    view === "quadro"
-      ? sprintsInYear.length === 0
-        ? yearFilter
-        : null
-      : ganttYear != null && !sprints.some((s) => sprintQuarterYear(s) === ganttYear)
-        ? ganttYear
-        : null;
+    yearFilter != null && !sprints.some((s) => sprintQuarterYear(s) === yearFilter)
+      ? yearFilter
+      : null;
 
   const loading = devsQ.isLoading || teamsQ.isLoading || sprintsQ.isLoading || allocQ.isLoading;
 
@@ -519,30 +293,10 @@ export function BoardGrid({
           filho `h-screen` dentro dela produz rolagem dupla. O
           `overflow-y-auto` do container do grid continua sendo o que rola. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-        {/* Toolbar DO PAINEL: só controles do quadro. Navegação, projeto, tema,
+        {/* Toolbar DO PAINEL: só controles das Alocações. Navegação, projeto, tema,
             logout e "Usuários" moram no cabeçalho da casca. */}
         <div className="shrink-0 border-b border-border bg-surface-2">
           <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-            <div
-              role="group"
-              aria-label="Visão"
-              className="inline-flex h-9 items-center gap-0.5 rounded-md border border-border bg-surface p-0.5"
-            >
-              {(["gantt", "quadro"] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  aria-pressed={view === v}
-                  onClick={() => onFiltersChange({ visao: v === "quadro" ? v : undefined })}
-                  className={`h-full rounded px-3 text-sm font-medium ${
-                    view === v ? "bg-primary text-primary-foreground" : "hover:bg-secondary"
-                  }`}
-                >
-                  {v === "gantt" ? "Gantt" : "Quadro"}
-                </button>
-              ))}
-            </div>
-
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -587,7 +341,7 @@ export function BoardGrid({
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-medium text-muted-foreground">Ano</span>
               <Select
-                value={view === "quadro" ? String(yearFilter) : String(ganttYear ?? "todos")}
+                value={String(yearFilter ?? "todos")}
                 onValueChange={(v) =>
                   onFiltersChange({ ano: v === "todos" ? undefined : Number(v) })
                 }
@@ -596,8 +350,8 @@ export function BoardGrid({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {view === "gantt" ? <SelectItem value="todos">Todos</SelectItem> : null}
-                  {(view === "gantt" ? ganttYears : years).map((y) => (
+                  <SelectItem value="todos">Todos</SelectItem>
+                  {years.map((y) => (
                     <SelectItem key={y} value={String(y)}>
                       {y}
                     </SelectItem>
@@ -607,7 +361,7 @@ export function BoardGrid({
             </div>
 
             {/* Ocultar times/pessoas (#124) também é visualização: vale para
-                leitor e editor. Um chip por time, na ordem das colunas. */}
+                leitor e editor. Um chip por time, na ordem das linhas. */}
             {teams.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs font-medium text-muted-foreground">Times</span>
@@ -641,14 +395,31 @@ export function BoardGrid({
                     </button>
                   );
                 })}
-                {hiddenDevsCount > 0 ? (
-                  <button
-                    type="button"
-                    onClick={visibility.showAll}
-                    className="text-xs font-medium text-primary underline-offset-2 hover:underline"
-                  >
-                    Exibir todos ({hiddenDevsCount})
-                  </button>
+                {hiddenDevs.length > 0 ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger className="text-xs font-medium text-primary underline-offset-2 hover:underline">
+                      Ocultas ({hiddenDevs.length})
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent>
+                      {hiddenDevs.map((d) => (
+                        <DropdownMenuItem
+                          key={d.id}
+                          onSelect={() =>
+                            visibility.showDev(
+                              d,
+                              devs.filter((x) => x.team_id === d.team_id),
+                            )
+                          }
+                        >
+                          Exibir {d.name}
+                        </DropdownMenuItem>
+                      ))}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onSelect={visibility.showAll}>
+                        Exibir todos
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 ) : null}
               </div>
             ) : null}
@@ -723,293 +494,42 @@ export function BoardGrid({
               canEdit={canEdit}
               onAddSprint={() => setSprintDialog({ open: true, sprint: null })}
             />
-          ) : view === "gantt" ? (
-            visibleDevs.length === 0 ? (
-              <p className="py-20 text-center text-sm text-muted-foreground">
-                Todas as pessoas estão ocultas.{" "}
-                <button
-                  type="button"
-                  onClick={visibility.showAll}
-                  className="font-medium text-primary underline-offset-2 hover:underline"
-                >
-                  Exibir todos
-                </button>
-              </p>
-            ) : (
-              <GanttView
-                sprints={sprints}
-                devs={visibleDevs}
-                teams={teams}
-                allocations={allocations}
-                year={ganttYear}
-                history={history}
-                categories={categories}
-                matches={matches}
-                canEdit={canEdit}
-                onEditAllocation={(a) => {
-                  if (canEdit) setDraft(toDraft(a));
-                }}
-                onAddAllocation={(v) => {
-                  if (canEdit) setDraft(v);
-                }}
-                onEditSprint={(s) => {
-                  if (canEdit) setSprintDialog({ open: true, sprint: s });
-                }}
-                onEditDev={(d) => {
-                  if (canEdit) setDevDialog({ open: true, dev: d });
-                }}
-                onHideDev={visibility.hideDev}
-              />
-            )
-          ) : (
-            <div className="h-full w-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll">
-              <div
-                className="grid w-full"
-                style={{
-                  // `minWidth` força o grid a ficar mais largo que o container
-                  // quando a soma dos mínimos não cabe, e é isso que liga o
-                  // scroll horizontal. Em telas largas as colunas continuam
-                  // esticando (`1fr`) e preenchem o espaço.
-                  // Pessoa oculta ocupa só `HIDDEN_COL_PX` (#124).
-                  minWidth:
-                    SPRINT_COL_MIN_PX +
-                    visibleDevs.length * DEV_COL_MIN_PX +
-                    hiddenDevsCount * HIDDEN_COL_PX,
-                  gridTemplateColumns: [
-                    `minmax(${SPRINT_COL_MIN_PX}px, 1fr)`,
-                    ...devs.map((d) =>
-                      hidden(d) ? `${HIDDEN_COL_PX}px` : `minmax(${DEV_COL_MIN_PX}px, 1fr)`,
-                    ),
-                  ].join(" "),
-                  gridTemplateRows: [
-                    "auto",
-                    ...sprintsInYear.map((s) => {
-                      const layout = sprintLayout.get(s.id);
-                      if (layout?.hasWeeked) {
-                        return `repeat(${layout.weekCount}, minmax(${WEEK_BAND_MIN_PX}px, auto)) auto`;
-                      }
-                      return sprintsWithCards.has(s.id) ? "minmax(104px, auto)" : "auto";
-                    }),
-                  ].join(" "),
-                }}
+          ) : visibleDevs.length === 0 ? (
+            <p className="py-20 text-center text-sm text-muted-foreground">
+              Todas as pessoas estão ocultas.{" "}
+              <button
+                type="button"
+                onClick={visibility.showAll}
+                className="font-medium text-primary underline-offset-2 hover:underline"
               >
-                <div className="board-sticky-col sticky left-0 top-0 z-40 border-b border-r border-grid-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Sprint
-                </div>
-                {devs.map((d, colIndex) => {
-                  const team = teamById.get(d.team_id);
-                  const availability = formatAvailability(d);
-                  if (hidden(d)) {
-                    // Faixa estreita no lugar do cabeçalho E das células da
-                    // coluna: posicionamento explícito (+2 = coluna Sprint, 1-based)
-                    // e `1 / -1` cobrem todas as linhas explícitas; o
-                    // auto-placement das demais células pula esta coluna. Sem
-                    // soltar card nem coluna aqui.
-                    return (
-                      <div
-                        key={d.id}
-                        style={{ gridColumn: colIndex + 2, gridRow: "1 / -1" }}
-                        className="z-10 flex border-b border-r border-grid-line"
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            visibility.showDev(
-                              d,
-                              devs.filter((x) => x.team_id === d.team_id),
-                            )
-                          }
-                          title={`Exibir ${d.name}`}
-                          aria-label={`Exibir ${d.name}`}
-                          style={{ boxShadow: `inset 0 -3px 0 0 ${team?.color ?? "transparent"}` }}
-                          className="flex w-full min-w-0 flex-col items-center gap-2 overflow-hidden bg-surface-2 py-2 hover:bg-secondary"
-                        >
-                          <EyeOff className="size-3.5 shrink-0 text-muted-foreground" />
-                          <span className="min-h-0 truncate text-[11px] text-muted-foreground [writing-mode:vertical-rl] rotate-180">
-                            {d.name}
-                          </span>
-                        </button>
-                      </div>
-                    );
-                  }
-                  const dropSide = columnDrop?.devId === d.id ? columnDrop.side : null;
-                  const clearColumnDrag = () => {
-                    setDraggingDevId(null);
-                    setColumnDrop(null);
-                  };
-                  // Só reordena dentro do mesmo time (#83): a posição é por time.
-                  const sourceInSameTeam = () => {
-                    const src = devsQ.data?.find((x) => x.id === draggingDevId);
-                    return !!src && src.team_id === d.team_id;
-                  };
-                  return (
-                    <Tooltip key={d.id}>
-                      <TooltipTrigger asChild>
-                        <div
-                          draggable={canEdit && !reorderDevs.isPending}
-                          onDragStart={(e) => {
-                            if (!canEdit) return;
-                            e.dataTransfer.setData(DEV_COLUMN_MIME, d.id);
-                            e.dataTransfer.effectAllowed = "move";
-                            setDraggingDevId(d.id);
-                          }}
-                          onDragOver={(e) => {
-                            if (!canEdit) return;
-                            if (!e.dataTransfer.types.includes(DEV_COLUMN_MIME)) return;
-                            // Sem preventDefault o navegador mostra o cursor de
-                            // "proibido" — é o que queremos em outro time.
-                            if (!sourceInSameTeam()) return;
-                            e.preventDefault();
-                            e.dataTransfer.dropEffect = "move";
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            const side =
-                              e.clientX < rect.left + rect.width / 2 ? "before" : "after";
-                            if (columnDrop?.devId !== d.id || columnDrop.side !== side) {
-                              setColumnDrop({ devId: d.id, side });
-                            }
-                          }}
-                          onDragLeave={() => {
-                            if (columnDrop?.devId === d.id) setColumnDrop(null);
-                          }}
-                          onDrop={(e) => {
-                            if (!canEdit) return;
-                            e.preventDefault();
-                            const id = e.dataTransfer.getData(DEV_COLUMN_MIME);
-                            const side = columnDrop?.devId === d.id ? columnDrop.side : "before";
-                            clearColumnDrag();
-                            if (!id || id === d.id) return;
-                            const all = devsQ.data ?? [];
-                            const src = all.find((x) => x.id === id);
-                            if (!src || src.team_id !== d.team_id) return;
-                            const members = teamMembers(all, d.team_id);
-                            const without = members.filter((m) => m.id !== id);
-                            const targetIdx = without.findIndex((m) => m.id === d.id);
-                            const toIndex =
-                              targetIdx === -1
-                                ? members.findIndex((m) => m.id === id)
-                                : targetIdx + (side === "after" ? 1 : 0);
-                            const changes = renumberChanges(moveInTeam(members, id, toIndex));
-                            if (changes.length > 0) reorderDevs.mutate({ changes });
-                          }}
-                          onDragEnd={clearColumnDrag}
-                          style={{ boxShadow: `inset 0 -3px 0 0 ${team?.color ?? "transparent"}` }}
-                          className={`group sticky top-0 z-30 flex overflow-hidden border-b border-r border-grid-line bg-surface-2 last:border-r-0 hover:bg-secondary ${
-                            canEdit ? "cursor-grab active:cursor-grabbing" : ""
-                          } ${draggingDevId === d.id ? "opacity-50" : ""}`}
-                        >
-                          {dropSide ? (
-                            <span
-                              aria-hidden
-                              className={`pointer-events-none absolute inset-y-0 w-0.5 bg-primary ${
-                                dropSide === "before" ? "left-0" : "right-0"
-                              }`}
-                            />
-                          ) : null}
-                          {/* O wrapper `div` leva o arraste e o estilo; o botão
-                              interno abre o diálogo. O olho é irmão dele (não
-                              filho): `<button>` dentro de `<button>` é inválido. */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!canEdit) return;
-                              setDevDialog({ open: true, dev: d });
-                            }}
-                            className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left"
-                          >
-                            <span
-                              className="flex size-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
-                              style={{ backgroundColor: team?.color ?? "#94a3b8" }}
-                            >
-                              {d.initials || d.name.slice(0, 2).toUpperCase()}
-                            </span>
-                            <span className="flex min-w-0 flex-col">
-                              <span className="truncate text-sm font-medium">{d.name}</span>
-                              {team ? (
-                                <span className="truncate text-[10px] text-muted-foreground">
-                                  {team.name}
-                                </span>
-                              ) : null}
-                            </span>
-                            <Pencil className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
-                          </button>
-                          {/* Ocultar a pessoa (#124): vale para leitor e editor. Não
-                              inicia arraste de coluna nem abre o diálogo. */}
-                          <button
-                            type="button"
-                            draggable={false}
-                            aria-label={`Ocultar ${d.name}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              visibility.hideDev(d.id);
-                            }}
-                            className="absolute right-7 top-1/2 -translate-y-1/2 rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-60"
-                          >
-                            <Eye className="size-3.5" />
-                          </button>
-                        </div>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {d.name}
-                        {availability ? (
-                          <span className="block text-muted-foreground">{availability}</span>
-                        ) : null}
-                      </TooltipContent>
-                    </Tooltip>
-                  );
-                })}
-
-                {sprintsInYear.map((s) => (
-                  <SprintRow
-                    key={s.id}
-                    sprint={s}
-                    devs={visibleDevs}
-                    byCell={byCell}
-                    weekCount={sprintLayout.get(s.id)?.weekCount ?? 0}
-                    hasWeeked={sprintLayout.get(s.id)?.hasWeeked ?? false}
-                    cardDnd={cardDnd}
-                    matches={matches}
-                    dragOver={dragOver}
-                    setDragOver={setDragOver}
-                    canEdit={canEdit}
-                    onEditSprint={() => {
-                      if (!canEdit) return;
-                      setSprintDialog({ open: true, sprint: s });
-                    }}
-                    onAdd={(devId) => {
-                      if (!canEdit) return;
-                      setDraft({ sprint_id: s.id, dev_id: devId });
-                    }}
-                    onEdit={(a) => {
-                      if (!canEdit) return;
-                      setDraft(toDraft(a));
-                    }}
-                    onReplicate={(a) => {
-                      if (!canEdit) return;
-                      const blockReason = buildReplicaBlockReason(a);
-                      if (blockReason) {
-                        toast.error(blockReason);
-                        return;
-                      }
-                      requestReplicate(a);
-                    }}
-                    onDrop={(id, devId) => {
-                      if (!canEdit) return;
-                      const allocation = allocations.find((a) => a.id === id);
-                      if (!allocation) return;
-                      // Soltar na própria célula não move nada (#91).
-                      if (allocation.sprint_id === s.id && allocation.dev_id === devId) return;
-                      move.mutate({
-                        id,
-                        sprint_id: s.id,
-                        dev_id: devId,
-                        ...clampWeeksToSprint(allocation, s),
-                      });
-                    }}
-                    replicatingIds={replicatingSet}
-                  />
-                ))}
-              </div>
-            </div>
+                Exibir todos
+              </button>
+            </p>
+          ) : (
+            <GanttView
+              sprints={sprints}
+              devs={visibleDevs}
+              teams={teams}
+              allocations={allocations}
+              year={yearFilter}
+              history={history}
+              categories={categories}
+              matches={matches}
+              canEdit={canEdit}
+              onEditAllocation={(a) => {
+                if (canEdit) setDraft(toDraft(a));
+              }}
+              onAddAllocation={(v) => {
+                if (canEdit) setDraft(v);
+              }}
+              onEditSprint={(s) => {
+                if (canEdit) setSprintDialog({ open: true, sprint: s });
+              }}
+              onEditDev={(d) => {
+                if (canEdit) setDevDialog({ open: true, dev: d });
+              }}
+              onHideDev={visibility.hideDev}
+            />
           )}
         </main>
 
@@ -1076,442 +596,6 @@ export function BoardGrid({
   );
 }
 
-function SprintRow({
-  sprint,
-  devs,
-  byCell,
-  weekCount,
-  hasWeeked,
-  cardDnd,
-  matches,
-  dragOver,
-  setDragOver,
-  canEdit,
-  onEditSprint,
-  onAdd,
-  onEdit,
-  onReplicate,
-  onDrop,
-  replicatingIds,
-}: {
-  sprint: Sprint;
-  devs: Dev[];
-  byCell: Map<string, Allocation[]>;
-  /** Nº de semanas da sprint (W). */
-  weekCount: number;
-  /** Algum card da sprint tem semana: a linha vira W faixas + "sem semana". */
-  hasWeeked: boolean;
-  cardDnd: CardDnd;
-  matches: (a: Allocation) => boolean;
-  dragOver: string | null;
-  setDragOver: (v: string | null) => void;
-  canEdit: boolean;
-  onEditSprint: () => void;
-  onAdd: (devId: string) => void;
-  onEdit: (a: Allocation) => void;
-  onReplicate: (a: Allocation) => void;
-  onDrop: (allocationId: string, devId: string) => void;
-  replicatingIds: ReadonlySet<string>;
-}) {
-  // Com semanas, o botão da sprint e cada célula cobrem as W+1 linhas da grade
-  // externa (#91); as células viram subgrid para que a mesma semana tenha a
-  // mesma altura em todas as pessoas.
-  const spanStyle = hasWeeked ? { gridRow: `span ${weekCount + 1}` } : undefined;
-  return (
-    <>
-      <button
-        onClick={onEditSprint}
-        style={spanStyle}
-        title={[sprint.quarter, sprint.code, formatRange(sprint.start_date, sprint.end_date)]
-          .filter(Boolean)
-          .join(" · ")}
-        className="board-sticky-col group sticky left-0 z-20 overflow-hidden border-b border-r border-grid-line px-3 py-1.5 text-left hover:bg-secondary"
-      >
-        <div className="flex items-start gap-2">
-          {sprint.quarter ? (
-            <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
-              {sprint.quarter}
-            </span>
-          ) : null}
-          <span className="min-w-0 break-words text-sm font-semibold">{sprint.code}</span>
-          <Pencil className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
-        </div>
-        {/* Com algarismos de largura fixa o período mede sempre ~113px e cabe
-            numa linha nos 144px da coluna (issue #94). */}
-        <p className="whitespace-nowrap text-[11px] leading-tight tabular-nums text-muted-foreground">
-          {formatRange(sprint.start_date, sprint.end_date)}
-        </p>
-      </button>
-
-      {devs.map((d) => {
-        const key = `${sprint.id}:${d.id}`;
-        const items = byCell.get(key) ?? [];
-        // A célula fora da janela não some nem esvazia: ela só deixa de
-        // aceitar entrada. Cartões que já estavam ali continuam renderizando,
-        // abrem no diálogo e podem ser arrastados PARA FORA — que é a ação
-        // que corrige a inconsistência.
-        const available = isDevAvailableInSprint(d, sprint);
-
-        const renderChip = (a: Allocation, fill: boolean) => (
-          <AllocationChip
-            key={a.id}
-            allocation={a}
-            dimmed={!matches(a)}
-            allowWrap={items.length === 1}
-            fill={fill}
-            canEdit={canEdit}
-            dnd={cardDnd}
-            onEdit={() => onEdit(a)}
-            onReplicate={() => onReplicate(a)}
-            isReplicating={replicatingIds.has(a.id)}
-          />
-        );
-
-        let body: React.ReactNode;
-        if (!hasWeeked) {
-          body = (
-            <div className="flex w-full flex-1 flex-col gap-1">
-              {items.map((a) => renderChip(a, items.length === 1))}
-            </div>
-          );
-        } else {
-          // Semana já cortada ao tamanho atual da sprint (pode ter sido
-          // encurtada depois de o card ser salvo).
-          const placed = items.map((a) => ({ a, w: clampWeeksToSprint(a, sprint) }));
-          const weeked = placed.filter((p) => p.w.week_start != null);
-          if (weeked.length === 0) {
-            // Célula sem semana mantém o layout de antes, ocupando todas as faixas.
-            body = (
-              <div className="flex min-w-0 flex-col gap-1" style={{ gridRow: "1 / -1" }}>
-                {items.map((a) => renderChip(a, items.length === 1))}
-              </div>
-            );
-          } else {
-            const groups = new Map<number, { a: Allocation; end: number }[]>();
-            for (const { a, w } of weeked) {
-              const list = groups.get(w.week_start!) ?? [];
-              list.push({ a, end: w.week_end ?? w.week_start! });
-              groups.set(w.week_start!, list);
-            }
-            const starts = [...groups.keys()].sort((x, y) => x - y);
-            const unweeked = placed.filter((p) => p.w.week_start == null);
-            body = (
-              <>
-                {starts.map((k, i) => {
-                  const list = groups.get(k)!;
-                  // A área do grupo vai da semana inicial até a final mais
-                  // distante, mas nunca invade o grupo seguinte.
-                  const next = starts[i + 1] ?? weekCount + 1;
-                  const end = Math.min(Math.max(...list.map((x) => x.end)), next - 1);
-                  return (
-                    <div
-                      key={k}
-                      className="flex min-h-0 min-w-0 flex-col gap-1 pb-1"
-                      style={{ gridRow: `${k} / ${end + 1}` }}
-                    >
-                      {/* O último card estica para ocupar as faixas do grupo. */}
-                      {list.map((x, j) => renderChip(x.a, j === list.length - 1))}
-                    </div>
-                  );
-                })}
-                {unweeked.length > 0 ? (
-                  <div className="flex min-w-0 flex-col gap-1" style={{ gridRow: weekCount + 1 }}>
-                    {unweeked.map((x) => renderChip(x.a, false))}
-                  </div>
-                ) : null}
-              </>
-            );
-          }
-        }
-
-        return (
-          <div
-            key={key}
-            onDragOver={(e) => {
-              // Só arraste de card acende a célula; o de coluna (#83) não.
-              if (!e.dataTransfer.types.includes("text/allocation")) return;
-              // Card da própria célula: soltar aqui não move nada, então não
-              // acende nem aceita (#91) — a reordenação é sobre os outros cards.
-              if (cardDnd.fromCell(sprint.id, d.id)) return;
-              // Sem `preventDefault()` o navegador não marca a célula como
-              // alvo válido — é assim que o cursor de "proibido" aparece.
-              if (!available) return;
-              e.preventDefault();
-              setDragOver(key);
-            }}
-            onDragLeave={() => setDragOver(dragOver === key ? null : dragOver)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragOver(null);
-              if (!available) return;
-              const id = e.dataTransfer.getData("text/allocation");
-              if (id) onDrop(id, d.id);
-            }}
-            style={
-              hasWeeked
-                ? {
-                    ...spanStyle,
-                    display: "grid",
-                    gridTemplateRows: "subgrid",
-                    // Coluna única limitada: sem isto a coluna implícita (auto) cresce até o
-                    // min-content e notas/tickets longos vazam sobre as colunas vizinhas.
-                    gridTemplateColumns: "minmax(0, 1fr)",
-                  }
-                : undefined
-            }
-            className={`group/cell relative border-b border-r border-grid-line p-1.5 last:border-r-0 ${
-              hasWeeked ? "" : "flex flex-col gap-1"
-            } ${
-              available
-                ? ""
-                : "cursor-not-allowed bg-muted-foreground/40 bg-[repeating-linear-gradient(135deg,transparent_0_6px,color-mix(in_srgb,var(--muted-foreground)_12%,transparent)_6px_7px)]"
-            } ${dragOver === key ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`}
-          >
-            {body}
-            {/* :focus-visible em vez de focus-within: foco por clique (ex.: após replicar) não deve manter o botão visível */}
-            {canEdit && available ? (
-              <button
-                onClick={() => onAdd(d.id)}
-                aria-label={`Adicionar demanda para ${d.name} em ${sprint.code}`}
-                className="pointer-events-none absolute inset-x-1.5 top-full z-10 mt-0 flex items-center justify-center gap-1 rounded-md border border-dashed border-grid-line bg-surface/90 py-1 text-[11px] text-muted-foreground opacity-0 shadow-card backdrop-blur-sm transition-opacity hover:border-primary hover:text-primary focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/cell:pointer-events-auto group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:pointer-events-auto group-has-[:focus-visible]/cell:opacity-100"
-              >
-                <Plus className="size-3" /> demanda
-              </button>
-            ) : null}
-          </div>
-        );
-      })}
-    </>
-  );
-}
-
-/** Chave de um ticket: link (com ícone) quando há `url` válida, senão só o texto (link vazio ou inválido também cai no texto). */
-function TicketKey({
-  ticket,
-  stopPropagation,
-}: {
-  ticket: AllocationTicket;
-  stopPropagation?: boolean | undefined;
-}) {
-  if (!ticket.url?.trim() || ticketUrlProblem(ticket.url) !== null)
-    return <span className="font-mono">{ticket.key}</span>;
-  return (
-    <a
-      href={ticket.url}
-      target="_blank"
-      rel="noreferrer"
-      onClick={stopPropagation ? (e) => e.stopPropagation() : undefined}
-      className="inline-flex items-center gap-0.5 font-mono underline underline-offset-2"
-    >
-      {ticket.key}
-      <ExternalLink className="size-2.5" />
-    </a>
-  );
-}
-
-/**
- * Resumo dos tickets. Por padrão, 1º ticket + contador (`PIM-7862 +2`);
- * com `showAll`, lista todas as chaves (quebrando linha quando faltar espaço).
- */
-function TicketSummary({
-  tickets,
-  className,
-  stopPropagation,
-  showAll = false,
-}: {
-  tickets: AllocationTicket[];
-  className?: string;
-  stopPropagation?: boolean;
-  showAll?: boolean;
-}) {
-  if (tickets.length === 0) return null;
-  if (showAll) {
-    return (
-      <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 ${className ?? ""}`}>
-        {tickets.map((t) => (
-          <TicketKey key={t.key} ticket={t} stopPropagation={stopPropagation} />
-        ))}
-      </div>
-    );
-  }
-  return (
-    <span className={`inline-flex items-center gap-0.5 ${className ?? ""}`}>
-      <TicketKey ticket={tickets[0]!} stopPropagation={stopPropagation} />
-      {tickets.length > 1 ? <span className="font-mono">+{tickets.length - 1}</span> : null}
-    </span>
-  );
-}
-
-function AllocationChip({
-  allocation,
-  dimmed,
-  allowWrap,
-  fill,
-  canEdit,
-  dnd,
-  onEdit,
-  onReplicate,
-  isReplicating,
-}: {
-  allocation: Allocation;
-  dimmed: boolean;
-  /** Texto até 4 linhas + tickets: só quando é o único card da célula. */
-  allowWrap: boolean;
-  /** Estica (flex-1) para ocupar a altura que sobra no contêiner. */
-  fill: boolean;
-  canEdit: boolean;
-  dnd: CardDnd;
-  onEdit: () => void;
-  onReplicate: () => void;
-  isReplicating: boolean;
-}) {
-  const chipClass = chipClassFor(allocation);
-  const washClass = washClassFor(allocation);
-  const accentClass = accentClassFor(allocation);
-  const badge = weekBadge(allocation);
-  const dropSide = dnd.dropSide(allocation.id);
-  return (
-    <HoverCard openDelay={300}>
-      <HoverCardTrigger asChild>
-        {/* group/chip: escopo próprio de hover, para não conflitar com
-            group/cell (o "+ demanda" da célula) nem acender o ícone de outro
-            card na mesma célula. */}
-        <div
-          draggable={canEdit}
-          onDragStart={(e) => {
-            e.dataTransfer.setData("text/allocation", allocation.id);
-            dnd.start(allocation);
-          }}
-          onDragEnd={dnd.end}
-          onDragOver={(e) => dnd.over(e, allocation)}
-          onDragLeave={(e) => dnd.leave(e, allocation)}
-          onDrop={(e) => dnd.drop(e, allocation)}
-          onClick={onEdit}
-          // Teclado: o card é o gatilho de edição, então precisa ser focável e
-          // acionável por Enter/Espaço (o arrastar continua só com mouse; a
-          // alternativa por teclado é o Sprint/Pessoa do diálogo).
-          role="button"
-          tabIndex={0}
-          aria-label={`Editar demanda: ${allocation.title}`}
-          onKeyDown={(e) => {
-            // Só reage ao foco no próprio card: Enter/Espaço no "Replicar" ou
-            // no link do ticket (filhos) têm a ação nativa deles.
-            if (e.target !== e.currentTarget) return;
-            if (e.key === "Enter" || e.key === " ") {
-              // Sem isto o Espaço também rolaria a página.
-              e.preventDefault();
-              onEdit();
-            }
-          }}
-          // `fill`: cresce (flex-1) para ocupar a altura que sobra (card único da
-          // célula, ou último card do grupo de semanas).
-          className={`group/chip relative shrink-0 overflow-hidden rounded-md border-l-[3px] px-2 py-1.5 text-left text-foreground shadow-card transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-            canEdit ? "cursor-grab active:cursor-grabbing" : "cursor-default"
-          } ${fill ? "flex-1" : ""} ${washClass} ${accentClass} ${dimmed ? "opacity-25" : ""}`}
-        >
-          {dropSide ? (
-            <span
-              aria-hidden
-              className={`pointer-events-none absolute inset-x-0 z-20 h-0.5 bg-primary ${
-                dropSide === "before" ? "top-0" : "bottom-0"
-              }`}
-            />
-          ) : null}
-          {badge ? (
-            // Some no hover do card quando editável: o botão de replicar ocupa o
-            // mesmo canto.
-            <span
-              className={`pointer-events-none absolute right-1.5 top-1 text-[10px] font-medium tabular-nums text-foreground/50 transition-opacity ${
-                canEdit
-                  ? "group-hover/chip:opacity-0 group-has-[:focus-visible]/chip:opacity-0"
-                  : ""
-              }`}
-            >
-              {badge}
-            </span>
-          ) : null}
-          {canEdit ? (
-            <button
-              onClick={(e) => {
-                // Sem isto, o clique no ícone também dispara o onClick do
-                // card (linha acima) e abre o AllocationDialog junto.
-                e.stopPropagation();
-                // Replicação em andamento: ignora o clique (evita cópias
-                // duplicadas por cliques rápidos).
-                if (isReplicating) return;
-                onReplicate();
-              }}
-              aria-disabled={isReplicating}
-              title={isReplicating ? "Replicando…" : "Replicar na próxima sprint"}
-              aria-label={isReplicating ? "Replicando…" : "Replicar na próxima sprint"}
-              className={`absolute right-1 top-1 z-10 rounded p-0.5 text-foreground/60 transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/chip:opacity-100 group-focus-visible/chip:opacity-100 group-has-[:focus-visible]/chip:opacity-100 ${
-                isReplicating ? "cursor-wait opacity-100" : "opacity-0"
-              }`}
-            >
-              {isReplicating ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <Copy className="size-3" />
-              )}
-            </button>
-          ) : null}
-          <p
-            className={`text-xs font-medium leading-snug ${allowWrap ? "line-clamp-4" : "line-clamp-2"} ${badge ? "pr-9" : canEdit ? "pr-4" : ""}`}
-          >
-            {allocation.title}
-          </p>
-          {allowWrap && (allocation.tickets.length > 0 || allocation.notes) ? (
-            allocation.tickets.length > 1 ? (
-              // Vários tickets: ocupam linha própria (todos visíveis, com quebra)
-              // e as notas descem para a linha de baixo.
-              <>
-                <TicketSummary
-                  tickets={allocation.tickets}
-                  stopPropagation
-                  showAll
-                  className="mt-1 text-[10px] opacity-80"
-                />
-                {allocation.notes ? (
-                  <p className="truncate text-[10px] opacity-80">{allocation.notes}</p>
-                ) : null}
-              </>
-            ) : (
-              <div className="mt-1 flex items-center gap-1.5 text-[10px] opacity-80">
-                <TicketSummary tickets={allocation.tickets} stopPropagation />
-                {allocation.notes ? <span className="truncate">{allocation.notes}</span> : null}
-              </div>
-            )
-          ) : null}
-        </div>
-      </HoverCardTrigger>
-      <HoverCardContent side="right" className="w-72 space-y-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {hasSpecStatus(allocation.tipo) ? (
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${statusInfo(allocation.status).chip}`}
-            >
-              {statusInfo(allocation.status).label}
-            </span>
-          ) : null}
-          <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${chipClass}`}>
-            {tipoInfo(allocation.tipo).label}
-          </span>
-          {badge ? (
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
-              {badge}
-            </span>
-          ) : null}
-        </div>
-        <TicketSummary tickets={allocation.tickets} className="text-xs" showAll />
-        <p className="text-sm font-medium leading-snug">{allocation.title}</p>
-        {allocation.notes ? (
-          <p className="text-xs text-muted-foreground">{allocation.notes}</p>
-        ) : null}
-      </HoverCardContent>
-    </HoverCard>
-  );
-}
-
 function FilterChip({
   active,
   onClick,
@@ -1550,8 +634,8 @@ function EmptyState({
     <div className="mx-auto max-w-md rounded-xl border border-dashed border-grid-line bg-surface p-10 text-center">
       <h2 className="text-lg font-semibold">Vamos montar as alocações do {project}</h2>
       <p className="mt-2 text-sm text-muted-foreground">
-        Cadastre as pessoas e as sprints do {project}. Depois é só clicar em cada célula para alocar
-        as demandas.
+        Cadastre as pessoas e as sprints do {project}. Depois é só clicar numa semana para alocar as
+        demandas.
       </p>
       <div className="mt-6 flex justify-center gap-2">
         <Button onClick={onAddDev} variant={hasDevs ? "outline" : "default"}>
