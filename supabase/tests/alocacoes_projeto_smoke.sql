@@ -262,6 +262,10 @@ BEGIN
      'smoke-proj-nobody@test.local', '', now(), now(), '{}'::jsonb, '{}'::jsonb, false);
 
   INSERT INTO public.user_roles (user_id, role) VALUES (v_viewer, 'viewer');
+  -- As policies exigem papel E rota (20260828130000). Os dois têm a rota, para
+  -- que só o papel explique o resultado de cada asserção abaixo.
+  INSERT INTO public.user_route_access (user_id, route)
+  VALUES (v_viewer, 'alocacoes'), (v_nobody, 'alocacoes');
 
   -- 9.1 a 9.4 — sem papel, nenhuma das quatro tabelas devolve linha
   SET LOCAL ROLE authenticated;
