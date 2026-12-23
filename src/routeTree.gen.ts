@@ -19,6 +19,7 @@ import { Route as ShellCycleTimeRouteImport } from './routes/_shell/cycle-time'
 import { Route as ShellRetrospectivasRouteImport } from './routes/_shell/retrospectivas'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as EmbedAlocacoesRouteImport } from './routes/embed.alocacoes'
+import { Route as ShellAlocacoesRelatorioRouteImport } from './routes/_shell/alocacoes_.relatorio'
 
 const ShellRoute = ShellRouteImport.update({
   id: '/_shell',
@@ -69,6 +70,11 @@ const EmbedAlocacoesRoute = EmbedAlocacoesRouteImport.update({
   path: '/embed/alocacoes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShellAlocacoesRelatorioRoute = ShellAlocacoesRelatorioRouteImport.update({
+  id: '/alocacoes_/relatorio',
+  path: '/alocacoes/relatorio',
+  getParentRoute: () => ShellRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof ShellIndexRoute
@@ -80,6 +86,7 @@ export interface FileRoutesByFullPath {
   '/retrospectivas': typeof ShellRetrospectivasRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/embed/alocacoes': typeof EmbedAlocacoesRoute
+  '/alocacoes/relatorio': typeof ShellAlocacoesRelatorioRoute
 }
 export interface FileRoutesByTo {
   '/aceitar-convite': typeof AceitarConviteRoute
@@ -91,6 +98,7 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof AuthCallbackRoute
   '/embed/alocacoes': typeof EmbedAlocacoesRoute
   '/': typeof ShellIndexRoute
+  '/alocacoes/relatorio': typeof ShellAlocacoesRelatorioRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -104,6 +112,7 @@ export interface FileRoutesById {
   '/auth/callback': typeof AuthCallbackRoute
   '/embed/alocacoes': typeof EmbedAlocacoesRoute
   '/_shell/': typeof ShellIndexRoute
+  '/_shell/alocacoes_/relatorio': typeof ShellAlocacoesRelatorioRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -117,6 +126,7 @@ export interface FileRouteTypes {
     | '/retrospectivas'
     | '/auth/callback'
     | '/embed/alocacoes'
+    | '/alocacoes/relatorio'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/aceitar-convite'
@@ -128,6 +138,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/embed/alocacoes'
     | '/'
+    | '/alocacoes/relatorio'
   id:
     | '__root__'
     | '/_shell'
@@ -140,6 +151,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/embed/alocacoes'
     | '/_shell/'
+    | '/_shell/alocacoes_/relatorio'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -222,6 +234,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EmbedAlocacoesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_shell/alocacoes_/relatorio': {
+      id: '/_shell/alocacoes_/relatorio'
+      path: '/alocacoes/relatorio'
+      fullPath: '/alocacoes/relatorio'
+      preLoaderRoute: typeof ShellAlocacoesRelatorioRouteImport
+      parentRoute: typeof ShellRoute
+    }
   }
 }
 
@@ -231,6 +250,7 @@ interface ShellRouteChildren {
   ShellCycleTimeRoute: typeof ShellCycleTimeRoute
   ShellRetrospectivasRoute: typeof ShellRetrospectivasRoute
   ShellIndexRoute: typeof ShellIndexRoute
+  ShellAlocacoesRelatorioRoute: typeof ShellAlocacoesRelatorioRoute
 }
 
 const ShellRouteChildren: ShellRouteChildren = {
@@ -239,6 +259,7 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellCycleTimeRoute: ShellCycleTimeRoute,
   ShellRetrospectivasRoute: ShellRetrospectivasRoute,
   ShellIndexRoute: ShellIndexRoute,
+  ShellAlocacoesRelatorioRoute: ShellAlocacoesRelatorioRoute,
 }
 
 const ShellRouteWithChildren = ShellRoute._addFileChildren(ShellRouteChildren)

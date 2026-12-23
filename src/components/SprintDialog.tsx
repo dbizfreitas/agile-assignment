@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
+import { PlanningLockButton } from "@/components/relatorio/PlanningLockButton";
 import { demandasPhrase, type Sprint } from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
 import { boardErrorMessage } from "@/lib/board-errors";
@@ -83,7 +84,10 @@ export function SprintDialog({
     setLegacyQuarter(isValidQuarter(q) ? null : (sprint?.quarter ?? null));
     setStart(sprint?.start_date ?? "");
     setEnd(sprint?.end_date ?? "");
-  }, [open, sprint]);
+    // Depende do ID, não do objeto: a versão viva da sprint muda ao fechar ou
+    // reabrir o planejamento e não pode apagar o que a pessoa digitou.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, sprint?.id]);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -216,6 +220,19 @@ export function SprintDialog({
                 As datas se sobrepõem {issues.overlaps.length === 1 ? "à sprint" : "às sprints"}{" "}
                 {issues.overlaps.map((s) => s.code).join(", ")}. Você ainda pode salvar.
               </p>
+            ) : null}
+            {sprint ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                  {sprint.planning_locked_at
+                    ? `Planejamento fechado em ${new Date(sprint.planning_locked_at).toLocaleString(
+                        "pt-BR",
+                        { dateStyle: "short", timeStyle: "short" },
+                      )}`
+                    : "Planejamento em aberto"}
+                </p>
+                <PlanningLockButton sprint={sprint} />
+              </div>
             ) : null}
           </div>
 

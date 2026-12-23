@@ -14,6 +14,69 @@ export type Database = {
   }
   public: {
     Tables: {
+      allocation_audit_log: {
+        Row: {
+          action: string
+          actor_email: string | null
+          actor_user_id: string | null
+          allocation_id: string
+          batch_id: string
+          created_at: string
+          id: number
+          jira_project: string
+          new_data: Json | null
+          new_dev_id: string | null
+          new_dev_name: string | null
+          new_sprint_code: string | null
+          new_sprint_id: string | null
+          old_data: Json | null
+          old_dev_id: string | null
+          old_dev_name: string | null
+          old_sprint_code: string | null
+          old_sprint_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_email?: string | null
+          actor_user_id?: string | null
+          allocation_id: string
+          batch_id?: string
+          created_at?: string
+          id?: number
+          jira_project: string
+          new_data?: Json | null
+          new_dev_id?: string | null
+          new_dev_name?: string | null
+          new_sprint_code?: string | null
+          new_sprint_id?: string | null
+          old_data?: Json | null
+          old_dev_id?: string | null
+          old_dev_name?: string | null
+          old_sprint_code?: string | null
+          old_sprint_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_email?: string | null
+          actor_user_id?: string | null
+          allocation_id?: string
+          batch_id?: string
+          created_at?: string
+          id?: number
+          jira_project?: string
+          new_data?: Json | null
+          new_dev_id?: string | null
+          new_dev_name?: string | null
+          new_sprint_code?: string | null
+          new_sprint_id?: string | null
+          old_data?: Json | null
+          old_dev_id?: string | null
+          old_dev_name?: string | null
+          old_sprint_code?: string | null
+          old_sprint_id?: string | null
+        }
+        Relationships: []
+      }
       allocations: {
         Row: {
           created_at: string
@@ -285,6 +348,7 @@ export type Database = {
           end_date: string
           id: string
           jira_project: string
+          planning_locked_at: string | null
           position: number
           quarter: string
           start_date: string
@@ -296,6 +360,7 @@ export type Database = {
           end_date: string
           id?: string
           jira_project: string
+          planning_locked_at?: string | null
           position?: number
           quarter?: string
           start_date: string
@@ -307,6 +372,7 @@ export type Database = {
           end_date?: string
           id?: string
           jira_project?: string
+          planning_locked_at?: string | null
           position?: number
           quarter?: string
           start_date?: string

@@ -41,6 +41,7 @@ export type Sprint = {
   days: number;
   position: number;
   jira_project: JiraProjectKey;
+  planning_locked_at: string | null;
 };
 
 export type AllocationTicket = {

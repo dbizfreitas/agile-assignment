@@ -104,3 +104,9 @@ Quem não tem foto no diretório recebe `''`, o marcador de "sem foto".
 Enquanto ninguém grava, a pessoa aparece com as iniciais. A busca automática
 pelo Microsoft Graph foi removida na #106: o login entre tenants é
 bloqueado (AADSTS500213).
+
+**Relatório de mudanças de alocação (issue #4):** aplicar
+`supabase/migrations/20261223120000_allocation_audit_log.sql` e
+`20261223121000_security_invariants_allocation_audit.sql` (nessa ordem), depois
+rodar `supabase/tests/allocation_audit_log_smoke.sql`. Aplique **antes** do
+merge; o histórico de alocações começa nesse momento.
