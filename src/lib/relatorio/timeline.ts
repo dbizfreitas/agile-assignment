@@ -1,5 +1,5 @@
 import { sameWeeks, statusInfo } from "@/lib/board";
-import { changeKinds, isTicketSwap } from "./compare";
+import { changeKinds } from "./compare";
 import type { AllocState, ChangeKind, LogEntry } from "./types";
 
 const REVERT_MS = 60_000;
@@ -87,8 +87,13 @@ function changePhrases(before: AllocState, after: AllocState, from: string, to: 
   const phrases: string[] = [];
 
   if (kinds.includes("movido")) phrases.push(`${demand} passou de ${from} para ${to}`);
-  if (isTicketSwap(before, after)) {
-    phrases.push(`${to} saiu de ${demandLabel(before)} e foi para ${demand}`);
+  // Se o card também mudou de pessoa, ninguém "saiu de X e foi para Y".
+  if (kinds.includes("trocou")) {
+    phrases.push(
+      kinds.includes("movido")
+        ? `${demandLabel(before)} passou a ser ${demand}`
+        : `${to} saiu de ${demandLabel(before)} e foi para ${demand}`,
+    );
   }
   if (kinds.includes("status")) {
     const a = statusInfo(before.status).label;
@@ -100,7 +105,12 @@ function changePhrases(before: AllocState, after: AllocState, from: string, to: 
   const { tipo, notes, week_start, week_end } = after;
   const renamed = changeKinds({ ...before, tipo, notes, week_start, week_end }, after);
   if (renamed.includes("alterado")) {
-    phrases.push(`${demandLabel(before)} passou a ser ${demand}`);
+    const previous = demandLabel(before);
+    phrases.push(
+      previous === demand
+        ? `${demand}: alterou link do ticket`
+        : `${previous} passou a ser ${demand}`,
+    );
   }
 
   const fields: string[] = [];
@@ -230,13 +240,12 @@ function findSwaps(seen: Seen[]): [Seen, Seen][] {
 function swapItem(exit: Seen, entrance: Seen): Built {
   const events = [exit, entrance].sort((a, b) => a.entry.id - b.entry.id);
   const out = exit.out!;
+  // Mudança de pessoa também envolve um terceiro, que a frase da troca não cita.
+  const moves = events.filter((s) => s.out && s.in);
   return build(events, {
-    kinds: ["trocou"],
+    kinds: unique<ChangeKind>(["trocou", ...moves.flatMap((s) => s.kinds)]),
     text: `${out.name} saiu de ${demandLabel(out.card)} e foi para ${demandLabel(entrance.in!.card)}`,
-    // Mudança de pessoa também envolve um terceiro, que a frase da troca não cita.
-    details: events
-      .filter((s) => s.entry.before && s.entry.after && s.out && s.in)
-      .map((s) => s.text),
+    details: moves.map((s) => s.text),
   });
 }
 
