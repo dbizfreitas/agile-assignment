@@ -56,7 +56,9 @@ export function sprintQuarterYear(s: Pick<Sprint, "start_date" | "end_date">): n
   return Number(dayNumberToIso(mid).slice(0, 4));
 }
 
-const quarterKey = (s: Sprint) => `${sprintQuarterYear(s)}-${s.quarter.trim()}`;
+/** Mesma normalização do SprintDialog: "q1" legado é o mesmo "Q1". */
+const quarterName = (s: Sprint) => s.quarter.trim().toUpperCase();
+const quarterKey = (s: Sprint) => `${sprintQuarterYear(s)}-${quarterName(s)}`;
 
 /** Sprints com semanas válidas, em ordem cronológica. */
 function timeline(sprints: Sprint[]) {
@@ -79,7 +81,7 @@ export function buildQuarters(sprints: Sprint[]): GanttQuarter[] {
     if (!q) {
       q = {
         key,
-        label: sprint.quarter.trim() || "Sem trimestre",
+        label: quarterName(sprint) || "Sem trimestre",
         year: sprintQuarterYear(sprint),
         start: sprint.start_date,
         end: sprint.end_date,

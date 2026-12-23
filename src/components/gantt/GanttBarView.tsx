@@ -1,0 +1,132 @@
+import { ChevronLeft, ChevronRight, CircleCheck, CircleDashed } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { formatRange, hasSpecStatus, statusInfo, tipoInfo, type Allocation } from "@/lib/board";
+import type { GanttBar, GanttQuarter, GanttSegment } from "@/lib/gantt";
+import { categoryFor, TIPO_ICON } from "./category";
+
+/** Semanas do segmento dentro da própria sprint: `sem. 1–2`. */
+function segmentWeeks(quarter: GanttQuarter, segment: GanttSegment) {
+  const first = quarter.slots[segment.from]!.week.number;
+  const last = quarter.slots[segment.to]!.week.number;
+  return first === last ? `sem. ${first}` : `sem. ${first}–${last}`;
+}
+
+export function GanttBarView({
+  bar,
+  quarter,
+  row,
+  selected,
+  activeId,
+  dimmed,
+  canEdit,
+  onSelect,
+  onEdit,
+}: {
+  bar: GanttBar;
+  quarter: GanttQuarter;
+  /** Linha da grade da faixa desta barra. */
+  row: number;
+  selected: boolean;
+  /** Alocação do segmento ativo, quando a barra está selecionada. */
+  activeId: string | null;
+  dimmed: boolean;
+  canEdit: boolean;
+  onSelect: (barId: string, allocationId: string) => void;
+  onEdit: (a: Allocation) => void;
+}) {
+  const category = categoryFor(bar.tipo);
+  const TipoIcon = TIPO_ICON[bar.tipo];
+  const specified = bar.segments.every((s) => s.allocation.status === "especificada");
+  const StatusIcon = specified ? CircleCheck : CircleDashed;
+  const start = quarter.slots[bar.from]!.week.start;
+  const end = quarter.slots[bar.to]!.week.end;
+  const period = formatRange(start, end);
+
+  const label = [
+    bar.title,
+    tipoInfo(bar.tipo).label,
+    hasSpecStatus(bar.tipo) ? (specified ? "Especificada" : "Não especificada") : null,
+    period,
+    bar.continuesBefore ? "continua do trimestre anterior" : null,
+    bar.continuesAfter ? "continua no próximo trimestre" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const activeSegment = bar.segments.find((s) => s.allocation.id === activeId) ?? bar.segments[0]!;
+
+  const segmentAt = (e: React.MouseEvent<HTMLElement>) => {
+    // Clique pelo teclado (`detail` 0) não tem posição.
+    if (e.detail === 0) return activeSegment;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const column = bar.from + ((e.clientX - rect.left) / rect.width) * (bar.to - bar.from + 1);
+    return bar.segments.find((s) => column < s.to + 1) ?? bar.segments[bar.segments.length - 1]!;
+  };
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-pressed={selected}
+          aria-label={label}
+          onClick={(e) => onSelect(bar.id, segmentAt(e).allocation.id)}
+          onDoubleClick={(e) => {
+            if (canEdit) onEdit(segmentAt(e).allocation);
+          }}
+          onKeyDown={(e) => {
+            // Enter edita; Espaço segue como clique e só seleciona.
+            if (e.key !== "Enter" || !canEdit) return;
+            e.preventDefault();
+            onSelect(bar.id, activeSegment.allocation.id);
+            onEdit(activeSegment.allocation);
+          }}
+          style={{
+            gridColumn: `${bar.from + 2} / ${bar.to + 3}`,
+            gridRow: row,
+            borderColor: category.color,
+            backgroundColor: `color-mix(in oklab, ${category.color} 18%, var(--surface))`,
+          }}
+          className={`relative z-[2] mx-0.5 flex h-7 min-w-0 items-center gap-1 self-center overflow-hidden rounded-md border px-1 text-left text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            selected ? "ring-2 ring-ring" : ""
+          } ${bar.continuesBefore ? "rounded-l-none" : ""} ${
+            bar.continuesAfter ? "rounded-r-none" : ""
+          } ${dimmed ? "opacity-25" : ""}`}
+        >
+          {bar.continuesBefore ? <ChevronLeft aria-hidden className="size-3.5 shrink-0" /> : null}
+          <TipoIcon aria-hidden className="size-3.5 shrink-0" />
+          {hasSpecStatus(bar.tipo) ? (
+            <StatusIcon aria-hidden className="size-3.5 shrink-0" />
+          ) : null}
+          <span className="min-w-0 flex-1 truncate">{bar.title}</span>
+          {bar.continuesAfter ? <ChevronRight aria-hidden className="size-3.5 shrink-0" /> : null}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs break-words">
+        <span className="block font-semibold">{bar.title}</span>
+        <span className="block">
+          {category.label} · {tipoInfo(bar.tipo).label}
+        </span>
+        <span className="block">{period}</span>
+        {bar.segments.map((s) => (
+          <span key={s.allocation.id} className="mt-1 block">
+            {[
+              s.sprint.code,
+              segmentWeeks(quarter, s),
+              hasSpecStatus(bar.tipo) ? statusInfo(s.allocation.status).label : null,
+              s.allocation.tickets
+                .map((t) => t.key)
+                .filter(Boolean)
+                .join(", "),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            {s.allocation.notes ? (
+              <span className="block whitespace-pre-wrap">{s.allocation.notes}</span>
+            ) : null}
+          </span>
+        ))}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
