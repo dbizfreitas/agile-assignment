@@ -1,28 +1,20 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Info } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { DemandTable } from "@/components/relatorio/DemandTable";
-import { Filter, LoadError, Message } from "@/components/relatorio/ReportControls";
+import {
+  DataNotices,
+  LoadError,
+  Message,
+  Notice,
+  PeriodFilters,
+} from "@/components/relatorio/ReportControls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  useAllocationsQuery,
-  useDevsQuery,
-  useSprintsQuery,
-  useTeamsQuery,
-} from "@/hooks/use-board-queries";
-import { formatRange } from "@/lib/board";
+import { useReportScope } from "@/hooks/use-report-scope";
 import type { JiraProjectKey } from "@/lib/projects";
-import {
-  MAX_SPRINT_DAYS,
-  parseSprintDays,
-  sprintsInRange,
-  type DemandSearch,
-} from "@/lib/relatorio/demand-search";
+import { MAX_SPRINT_DAYS, parseSprintDays, type DemandSearch } from "@/lib/relatorio/demand-search";
 import { buildDemandReport, DEFAULT_SPRINT_DAYS } from "@/lib/relatorio/effort";
-import { todayIso } from "@/lib/relatorio/search";
-
-const ALL = "todos";
 
 export function DemandasView({
   project,
@@ -33,71 +25,26 @@ export function DemandasView({
   filters: DemandSearch;
   onFiltersChange: (patch: Partial<DemandSearch>) => void;
 }) {
-  const sprintsQ = useSprintsQuery(project);
-  const allocationsQ = useAllocationsQuery(project);
-  const devsQ = useDevsQuery(project);
-  const teamsQ = useTeamsQuery(project);
-  const queries = [sprintsQ, allocationsQ, devsQ, teamsQ];
-
-  const today = todayIso();
+  const scope = useReportScope(project, filters);
+  const { allocations, range } = scope;
   const sprintDays = filters.dias ?? DEFAULT_SPRINT_DAYS;
-  // Time de outro projeto num link antigo equivale a "Todos".
-  const team = teamsQ.data?.find((t) => t.id === filters.time);
-  const teamId = team?.id;
-
-  const { de, ate } = filters;
-  const range = useMemo(
-    () => sprintsInRange(sprintsQ.data ?? [], { de, ate }, today),
-    [sprintsQ.data, de, ate, today],
+  const report = useMemo(
+    () => buildDemandReport(allocations, range, sprintDays),
+    [allocations, range, sprintDays],
   );
-  const report = useMemo(() => {
-    if (!allocationsQ.data || !devsQ.data) return null;
-    const teamDevs = new Set(devsQ.data.filter((d) => d.team_id === teamId).map((d) => d.id));
-    const allocations = teamId
-      ? allocationsQ.data.filter((a) => teamDevs.has(a.dev_id))
-      : allocationsQ.data;
-    return buildDemandReport(allocations, range, sprintDays);
-  }, [allocationsQ.data, devsQ.data, teamId, range, sprintDays]);
-
-  const first = range[0];
-  const last = range.at(-1);
-  const sprintOptions = (sprintsQ.data ?? []).map((s) => ({
-    value: s.id,
-    label: `${s.code} · ${formatRange(s.start_date, s.end_date)}`,
-  }));
 
   const renderBody = () => {
-    // Falha em refetch de segundo plano não derruba o que já está na tela.
-    if (queries.some((q) => q.error && !q.data)) {
-      return (
-        <LoadError
-          onRetry={() => queries.forEach((q) => (q.error ? void q.refetch() : undefined))}
-        />
-      );
-    }
-    if (!report || queries.some((q) => !q.data)) return <Message>Carregando relatório…</Message>;
-    if (!first) return <Message>O {project} ainda não tem sprints cadastradas.</Message>;
+    if (scope.hasError) return <LoadError onRetry={scope.retry} />;
+    if (scope.isLoading) return <Message>Carregando relatório…</Message>;
+    if (range.length === 0)
+      return <Message>O {project} ainda não tem sprints cadastradas.</Message>;
     if (!report.total) return <Message>Nenhuma alocação no período escolhido.</Message>;
 
-    const open = range.filter((s) => s.end_date >= today).map((s) => s.code);
     const { noWeekCards, overlapDevDays } = report;
     return (
       <>
         <div className="flex flex-col gap-2 empty:hidden">
-          {open.length > 0 ? (
-            <Notice>
-              O período inclui sprint em andamento ou futura ({open.join(", ")}). Os números ainda
-              vão mudar.
-            </Notice>
-          ) : null}
-          {noWeekCards > 0 ? (
-            <Notice>
-              {noWeekCards === 1
-                ? "1 card sem semana definida (*) conta a sprint inteira."
-                : `${noWeekCards.toLocaleString("pt-BR")} cards sem semana definida (*) contam a sprint inteira.`}{" "}
-              Os dias podem estar acima do real.
-            </Notice>
-          ) : null}
+          <DataNotices openCodes={scope.openCodes} noWeekCards={noWeekCards} />
           {overlapDevDays > 0 ? (
             <Notice>
               {overlapDevDays === 1
@@ -122,33 +69,9 @@ export function DemandasView({
           </Link>
         </Button>
 
-        {first && last ? (
+        {range.length > 0 ? (
           <>
-            {/* As duas pontas vão juntas: mudar uma não pode mover a outra. */}
-            <Filter
-              label="De"
-              value={first.id}
-              onChange={(v) => onFiltersChange({ de: v, ate: last.id })}
-              className="w-64"
-              options={sprintOptions}
-            />
-            <Filter
-              label="Até"
-              value={last.id}
-              onChange={(v) => onFiltersChange({ de: first.id, ate: v })}
-              className="w-64"
-              options={sprintOptions}
-            />
-            <Filter
-              label="Time"
-              value={teamId ?? ALL}
-              onChange={(v) => onFiltersChange({ time: v === ALL ? undefined : v })}
-              className="w-44"
-              options={[
-                { value: ALL, label: "Todos" },
-                ...(teamsQ.data ?? []).map((t) => ({ value: t.id, label: t.name })),
-              ]}
-            />
+            <PeriodFilters scope={scope} onFiltersChange={onFiltersChange} />
             <SprintDaysInput
               value={sprintDays}
               onChange={(n) => onFiltersChange({ dias: n === DEFAULT_SPRINT_DAYS ? undefined : n })}
@@ -158,7 +81,8 @@ export function DemandasView({
       </div>
 
       {/* Sem `padding-top`: o cabeçalho fixo da tabela encosta no topo. */}
-      <main className="min-h-0 flex-1 overflow-auto px-4 pb-4">
+      {/* `relative`: sem ele, os textos `sr-only` da tabela alargam a página inteira. */}
+      <main className="relative min-h-0 flex-1 overflow-auto px-4 pb-4">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pt-4">{renderBody()}</div>
       </main>
     </div>
@@ -195,18 +119,6 @@ function SprintDaysInput({ value, onChange }: { value: number; onChange: (n: num
         className="h-9 w-20"
       />
     </label>
-  );
-}
-
-function Notice({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      role="status"
-      className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 p-3 text-sm"
-    >
-      <Info className="mt-0.5 size-4 shrink-0 text-primary" />
-      <p>{children}</p>
-    </div>
   );
 }
 

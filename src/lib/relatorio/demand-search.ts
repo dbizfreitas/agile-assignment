@@ -2,11 +2,16 @@ import type { Sprint } from "@/lib/board";
 import { DEFAULT_SPRINT_DAYS } from "./effort";
 import { defaultSprint, uuid } from "./search";
 
-/** Filtros do relatório por demanda na URL. Chave ausente = padrão. */
-export type DemandSearch = {
+/** Filtros na URL comuns aos relatórios por demanda e por pessoa. Chave ausente = padrão. */
+export type PeriodSearch = {
   de?: string | undefined;
   ate?: string | undefined;
   time?: string | undefined;
+};
+
+export type PersonSearch = PeriodSearch & { pessoa?: string | undefined };
+
+export type DemandSearch = PeriodSearch & {
   /** Dias úteis por sprint. */
   dias?: number | undefined;
 };
@@ -21,8 +26,8 @@ export function parseSprintDays(raw: unknown): number | undefined {
 }
 
 /** Valor inválido vira ausente e nunca lança, como em `parseReportSearch`. */
-export function parseDemandSearch(search: Record<string, unknown>): DemandSearch {
-  const result: DemandSearch = {};
+function parsePeriodSearch(search: Record<string, unknown>): PeriodSearch {
+  const result: PeriodSearch = {};
 
   const de = uuid(search["de"]);
   if (de) result.de = de;
@@ -33,6 +38,18 @@ export function parseDemandSearch(search: Record<string, unknown>): DemandSearch
   const time = uuid(search["time"]);
   if (time) result.time = time;
 
+  return result;
+}
+
+export function parsePersonSearch(search: Record<string, unknown>): PersonSearch {
+  const result: PersonSearch = parsePeriodSearch(search);
+  const pessoa = uuid(search["pessoa"]);
+  if (pessoa) result.pessoa = pessoa;
+  return result;
+}
+
+export function parseDemandSearch(search: Record<string, unknown>): DemandSearch {
+  const result: DemandSearch = parsePeriodSearch(search);
   const dias = parseSprintDays(search["dias"]);
   if (dias && dias !== DEFAULT_SPRINT_DAYS) result.dias = dias;
 
