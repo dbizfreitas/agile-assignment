@@ -73,13 +73,15 @@ export function useAllocationsQuery(project: JiraProjectKey) {
     queryKey: ["board", "allocations", project],
     queryFn: async () => {
       // Em páginas: o PostgREST corta a resposta em 1000 linhas sem avisar.
-      // O desempate por `id` impede que um card se repita ou suma entre páginas.
+      // O desempate impede que um card se repita ou suma entre páginas; `created_at`
+      // vem antes porque card novo nasce com `position` 0 e empata com os outros.
       const fetchPage = async (from: number) => {
         const { data, error } = await supabase
           .from("allocations")
           .select("*")
           .eq("jira_project", project)
           .order("position")
+          .order("created_at")
           .order("id")
           .range(from, from + PAGE_SIZE - 1);
         if (error) throw error;

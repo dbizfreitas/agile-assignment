@@ -150,7 +150,6 @@ export function DemandasView({
               ]}
             />
             <SprintDaysInput
-              key={sprintDays}
               value={sprintDays}
               onChange={(n) => onFiltersChange({ dias: n === DEFAULT_SPRINT_DAYS ? undefined : n })}
             />
@@ -168,12 +167,12 @@ export function DemandasView({
 
 /** Guarda o texto digitado e só aplica ao sair do campo ou no Enter. */
 function SprintDaysInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-  const [text, setText] = useState(String(value));
+  const [text, setText] = useState<string | null>(null); // `null` = sem edição em curso
 
   const commit = () => {
     const n = parseSprintDays(text);
-    if (n === undefined) setText(String(value));
-    else if (n !== value) onChange(n);
+    if (n !== undefined && n !== value) onChange(n);
+    setText(null);
   };
 
   return (
@@ -187,7 +186,7 @@ function SprintDaysInput({ value, onChange }: { value: number; onChange: (n: num
         min={1}
         max={MAX_SPRINT_DAYS}
         step={1}
-        value={text}
+        value={text ?? value}
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {

@@ -177,7 +177,7 @@ export function sprintsInRange(sprints: Sprint[], filters: DemandSearch, today: 
 
 - [ ] **Step 2:** rodar. Esperado: falha, o módulo não existe.
 - [ ] **Step 3:** implementar. Padrão: `de` = primeira sprint; `ate` = `defaultSprint(sprints, today)`, ou `de` se ela vier depois.
-- [ ] **Step 4:** paginar `useAllocationsQuery` em blocos de 1000 com `.range()`, até vir um bloco incompleto, como `fetchLog` em `use-allocation-report.ts`. Ordem: `.order("position").order("id")`; sem o desempate, linhas se repetem ou somem entre páginas. Manter chave, select e `sanitizeTickets`. O quadro também passa a ler todos os cards.
+- [ ] **Step 4:** paginar `useAllocationsQuery` em blocos de 1000 com `.range()`, até vir um bloco incompleto, como `fetchLog` em `use-allocation-report.ts`. Ordem: `.order("position").order("created_at").order("id")`; sem o desempate, linhas se repetem ou somem entre páginas. Manter chave, select e `sanitizeTickets`. O quadro também passa a ler todos os cards.
 - [ ] **Step 5:** testes e `npx tsc --noEmit` passam. Commit: `feat(relatorio): filtros do relatório por demanda e leitura completa das alocações (#9)`.
 
 ---
