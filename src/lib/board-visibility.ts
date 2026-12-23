@@ -1,5 +1,5 @@
 /**
- * Visibilidade das pessoas no Gantt (#124): o usuário pode ocultar um time
+ * Visibilidade das pessoas nas Alocações (#124): o usuário pode ocultar um time
  * inteiro ou pessoas avulsas. É preferência de visualização, só do navegador
  * (localStorage, por projeto) — não vai para o banco nem para a URL.
  *
@@ -62,14 +62,14 @@ export function toggleTeam(
   return { ...vis, teams: [...vis.teams, teamId] };
 }
 
-/** Oculta uma pessoa (olho na linha do Gantt). */
+/** Oculta uma pessoa (olho ao lado do nome). */
 export function hideDev(vis: BoardVisibility, devId: string): BoardVisibility {
   if (vis.devs.includes(devId)) return vis;
   return { ...vis, devs: [...vis.devs, devId] };
 }
 
 /**
- * Exibe uma pessoa (menu "Ocultas"). Se o time inteiro está oculto, "só ela"
+ * Exibe uma pessoa (menu "Ocultas" ou a faixa no Quadro). Se o time inteiro está oculto, "só ela"
  * aparece: o time é desocultado e os OUTROS membros passam a ficar ocultos
  * individualmente. Senão, basta tirá-la da lista de ocultas.
  */

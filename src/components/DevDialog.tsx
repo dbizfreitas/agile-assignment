@@ -262,7 +262,9 @@ export function DevDialog({
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">Ordem das pessoas do time no Gantt.</p>
+                <p className="text-xs text-muted-foreground">
+                  Ordem das pessoas do time no Gantt e no Quadro.
+                </p>
               </div>
             ) : dev ? (
               <p className="text-xs text-muted-foreground">
