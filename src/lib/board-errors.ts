@@ -94,6 +94,11 @@ export function boardErrorMessage(error: unknown, context?: BoardErrorContext): 
   // W6001: o diálogo já bloqueia o botão; cobre lista desatualizada.
   if (code === "W6001") return "Categoria padrão de um tipo não pode ser excluída.";
 
+  // W6101: public.apply_allocation_changes. Outra pessoa mexeu nos cards.
+  if (code === "W6101") {
+    return "As demandas mudaram desde que a tela carregou. Confira e tente de novo.";
+  }
+
   if (code === "23505" && haystack.includes("allocation_categories_project_name_key")) {
     return "Já existe uma categoria com este nome neste projeto.";
   }
