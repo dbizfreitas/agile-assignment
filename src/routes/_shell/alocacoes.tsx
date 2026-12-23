@@ -1,9 +1,8 @@
 import { useEffect, useRef } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChartNoAxesColumn, History } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
 import { BoardGrid } from "@/components/BoardGrid";
+import { ReportsMenu } from "@/components/relatorio/ReportsMenu";
 import { useShell } from "@/components/shell/shell-context";
-import { Button } from "@/components/ui/button";
 import { parseBoardSearch, type BoardSearch } from "@/lib/board-search";
 
 const DESCRIPTION =
@@ -61,20 +60,7 @@ function AlocacoesPage() {
       filters={filters}
       onFiltersChange={onFiltersChange}
       key={project}
-      toolbarExtra={
-        <div className="ml-auto flex flex-wrap items-center">
-          <Button size="sm" variant="ghost" asChild>
-            <Link to="/alocacoes/demandas">
-              <ChartNoAxesColumn className="size-4" /> Relatório por demanda
-            </Link>
-          </Button>
-          <Button size="sm" variant="ghost" asChild>
-            <Link to="/alocacoes/relatorio">
-              <History className="size-4" /> Relatório de mudanças
-            </Link>
-          </Button>
-        </div>
-      }
+      toolbarExtra={<ReportsMenu />}
     />
   );
 }
