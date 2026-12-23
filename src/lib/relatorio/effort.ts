@@ -19,6 +19,8 @@ export type SectionKey = "sustentacao" | "produto" | "nao-produtivo";
 export const SECTIONS: readonly {
   key: SectionKey;
   title: string;
+  /** Nome curto, para usar ao lado da demanda. */
+  short: string;
   columnLabel: string;
   subtotalLabel: string;
   tipos: readonly AllocationTipo[];
@@ -27,6 +29,7 @@ export const SECTIONS: readonly {
   {
     key: "sustentacao",
     title: "Bugs/Sustentação",
+    short: "Bugs/Sustentação",
     columnLabel: "Demanda",
     subtotalLabel: "Subtotal do pacote",
     tipos: ["bug", "evolutiva"],
@@ -35,6 +38,7 @@ export const SECTIONS: readonly {
   {
     key: "produto",
     title: "Demandas de Produto",
+    short: "Produto",
     columnLabel: "Demanda",
     subtotalLabel: "Subtotal Produto",
     tipos: ["planejado"],
@@ -43,6 +47,7 @@ export const SECTIONS: readonly {
   {
     key: "nao-produtivo",
     title: "Alocações não produtivas",
+    short: "Não produtivo",
     columnLabel: "Classificação",
     subtotalLabel: "Subtotal não produtivo",
     tipos: ["ferias"],
@@ -104,6 +109,50 @@ export function allocationDays(
   return days;
 }
 
+export type AllocatedCard = {
+  allocation: Allocation;
+  sprint: Sprint;
+  section: SectionKey;
+  /** Título normalizado: identifica a demanda dentro da seção. */
+  demandKey: string;
+  label: string;
+  days: string[];
+  noWeek: boolean;
+};
+
+/**
+ * Cards com ao menos um dia útil, das sprints mais antigas para as mais novas.
+ * É a leitura comum aos relatórios por demanda (#9) e por pessoa (#5): os dois
+ * só fecham entre si porque contam os mesmos dias e agrupam pela mesma chave.
+ */
+export function allocatedCards(allocations: Allocation[], sprints: Sprint[]): AllocatedCard[] {
+  const bySprint = new Map<string, Allocation[]>();
+  for (const a of allocations) {
+    const cards = bySprint.get(a.sprint_id);
+    if (cards) cards.push(a);
+    else bySprint.set(a.sprint_id, [a]);
+  }
+
+  return [...sprints]
+    .sort((a, b) => a.start_date.localeCompare(b.start_date))
+    .flatMap((sprint) =>
+      (bySprint.get(sprint.id) ?? []).flatMap((allocation) => {
+        const section = SECTIONS.find((s) => s.tipos.includes(allocation.tipo));
+        const days = allocationDays(allocation, sprint);
+        if (!section || days.length === 0) return [];
+        return {
+          allocation,
+          sprint,
+          section: section.key,
+          demandKey: normalizeSearchText(allocation.title),
+          label: allocation.title.trim(),
+          days,
+          noWeek: clampWeeksToSprint(allocation, sprint).week_start == null,
+        };
+      }),
+    );
+}
+
 type Demand = {
   key: string;
   label: string;
@@ -122,41 +171,27 @@ export function buildDemandReport(
   const personDays = new Set<string>();
   let noWeekCards = 0;
 
-  const bySprint = new Map<string, Allocation[]>();
-  for (const a of allocations) {
-    const cards = bySprint.get(a.sprint_id);
-    if (cards) cards.push(a);
-    else bySprint.set(a.sprint_id, [a]);
-  }
+  for (const card of allocatedCards(allocations, sprints)) {
+    let group = demands.get(card.section);
+    if (!group) demands.set(card.section, (group = new Map()));
+    const key = card.demandKey;
+    let demand = group.get(key);
+    if (!demand) {
+      demand = { key, label: "", dates: new Set(), devDays: new Set(), hasNoWeek: false };
+      group.set(key, demand);
+    }
 
-  // Em ordem cronológica, para o nome exibido ser o da sprint mais recente.
-  const ordered = [...sprints].sort((a, b) => a.start_date.localeCompare(b.start_date));
-  for (const sprint of ordered) {
-    for (const a of bySprint.get(sprint.id) ?? []) {
-      const section = SECTIONS.find((s) => s.tipos.includes(a.tipo));
-      const days = allocationDays(a, sprint);
-      if (!section || days.length === 0) continue;
-
-      let group = demands.get(section.key);
-      if (!group) demands.set(section.key, (group = new Map()));
-      const key = normalizeSearchText(a.title);
-      let demand = group.get(key);
-      if (!demand) {
-        demand = { key, label: "", dates: new Set(), devDays: new Set(), hasNoWeek: false };
-        group.set(key, demand);
-      }
-
-      demand.label = a.title.trim();
-      if (clampWeeksToSprint(a, sprint).week_start == null) {
-        demand.hasNoWeek = true;
-        noWeekCards++;
-      }
-      for (const day of days) {
-        const personDay = `${day}|${a.dev_id}`;
-        demand.dates.add(day);
-        demand.devDays.add(personDay);
-        personDays.add(personDay);
-      }
+    // Em ordem cronológica: fica o nome da sprint mais recente.
+    demand.label = card.label;
+    if (card.noWeek) {
+      demand.hasNoWeek = true;
+      noWeekCards++;
+    }
+    for (const day of card.days) {
+      const personDay = `${day}|${card.allocation.dev_id}`;
+      demand.dates.add(day);
+      demand.devDays.add(personDay);
+      personDays.add(personDay);
     }
   }
 
