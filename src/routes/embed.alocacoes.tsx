@@ -9,7 +9,7 @@ import { parseBoardSearch, type BoardSearch } from "@/lib/board-search";
 import { JIRA_PROJECTS, isJiraProjectKey, type JiraProjectKey } from "@/lib/projects";
 
 const DESCRIPTION =
-  "Quadro de alocações em tela cheia, sem cabeçalho nem guias — para incorporar em iframe ou painel.";
+  "Alocações em tela cheia, sem cabeçalho nem guias — para incorporar em iframe ou painel.";
 
 /**
  * Versão ISOLADA do quadro: mesma `<BoardGrid />` da aba Alocações, sem a casca
@@ -17,8 +17,9 @@ const DESCRIPTION =
  * projeto. O projeto vem da URL (`?project=PIM`), com o mesmo encadeamento de
  * fallback da casca: URL → `localStorage["lastProject"]` → primeiro da lista.
  *
- * Ano, busca, tipo e status também vêm da URL (`?ano=`, `?q=`, `?tipo=`,
- * `?status=`, issue #55), o que permite links fixos por ano/tipo em painéis.
+ * Visão, ano, busca, tipo e status também vêm da URL (`?visao=`, `?ano=`,
+ * `?q=`, `?tipo=`, `?status=`, issues #55 e #12), o que permite links fixos
+ * por visão/ano/tipo em painéis.
  *
  * `validateSearch` é seguro AQUI porque esta não é rota de layout: o esquema
  * não vaza para rotas irmãs, que foi o problema registrado em `_shell.tsx`.
