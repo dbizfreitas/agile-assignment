@@ -20,6 +20,7 @@ import { Route as ShellRetrospectivasRouteImport } from './routes/_shell/retrosp
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as EmbedAlocacoesRouteImport } from './routes/embed.alocacoes'
 import { Route as ShellAlocacoesDemandasRouteImport } from './routes/_shell/alocacoes_.demandas'
+import { Route as ShellAlocacoesPessoasRouteImport } from './routes/_shell/alocacoes_.pessoas'
 import { Route as ShellAlocacoesRelatorioRouteImport } from './routes/_shell/alocacoes_.relatorio'
 
 const ShellRoute = ShellRouteImport.update({
@@ -76,6 +77,11 @@ const ShellAlocacoesDemandasRoute = ShellAlocacoesDemandasRouteImport.update({
   path: '/alocacoes/demandas',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellAlocacoesPessoasRoute = ShellAlocacoesPessoasRouteImport.update({
+  id: '/alocacoes_/pessoas',
+  path: '/alocacoes/pessoas',
+  getParentRoute: () => ShellRoute,
+} as any)
 const ShellAlocacoesRelatorioRoute = ShellAlocacoesRelatorioRouteImport.update({
   id: '/alocacoes_/relatorio',
   path: '/alocacoes/relatorio',
@@ -93,6 +99,7 @@ export interface FileRoutesByFullPath {
   '/auth/callback': typeof AuthCallbackRoute
   '/embed/alocacoes': typeof EmbedAlocacoesRoute
   '/alocacoes/demandas': typeof ShellAlocacoesDemandasRoute
+  '/alocacoes/pessoas': typeof ShellAlocacoesPessoasRoute
   '/alocacoes/relatorio': typeof ShellAlocacoesRelatorioRoute
 }
 export interface FileRoutesByTo {
@@ -106,6 +113,7 @@ export interface FileRoutesByTo {
   '/embed/alocacoes': typeof EmbedAlocacoesRoute
   '/': typeof ShellIndexRoute
   '/alocacoes/demandas': typeof ShellAlocacoesDemandasRoute
+  '/alocacoes/pessoas': typeof ShellAlocacoesPessoasRoute
   '/alocacoes/relatorio': typeof ShellAlocacoesRelatorioRoute
 }
 export interface FileRoutesById {
@@ -121,6 +129,7 @@ export interface FileRoutesById {
   '/embed/alocacoes': typeof EmbedAlocacoesRoute
   '/_shell/': typeof ShellIndexRoute
   '/_shell/alocacoes_/demandas': typeof ShellAlocacoesDemandasRoute
+  '/_shell/alocacoes_/pessoas': typeof ShellAlocacoesPessoasRoute
   '/_shell/alocacoes_/relatorio': typeof ShellAlocacoesRelatorioRoute
 }
 export interface FileRouteTypes {
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/embed/alocacoes'
     | '/alocacoes/demandas'
+    | '/alocacoes/pessoas'
     | '/alocacoes/relatorio'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/embed/alocacoes'
     | '/'
     | '/alocacoes/demandas'
+    | '/alocacoes/pessoas'
     | '/alocacoes/relatorio'
   id:
     | '__root__'
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/embed/alocacoes'
     | '/_shell/'
     | '/_shell/alocacoes_/demandas'
+    | '/_shell/alocacoes_/pessoas'
     | '/_shell/alocacoes_/relatorio'
   fileRoutesById: FileRoutesById
 }
@@ -253,6 +265,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellAlocacoesDemandasRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/alocacoes_/pessoas': {
+      id: '/_shell/alocacoes_/pessoas'
+      path: '/alocacoes/pessoas'
+      fullPath: '/alocacoes/pessoas'
+      preLoaderRoute: typeof ShellAlocacoesPessoasRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/alocacoes_/relatorio': {
       id: '/_shell/alocacoes_/relatorio'
       path: '/alocacoes/relatorio'
@@ -270,6 +289,7 @@ interface ShellRouteChildren {
   ShellRetrospectivasRoute: typeof ShellRetrospectivasRoute
   ShellIndexRoute: typeof ShellIndexRoute
   ShellAlocacoesDemandasRoute: typeof ShellAlocacoesDemandasRoute
+  ShellAlocacoesPessoasRoute: typeof ShellAlocacoesPessoasRoute
   ShellAlocacoesRelatorioRoute: typeof ShellAlocacoesRelatorioRoute
 }
 
@@ -280,6 +300,7 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellRetrospectivasRoute: ShellRetrospectivasRoute,
   ShellIndexRoute: ShellIndexRoute,
   ShellAlocacoesDemandasRoute: ShellAlocacoesDemandasRoute,
+  ShellAlocacoesPessoasRoute: ShellAlocacoesPessoasRoute,
   ShellAlocacoesRelatorioRoute: ShellAlocacoesRelatorioRoute,
 }
 
