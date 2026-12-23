@@ -73,16 +73,20 @@ export function useBarDrag(options: {
       latest.current.onChange(edit);
     };
 
-    // Perto da borda, a grade rola sozinha.
+    // Perto da borda, a grade rola sozinha. Só se o ponteiro foi em direção a
+    // ela: uma barra já colada na borda rolaria assim que fosse pega.
     const scroll = () => {
       frame = requestAnimationFrame(scroll);
       const container = latest.current.containerRef.current;
       if (!container) return;
       const view = container.getBoundingClientRect();
-      const step = (value: number, min: number, max: number) =>
-        value < min + EDGE_PX ? -SCROLL_STEP_PX : value > max - EDGE_PX ? SCROLL_STEP_PX : 0;
-      const dx = step(pointer.x, view.left + DEV_COL_PX, view.right);
-      const dy = step(pointer.y, view.top + STICKY_TOP_PX, view.bottom);
+      const step = (value: number, start: number, min: number, max: number) => {
+        if (value < min + EDGE_PX && value < start - THRESHOLD_PX) return -SCROLL_STEP_PX;
+        if (value > max - EDGE_PX && value > start + THRESHOLD_PX) return SCROLL_STEP_PX;
+        return 0;
+      };
+      const dx = step(pointer.x, startX, view.left + DEV_COL_PX, view.right);
+      const dy = step(pointer.y, startY, view.top + STICKY_TOP_PX, view.bottom);
       const { scrollLeft, scrollTop } = container;
       container.scrollBy(dx, dy);
       if (container.scrollLeft !== scrollLeft || container.scrollTop !== scrollTop) update();
