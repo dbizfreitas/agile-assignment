@@ -299,12 +299,12 @@ const DAY_MS = 86_400_000;
 
 // Aritmética de data em UTC puro (ver `formatDate`): `new Date("2026-10-05")`
 // é meia-noite UTC e o fuso local poderia deslocar o dia.
-function isoToDayNumber(iso: string): number {
+export function isoToDayNumber(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
   return Date.UTC(y!, m! - 1, d!) / DAY_MS;
 }
 
-function dayNumberToIso(day: number): string {
+export function dayNumberToIso(day: number): string {
   return new Date(day * DAY_MS).toISOString().slice(0, 10);
 }
 

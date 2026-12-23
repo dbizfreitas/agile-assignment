@@ -1,0 +1,295 @@
+import {
+  clampWeeksToSprint,
+  dayNumberToIso,
+  isDevAvailableInSprint,
+  isoToDayNumber,
+  normalizeSearchText,
+  sprintWeeks,
+  type Allocation,
+  type AllocationTipo,
+  type Dev,
+  type Sprint,
+  type SprintWeek,
+} from "@/lib/board";
+
+/** Cálculo puro da visão Gantt (#12). */
+
+export type GanttSlot = { sprint: Sprint; week: SprintWeek }; // uma coluna
+
+export type GanttQuarter = {
+  key: string; // "2026-Q1"; sem quarter: "2026-"
+  label: string; // "Q1" | "Sem trimestre"
+  year: number;
+  start: string;
+  end: string; // menor início e maior fim
+  sprints: { sprint: Sprint; from: number; to: number }[]; // índices inclusivos em `slots`
+  slots: GanttSlot[];
+};
+
+export type GanttSegment = { allocation: Allocation; sprint: Sprint; from: number; to: number };
+
+export type GanttBar = {
+  id: string; // `${quarter.key}:${id da 1ª alocação do trecho}`
+  title: string;
+  tipo: AllocationTipo;
+  segments: GanttSegment[]; // índices relativos ao trimestre
+  from: number;
+  to: number;
+  lane: number;
+  continuesBefore: boolean;
+  continuesAfter: boolean;
+};
+
+export type GanttRow = {
+  dev: Dev;
+  bars: GanttBar[];
+  lanes: number; // lanes >= 1
+  /** Trechos contínuos de sprints indisponíveis. */
+  unavailable: { from: number; to: number; start: string; end: string }[];
+  allocatedWeeks: number;
+  availableWeeks: number;
+};
+
+/** Ano do dia do meio da sprint, para a virada do ano cair no trimestre certo. */
+export function sprintQuarterYear(s: Pick<Sprint, "start_date" | "end_date">): number {
+  const mid = Math.floor((isoToDayNumber(s.start_date) + isoToDayNumber(s.end_date)) / 2);
+  return Number(dayNumberToIso(mid).slice(0, 4));
+}
+
+const quarterKey = (s: Sprint) => `${sprintQuarterYear(s)}-${s.quarter.trim()}`;
+
+/** Sprints com semanas válidas, em ordem cronológica. */
+function timeline(sprints: Sprint[]) {
+  return sprints
+    .map((sprint) => ({ sprint, weeks: sprintWeeks(sprint) }))
+    .filter((s) => s.weeks.length > 0)
+    .sort(
+      (a, b) =>
+        a.sprint.start_date.localeCompare(b.sprint.start_date) ||
+        a.sprint.position - b.sprint.position,
+    );
+}
+
+export function buildQuarters(sprints: Sprint[]): GanttQuarter[] {
+  // A entrada já vem cronológica, então a ordem de inserção é a de `start`.
+  const map = new Map<string, GanttQuarter>();
+  for (const { sprint, weeks } of timeline(sprints)) {
+    const key = quarterKey(sprint);
+    let q = map.get(key);
+    if (!q) {
+      q = {
+        key,
+        label: sprint.quarter.trim() || "Sem trimestre",
+        year: sprintQuarterYear(sprint),
+        start: sprint.start_date,
+        end: sprint.end_date,
+        sprints: [],
+        slots: [],
+      };
+      map.set(key, q);
+    }
+    if (sprint.end_date > q.end) q.end = sprint.end_date;
+    const from = q.slots.length;
+    for (const week of weeks) q.slots.push({ sprint, week });
+    q.sprints.push({ sprint, from, to: q.slots.length - 1 });
+  }
+  return [...map.values()];
+}
+
+/** Um card na linha do tempo inteira (colunas de todas as sprints, em ordem). */
+type Item = {
+  allocation: Allocation;
+  sprint: Sprint;
+  quarter: string;
+  /** Coluna global, só para saber quem é vizinho de quem. */
+  from: number;
+  to: number;
+  /** Coluna inicial dentro do trimestre. */
+  localFrom: number;
+};
+
+function devItems(
+  columns: Map<string, { sprint: Sprint; global: number; local: number }>,
+  allocations: Allocation[],
+): Item[] {
+  return allocations.flatMap((allocation) => {
+    const at = columns.get(allocation.sprint_id);
+    if (!at) return [];
+    const weeks = clampWeeksToSprint(allocation, at.sprint);
+    const first = weeks.week_start ?? 1;
+    const last =
+      weeks.week_start == null ? sprintWeeks(at.sprint).length : (weeks.week_end ?? first);
+    return [
+      {
+        allocation,
+        sprint: at.sprint,
+        quarter: quarterKey(at.sprint),
+        from: at.global + first - 1,
+        to: at.global + last - 1,
+        localFrom: at.local + first - 1,
+      },
+    ];
+  });
+}
+
+/** Trechos contínuos: mesmo título e tipo, um começando na semana seguinte ao fim do outro. */
+function runs(items: Item[]): Item[][] {
+  const groups = new Map<string, Item[][]>();
+  const sorted = [...items].sort(
+    (a, b) => a.from - b.from || b.to - a.to || a.allocation.position - b.allocation.position,
+  );
+  for (const item of sorted) {
+    const key = `${item.allocation.tipo}:${normalizeSearchText(item.allocation.title)}`;
+    const list = groups.get(key) ?? [];
+    groups.set(key, list);
+    const run = list.find((r) => r[r.length - 1]!.to + 1 === item.from);
+    if (run) run.push(item);
+    else list.push([item]);
+  }
+  return [...groups.values()].flat();
+}
+
+/** Corta o trecho onde muda o trimestre. */
+function splitByQuarter(run: Item[]): Item[][] {
+  const chunks: Item[][] = [];
+  for (const item of run) {
+    const last = chunks[chunks.length - 1];
+    if (last && last[0]!.quarter === item.quarter) last.push(item);
+    else chunks.push([item]);
+  }
+  return chunks;
+}
+
+/** Primeira faixa livre; entre as que começam juntas, a mais longa primeiro. */
+function assignLanes(bars: GanttBar[]): number {
+  bars.sort(
+    (a, b) =>
+      a.from - b.from ||
+      b.to - a.to ||
+      a.segments[0]!.allocation.position - b.segments[0]!.allocation.position,
+  );
+  const ends: number[] = [];
+  for (const bar of bars) {
+    const free = ends.findIndex((end) => end < bar.from);
+    bar.lane = free === -1 ? ends.length : free;
+    ends[bar.lane] = bar.to;
+  }
+  return Math.max(1, ends.length);
+}
+
+export function buildRows(
+  quarters: GanttQuarter[],
+  devs: Dev[],
+  allocations: Allocation[],
+): Map<string, GanttRow[]> {
+  // Colunas de cada sprint: a posição global e a posição dentro do trimestre.
+  const localFrom = new Map(
+    quarters.flatMap((q) => q.sprints.map((s) => [s.sprint.id, s.from] as const)),
+  );
+  const columns = new Map<string, { sprint: Sprint; global: number; local: number }>();
+  let global = 0;
+  const all = quarters.flatMap((q) => q.sprints.map((s) => s.sprint));
+  for (const { sprint, weeks } of timeline(all)) {
+    columns.set(sprint.id, { sprint, global, local: localFrom.get(sprint.id)! });
+    global += weeks.length;
+  }
+
+  const byDev = new Map<string, Allocation[]>();
+  for (const a of allocations) {
+    const list = byDev.get(a.dev_id) ?? [];
+    list.push(a);
+    byDev.set(a.dev_id, list);
+  }
+
+  const result = new Map<string, GanttRow[]>(quarters.map((q) => [q.key, []]));
+  for (const dev of devs) {
+    const bars = new Map<string, GanttBar[]>();
+    for (const run of runs(devItems(columns, byDev.get(dev.id) ?? []))) {
+      const chunks = splitByQuarter(run);
+      chunks.forEach((chunk, i) => {
+        const first = chunk[0]!;
+        const segments = chunk.map((item) => ({
+          allocation: item.allocation,
+          sprint: item.sprint,
+          from: item.localFrom,
+          to: item.localFrom + item.to - item.from,
+        }));
+        const list = bars.get(first.quarter) ?? [];
+        bars.set(first.quarter, list);
+        list.push({
+          id: `${first.quarter}:${first.allocation.id}`,
+          title: run[0]!.allocation.title,
+          tipo: first.allocation.tipo,
+          segments,
+          from: segments[0]!.from,
+          to: segments[segments.length - 1]!.to,
+          lane: 0,
+          continuesBefore: i > 0,
+          continuesAfter: i < chunks.length - 1,
+        });
+      });
+    }
+
+    for (const q of quarters) {
+      const quarterBars = bars.get(q.key) ?? [];
+      const unavailable: GanttRow["unavailable"] = [];
+      let availableWeeks = 0;
+      const allocated = new Set<number>();
+      let previousUnavailable = false;
+      for (const { sprint, from, to } of q.sprints) {
+        const available = isDevAvailableInSprint(dev, sprint);
+        if (available) {
+          availableWeeks += to - from + 1;
+          for (const bar of quarterBars) {
+            for (let col = Math.max(bar.from, from); col <= Math.min(bar.to, to); col++) {
+              allocated.add(col);
+            }
+          }
+        } else if (previousUnavailable) {
+          const stretch = unavailable[unavailable.length - 1]!;
+          stretch.to = to;
+          stretch.end = sprint.end_date;
+        } else {
+          unavailable.push({ from, to, start: sprint.start_date, end: sprint.end_date });
+        }
+        previousUnavailable = !available;
+      }
+      const lanes = assignLanes(quarterBars);
+      result.get(q.key)!.push({
+        dev,
+        bars: quarterBars,
+        lanes,
+        unavailable,
+        allocatedWeeks: allocated.size,
+        availableWeeks,
+      });
+    }
+  }
+  return result;
+}
+
+/** Disponíveis em alguma sprint do trimestre e sem card nele. */
+export function idleDevs(rows: GanttRow[]): Dev[] {
+  return rows.filter((r) => r.bars.length === 0 && r.availableWeeks > 0).map((r) => r.dev);
+}
+
+/** Posição de hoje em colunas, fracionária; `null` fora do trimestre. */
+export function todayPosition(q: GanttQuarter, today: string): number | null {
+  if (today < q.start || today > q.end) return null;
+  const day = isoToDayNumber(today);
+  for (const [i, { week }] of q.slots.entries()) {
+    const start = isoToDayNumber(week.start);
+    const end = isoToDayNumber(week.end);
+    // Lacuna entre sprints: início da próxima coluna.
+    if (day < start) return i;
+    if (day <= end) return i + (day - start) / (end - start + 1);
+  }
+  return null;
+}
+
+/** Trimestres encerrados; se todos terminaram, o último fica aberto. */
+export function defaultCollapsed(quarters: GanttQuarter[], today: string): Set<string> {
+  const ended = quarters.filter((q) => q.end < today);
+  if (ended.length === quarters.length) ended.pop();
+  return new Set(ended.map((q) => q.key));
+}
