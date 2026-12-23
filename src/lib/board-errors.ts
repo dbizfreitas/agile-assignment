@@ -31,7 +31,7 @@ const FK_MESSAGES: { constraint: string; message: string }[] = [
 ];
 
 // Mesmas FKs vistas por quem está salvando, excluindo ou replicando uma
-// demanda (AllocationDialog e o "Replicar" dele). Sem este mapa,
+// demanda (AllocationDialog e o "Replicar" do BoardGrid). Sem este mapa,
 // allocations_dev_project_fkey cairia na mensagem de FK_MESSAGES, que fala em
 // mover a pessoa de time — o caso do DevDialog, não o de quem edita um card.
 // Todas indicam dado velho na tela: algo mudou em outra aba ou por outra pessoa.

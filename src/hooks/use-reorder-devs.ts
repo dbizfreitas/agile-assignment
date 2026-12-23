@@ -6,7 +6,8 @@ import type { JiraProjectKey } from "@/lib/projects";
 import { boardErrorMessage } from "@/lib/board-errors";
 
 /**
- * Reordena pessoas dentro do time (#83), pelo DevDialog.
+ * Reordena pessoas dentro do time (#83). Compartilhado por BoardGrid (arrastar
+ * a coluna) e DevDialog (alternativa por teclado).
  */
 export function useReorderDevs(project: JiraProjectKey) {
   const qc = useQueryClient();
@@ -35,7 +36,7 @@ export function useReorderDevs(project: JiraProjectKey) {
       await qc.cancelQueries({ queryKey: key });
       const prev = qc.getQueryData<Dev[]>(key);
       const byId = new Map(changes.map((c) => [c.id, c.position]));
-      // Otimista: a linha muda de lugar sem esperar a rede.
+      // Otimista: a coluna muda de lugar no soltar, sem esperar a rede.
       qc.setQueryData<Dev[]>(key, (old) =>
         old?.map((d) => (byId.has(d.id) ? { ...d, position: byId.get(d.id)! } : d)),
       );
@@ -46,7 +47,7 @@ export function useReorderDevs(project: JiraProjectKey) {
       toast.error(boardErrorMessage(e));
     },
     // `return` de propósito (como em TeamsDialog): mantém isPending até o
-    // refetch, impedindo nova troca sobre posições obsoletas.
+    // refetch, impedindo novo arraste sobre posições obsoletas.
     onSettled: () => qc.invalidateQueries({ queryKey: ["board", "devs"] }),
   });
 }

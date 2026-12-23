@@ -40,7 +40,7 @@ function AlocacoesPage() {
   const onFiltersChange = (patch: Partial<BoardSearch>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  // Trocar de projeto zera os filtros.
+  // Trocar de projeto zera os filtros, mas mantém a visão escolhida.
   // `key={project}` remonta o board, mas com o estado na URL isso não basta: sem
   // limpar a URL, o filtro do projeto anterior vazaria para o próximo. Ignora a
   // montagem inicial para não apagar os filtros de um link compartilhado.
@@ -48,11 +48,11 @@ function AlocacoesPage() {
   useEffect(() => {
     if (previousProject.current === project) return;
     previousProject.current = project;
-    void navigate({ search: {}, replace: true });
+    void navigate({ search: (prev) => ({ visao: prev.visao }), replace: true });
   }, [project, navigate]);
 
   // `key={project}`: remonta o BoardGrid ao trocar de projeto, resetando o
-  // estado local (diálogos, gestos); os filtros são limpos pelo efeito acima.
+  // estado local (diálogos, drag); os filtros são limpos pelo efeito acima.
   return (
     <BoardGrid
       canEdit={canEdit}

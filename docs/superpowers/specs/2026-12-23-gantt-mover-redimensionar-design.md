@@ -55,6 +55,8 @@ Botão na barra de contexto, ação no aviso de sucesso e `Ctrl/Cmd + Z`. Vale p
 
 ## Saída do Quadro
 
+> **Revisto em 23/12/2026 por Diego:** a alternância `Gantt | Quadro` voltou, com o Gantt como padrão. O Quadro funciona como antes desta entrega. O Desfazer vale só para gestos do Gantt. O menu "Ocultas (n)" vale nas duas visões.
+
 - O seletor sai. Links antigos com `?visao=quadro` abrem o Gantt.
 - **Ordem das pessoas:** pelo diálogo da pessoa, que já permite.
 - **Replicar:** pelo diálogo da demanda, ou esticando a barra.

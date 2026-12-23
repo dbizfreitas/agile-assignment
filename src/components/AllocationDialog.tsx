@@ -274,8 +274,8 @@ export function AllocationDialog({
   const save = useMutation({
     mutationFn: async () => {
       if (!draft) return;
-      // Sprint e pessoa vêm da semana clicada (novo) e só mudam movendo a
-      // barra no Gantt — o diálogo nunca as altera.
+      // Sprint e pessoa vêm do ponto clicado (novo) e só mudam movendo a barra
+      // no Gantt ou o card no Quadro — o diálogo nunca as altera.
       const payload = {
         title: title.trim(),
         tickets: tickets

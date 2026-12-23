@@ -12,14 +12,14 @@ const DESCRIPTION =
   "Alocações em tela cheia, sem cabeçalho nem guias — para incorporar em iframe ou painel.";
 
 /**
- * Versão ISOLADA das Alocações: mesma `<BoardGrid />` da aba Alocações, sem a casca
+ * Versão ISOLADA do quadro: mesma `<BoardGrid />` da aba Alocações, sem a casca
  * (`_shell`) — logo, sem cabeçalho, sem barra de guias e sem seletor de
  * projeto. O projeto vem da URL (`?project=PIM`), com o mesmo encadeamento de
  * fallback da casca: URL → `localStorage["lastProject"]` → primeiro da lista.
  *
- * Ano, busca, tipo e status também vêm da URL (`?ano=`, `?q=`, `?tipo=`,
- * `?status=`, issues #55 e #12), o que permite links fixos por ano/tipo em
- * painéis.
+ * Visão, ano, busca, tipo e status também vêm da URL (`?visao=`, `?ano=`,
+ * `?q=`, `?tipo=`, `?status=`, issues #55 e #12), o que permite links fixos
+ * por visão/ano/tipo em painéis.
  *
  * `validateSearch` é seguro AQUI porque esta não é rota de layout: o esquema
  * não vaza para rotas irmãs, que foi o problema registrado em `_shell.tsx`.
@@ -118,12 +118,12 @@ function EmbedAlocacoes() {
     );
   }
 
-  // `h-screen overflow-hidden`: o Gantt controla a própria rolagem, igual ao
+  // `h-screen overflow-hidden`: o quadro controla a própria rolagem, igual ao
   // painel dentro da casca — sem barra de rolagem dupla.
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-background">
       {/* `key={project}`: mesmo motivo da aba /alocacoes — remonta o board e
-          reseta diálogos/gestos ao trocar de projeto via `?project=`. */}
+          reseta diálogos/drag ao trocar de projeto via `?project=`. */}
       <BoardGrid
         canEdit={canEdit}
         project={project}
