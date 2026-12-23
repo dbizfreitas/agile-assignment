@@ -1,5 +1,5 @@
 /**
- * Visibilidade das colunas do quadro (#124): o usuário pode ocultar um time
+ * Visibilidade das pessoas no Gantt (#124): o usuário pode ocultar um time
  * inteiro ou pessoas avulsas. É preferência de visualização, só do navegador
  * (localStorage, por projeto) — não vai para o banco nem para a URL.
  *
@@ -25,7 +25,7 @@ const strings = (v: unknown): string[] =>
 
 /**
  * Lê o valor salvo de forma tolerante: JSON inválido ou em formato inesperado
- * vira "nada oculto", em vez de quebrar o quadro por causa de um dado velho.
+ * vira "nada oculto", em vez de quebrar a tela por causa de um dado velho.
  */
 export function parseVisibility(raw: string | null): BoardVisibility {
   if (!raw) return { ...EMPTY };
@@ -62,14 +62,14 @@ export function toggleTeam(
   return { ...vis, teams: [...vis.teams, teamId] };
 }
 
-/** Oculta uma pessoa (olho no cabeçalho da coluna). */
+/** Oculta uma pessoa (olho na linha do Gantt). */
 export function hideDev(vis: BoardVisibility, devId: string): BoardVisibility {
   if (vis.devs.includes(devId)) return vis;
   return { ...vis, devs: [...vis.devs, devId] };
 }
 
 /**
- * Exibe uma pessoa (clique na faixa). Se o time inteiro está oculto, "só ela"
+ * Exibe uma pessoa (menu "Ocultas"). Se o time inteiro está oculto, "só ela"
  * aparece: o time é desocultado e os OUTROS membros passam a ficar ocultos
  * individualmente. Senão, basta tirá-la da lista de ocultas.
  */
@@ -85,9 +85,5 @@ export function showDev(
   }
   return { ...vis, devs: vis.devs.filter((id) => id !== dev.id) };
 }
-
-/** Quantas pessoas estão ocultas agora (por time ou individualmente). */
-export const hiddenCount = (devs: Pick<Dev, "id" | "team_id">[], vis: BoardVisibility) =>
-  devs.filter((d) => isDevHidden(d, vis)).length;
 
 export const showAll = (): BoardVisibility => ({ teams: [], devs: [] });

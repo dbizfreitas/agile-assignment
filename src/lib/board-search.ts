@@ -3,13 +3,11 @@ import { STATUS_LIST, TIPO_LIST, type AllocationStatus, type AllocationTipo } fr
 /**
  * Filtros do board na URL (issue #55). Todas as chaves são opcionais e os
  * padrões ficam FORA da URL: "todos" = chave ausente, busca vazia = ausente,
- * `visao` ausente = Gantt (#12), `ano` ausente = o padrão da visão (resolvido
- * no `BoardGrid`: Gantt mostra todos, Quadro o ano corrente). O
+ * `ano` ausente = todos os anos. O
  * `| undefined` explícito permite que um patch remova a chave da URL
  * (`exactOptionalPropertyTypes`).
  */
 export type BoardSearch = {
-  visao?: "quadro" | undefined;
   ano?: number | undefined;
   q?: string | undefined;
   tipo?: AllocationTipo | undefined;
@@ -25,8 +23,6 @@ const ANO_MAX = 2100;
  */
 export function parseBoardSearch(search: Record<string, unknown>): BoardSearch {
   const result: BoardSearch = {};
-
-  if (search["visao"] === "quadro") result.visao = "quadro";
 
   // A URL pode entregar "2030" (string) ou 2030 (o router já faz JSON.parse).
   const rawAno = search["ano"];

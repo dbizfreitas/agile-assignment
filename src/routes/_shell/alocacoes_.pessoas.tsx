@@ -6,7 +6,7 @@ import { parsePersonSearch, type PersonSearch } from "@/lib/relatorio/demand-sea
 
 const DESCRIPTION = "Em quais demandas cada pessoa esteve alocada, com sprints e dias.";
 
-// O `_` em `alocacoes_` evita aninhar esta rota no quadro (`alocacoes.tsx`).
+// O `_` em `alocacoes_` evita aninhar esta rota na de Alocações (`alocacoes.tsx`).
 export const Route = createFileRoute("/_shell/alocacoes_/pessoas")({
   ssr: false,
   validateSearch: parsePersonSearch,

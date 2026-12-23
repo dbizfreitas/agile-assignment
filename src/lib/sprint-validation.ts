@@ -7,7 +7,7 @@ import type { Sprint } from "@/lib/board";
 
 export const QUARTERS = ["Q1", "Q2", "Q3", "Q4"] as const;
 
-/** Vazio é permitido: a coluna nasce com DEFAULT '' e o quadro só mostra quarter preenchido. */
+/** Vazio é permitido: a coluna nasce com DEFAULT '' e o Gantt agrupa o vazio em "Sem trimestre". */
 export function isValidQuarter(q: string): boolean {
   return q === "" || (QUARTERS as readonly string[]).includes(q);
 }

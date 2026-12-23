@@ -65,7 +65,7 @@ export function DemandasView({
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface-2 px-4 py-2.5">
         <Button size="sm" variant="ghost" asChild>
           <Link to="/alocacoes">
-            <ArrowLeft className="size-4" /> Voltar ao quadro
+            <ArrowLeft className="size-4" /> Voltar às Alocações
           </Link>
         </Button>
 

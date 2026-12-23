@@ -497,6 +497,10 @@ export type Database = {
         Args: { tickets: Json }
         Returns: boolean
       }
+      apply_allocation_changes: {
+        Args: { _changes: Json }
+        Returns: Database["public"]["Tables"]["allocations"]["Row"][]
+      }
       cancel_invitation: { Args: { _email: string }; Returns: undefined }
       create_invitation: {
         Args: {

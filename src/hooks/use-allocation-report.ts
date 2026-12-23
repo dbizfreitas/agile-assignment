@@ -61,7 +61,7 @@ async function fetchCurrent(sprintId: string): Promise<AllocState[]> {
 export function useAllocationReport(project: JiraProjectKey, sprint: Sprint | null) {
   const sprintId = sprint?.id ?? null;
   // Uma query só: cards e log precisam ser do mesmo momento. `gcTime: 0` evita
-  // mostrar números velhos ao voltar do quadro, que não invalida esta chave.
+  // mostrar números velhos ao voltar das Alocações, que não invalida esta chave.
   const reportQ = useQuery({
     queryKey: ["board", "allocation-report", sprintId],
     enabled: sprintId !== null,

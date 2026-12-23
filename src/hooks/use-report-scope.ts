@@ -48,7 +48,7 @@ export function useReportScope(project: JiraProjectKey, { de, ate, time }: Perio
     openCodes: range.filter((s) => s.end_date >= today).map((s) => s.code),
     teams: teamsQ.data ?? [],
     teamId,
-    /** Do time escolhido, na ordem do quadro. */
+    /** Do time escolhido, na ordem das Alocações. */
     devs,
     /** Só de `devs`. */
     allocations,

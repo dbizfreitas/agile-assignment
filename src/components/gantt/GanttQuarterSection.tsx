@@ -1,7 +1,13 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { Sprint, Team } from "@/lib/board";
 import { idleDevs, todayPosition, type GanttQuarter, type GanttRow } from "@/lib/gantt";
-import { GanttRowView, type GanttRowActions, type GanttSelection } from "./GanttRowView";
+import {
+  GanttRowView,
+  type GanttGhost,
+  type GanttRowActions,
+  type GanttSelection,
+} from "./GanttRowView";
+import type { BarGesture } from "./GanttBarView";
 import { ddmm, ddmmyyyy, gridColumns, todayLeft } from "./layout";
 
 export function GanttQuarterSection({
@@ -14,6 +20,8 @@ export function GanttQuarterSection({
   onEditSprint,
   selection,
   onSelect,
+  gesture,
+  ghost,
   ...actions
 }: {
   quarter: GanttQuarter;
@@ -25,6 +33,8 @@ export function GanttQuarterSection({
   onEditSprint: (s: Sprint) => void;
   selection: GanttSelection | null;
   onSelect: (barId: string, allocationId: string) => void;
+  gesture: BarGesture;
+  ghost: GanttGhost | null;
 } & GanttRowActions) {
   const weeks = quarter.slots.length;
   const position = todayPosition(quarter, today);
@@ -109,6 +119,8 @@ export function GanttQuarterSection({
                 team={teams.get(row.dev.team_id)}
                 selection={selection}
                 onSelect={onSelect}
+                gesture={gesture}
+                ghost={ghost?.devId === row.dev.id ? ghost : null}
                 {...actions}
               />
             ))}

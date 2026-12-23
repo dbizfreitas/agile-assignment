@@ -116,3 +116,7 @@ merge; o histórico de alocações começa nesse momento.
 `20261224121000_security_invariants_allocation_categories.sql` (nessa ordem),
 depois rodar `supabase/tests/allocation_categories_smoke.sql`. Aplique **antes**
 do merge.
+
+**Mover e redimensionar no Gantt (issue #12):** aplicar
+`supabase/migrations/20261225120000_apply_allocation_changes.sql`, depois rodar
+`supabase/tests/apply_allocation_changes_smoke.sql`. Aplique **antes** do merge.

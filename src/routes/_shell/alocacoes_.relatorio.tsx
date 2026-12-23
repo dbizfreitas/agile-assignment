@@ -6,7 +6,7 @@ import { parseReportSearch, type ReportSearch } from "@/lib/relatorio/search";
 
 const DESCRIPTION = "Planejamento inicial ao lado da situação atual de cada sprint.";
 
-// O `_` em `alocacoes_` evita aninhar esta rota no quadro (`alocacoes.tsx`).
+// O `_` em `alocacoes_` evita aninhar esta rota na de Alocações (`alocacoes.tsx`).
 export const Route = createFileRoute("/_shell/alocacoes_/relatorio")({
   ssr: false,
   validateSearch: parseReportSearch,

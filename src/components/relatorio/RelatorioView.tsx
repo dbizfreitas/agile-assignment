@@ -127,7 +127,7 @@ export function RelatorioView({
         <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
           <Button size="sm" variant="ghost" asChild>
             <Link to="/alocacoes">
-              <ArrowLeft className="size-4" /> Voltar ao quadro
+              <ArrowLeft className="size-4" /> Voltar às Alocações
             </Link>
           </Button>
 

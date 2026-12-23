@@ -68,6 +68,8 @@ export type Allocation = {
   week_end: number | null;
   /** Categoria escolhida (#12); nulo = a padrão do tipo. */
   category_id: string | null;
+  /** Do banco; a exclusão por gesto (#12) confere se o card não mudou. */
+  updated_at: string;
 };
 
 /**
@@ -101,19 +103,16 @@ export function normalizeSearchText(s: string): string {
 export const STATUS_LIST: {
   value: AllocationStatus;
   label: string;
-  chip: string;
   dot: string;
 }[] = [
   {
     value: "nao_especificada",
     label: "Não especificada",
-    chip: "bg-st-nao-especificada text-st-nao-especificada-fg",
     dot: "bg-st-nao-especificada-fg",
   },
   {
     value: "especificada",
     label: "Especificada",
-    chip: "bg-st-especificada text-st-especificada-fg",
     dot: "bg-st-especificada-fg",
   },
 ];
@@ -139,28 +138,6 @@ export const tipoInfo = (t: AllocationTipo) =>
   TIPO_LIST.find((x) => x.value === t) ?? TIPO_LIST[0]!;
 
 /** Bug/Férias carry their own fixed color; Planejado/Evolutiva follow the status instead. */
-export function chipClassFor(a: Pick<Allocation, "tipo" | "status">) {
-  if (a.tipo === "bug") return "bg-st-bug text-st-bug-fg";
-  if (a.tipo === "ferias") return "bg-st-ferias text-st-ferias-fg";
-  return statusInfo(a.status).chip;
-}
-
-/** Background-only wash for the allocation card body (translucent tint over the dark surface behind it). */
-export function washClassFor(a: Pick<Allocation, "tipo" | "status">) {
-  if (a.tipo === "bug") return "bg-st-bug";
-  if (a.tipo === "ferias") return "bg-st-ferias";
-  return a.status === "especificada" ? "bg-st-especificada" : "bg-st-nao-especificada";
-}
-
-/** Solid left-border accent using the same semantic color as washClassFor. */
-export function accentClassFor(a: Pick<Allocation, "tipo" | "status">) {
-  if (a.tipo === "bug") return "border-st-bug-fg";
-  if (a.tipo === "ferias") return "border-st-ferias-fg";
-  return a.status === "especificada"
-    ? "border-st-especificada-fg"
-    : "border-st-nao-especificada-fg";
-}
-
 /**
  * `2026-08-15` → `15/08/26`. Fatia a string em vez de construir um `Date`:
  * `new Date("2026-08-15")` é meia-noite UTC e vira 14/08 em `UTC-3`.
@@ -175,15 +152,6 @@ export function formatRange(start: string, end: string) {
 }
 
 /**
- * Ano da sprint = ano do início, por fatiamento de string — mesmo cuidado de
- * `formatDate`: `new Date("2026-08-15")` é meia-noite UTC e pode virar o dia
- * (e, na virada do ano, o próprio ano) anterior em fusos negativos.
- */
-export function getSprintYear(sprint: Pick<Sprint, "start_date">): number {
-  return Number(sprint.start_date.slice(0, 4));
-}
-
-/**
  * Uma sprint só é oferecida a uma pessoa quando cabe INTEIRA na janela de
  * disponibilidade dela — quem entra no meio de uma sprint aparece a partir da
  * seguinte. É contenção total, não sobreposição: quem tem meia sprint não
@@ -195,8 +163,7 @@ export function getSprintYear(sprint: Pick<Sprint, "start_date">): number {
  * descrito em `formatDate`.
  *
  * Recebe `Pick<…>` e não as entidades inteiras porque depende só das quatro
- * datas — a assinatura estreita diz isso, e mantém a função utilizável pelo
- * novo layout da grade quando a issue #12 reescrever o `BoardGrid`.
+ * datas — a assinatura estreita diz isso.
  */
 export function isDevAvailableInSprint(
   dev: Pick<Dev, "available_from" | "available_to">,
@@ -207,7 +174,7 @@ export function isDevAvailableInSprint(
   return true;
 }
 
-/** Período para o tooltip do cabeçalho da coluna; `null` quando não há janela. */
+/** Período para o tooltip da pessoa; `null` quando não há janela. */
 export function formatAvailability(dev: Pick<Dev, "available_from" | "available_to">) {
   if (dev.available_from && dev.available_to) {
     return `Disponível de ${formatDate(dev.available_from)} a ${formatDate(dev.available_to)}`;
@@ -240,8 +207,7 @@ export const TEAM_COLORS = [
 
 /**
  * Próxima sprint sequencial após `currentSprintId`, na MESMA ordem que
- * `sprintsQ` já usa para montar as linhas do quadro (`order("start_date")
- * .order("position")`). Recebe a lista completa, nunca filtrada por ano — a
+ * `sprintsQ` já usa (`order("start_date").order("position")`). Recebe a lista completa, nunca filtrada por ano — a
  * próxima sprint pode cair no ano seguinte, e o filtro de ano é só de
  * visualização (issue #42).
  *
@@ -255,7 +221,7 @@ export function resolveNextSprint(sprints: Sprint[], currentSprintId: string): S
 }
 
 /**
- * Membros de um time na ordem em que as colunas aparecem (#83): `position` e,
+ * Membros de um time na ordem em que as linhas aparecem (#83): `position` e,
  * no empate, o nome — o mesmo desempate do `.order("position").order("name")`
  * da query, para que posições duplicadas não mudem a ordem entre telas.
  */
@@ -350,24 +316,6 @@ export function weekBadge(a: Pick<Allocation, "week_start" | "week_end">): strin
 }
 
 /**
- * Ordem dos cards na célula (#91): semana inicial (sem semana por último),
- * depois semana final efetiva (a que termina antes vem primeiro) e por fim a
- * ordem manual (`position`).
- */
-export function compareAllocations(
-  a: Pick<Allocation, "week_start" | "week_end" | "position">,
-  b: Pick<Allocation, "week_start" | "week_end" | "position">,
-): number {
-  const as = a.week_start ?? Number.POSITIVE_INFINITY;
-  const bs = b.week_start ?? Number.POSITIVE_INFINITY;
-  if (as !== bs) return as < bs ? -1 : 1;
-  const ae = a.week_end ?? a.week_start ?? Number.POSITIVE_INFINITY;
-  const be = b.week_end ?? b.week_start ?? Number.POSITIVE_INFINITY;
-  if (ae !== be) return ae < be ? -1 : 1;
-  return a.position - b.position;
-}
-
-/**
  * Ajusta as semanas de um card à sprint de destino (#91): semana final além
  * da última vira a última; se nem a inicial existir, o card fica sem semana.
  */
@@ -385,7 +333,7 @@ export function clampWeeksToSprint(
   };
 }
 
-/** Mesmas semanas (comparando a final efetiva) — só esses cards se reordenam entre si (#91). */
+/** Mesmas semanas, comparando a final efetiva (#91). */
 export function sameWeeks(
   a: Pick<Allocation, "week_start" | "week_end">,
   b: Pick<Allocation, "week_start" | "week_end">,

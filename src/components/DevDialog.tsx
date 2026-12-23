@@ -62,7 +62,7 @@ export function DevDialog({
   count: number;
   /** Nº de demandas da pessoa: apagadas em cascata junto com ela. */
   allocationCount: number;
-  /** Todas as pessoas do projeto (cache do quadro): base da ordem no time (#83). */
+  /** Todas as pessoas do projeto (cache das Alocações): base da ordem no time (#83). */
   devs: Dev[];
   project: JiraProjectKey;
   onOpenChange: (open: boolean) => void;
@@ -142,7 +142,7 @@ export function DevDialog({
       };
       // `position` só vai no insert (#83): reenviá-la no UPDATE gravaria o
       // snapshot do momento em que o diálogo abriu e desfaria uma reordenação
-      // feita por arraste enquanto ele estava aberto.
+      // feita em outra aba enquanto ele estava aberto.
       const res = dev
         ? await supabase.from("devs").update(payload).eq("id", dev.id)
         : // `jira_project` é obrigatório no insert; o trigger devs_set_project
@@ -262,13 +262,11 @@ export function DevDialog({
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">
-                  Alternativa por teclado a arrastar a coluna no quadro.
-                </p>
+                <p className="text-xs text-muted-foreground">Ordem das pessoas do time no Gantt.</p>
               </div>
             ) : dev ? (
               <p className="text-xs text-muted-foreground">
-                A posição no novo time pode ser ajustada arrastando a coluna.
+                A posição no novo time pode ser ajustada depois de salvar.
               </p>
             ) : null}
 
@@ -359,10 +357,10 @@ export function DevDialog({
             <AlertDialogTitle>Remover pessoa?</AlertDialogTitle>
             <AlertDialogDescription>
               {allocationCount === 0 ? (
-                <>&quot;{dev?.name}&quot; será removida do quadro.</>
+                <>&quot;{dev?.name}&quot; será removida das Alocações.</>
               ) : (
                 <>
-                  &quot;{dev?.name}&quot; será removida do quadro junto com{" "}
+                  &quot;{dev?.name}&quot; será removida das Alocações junto com{" "}
                   <strong>{demandasPhrase(allocationCount)}</strong>{" "}
                   {allocationCount === 1 ? "atribuída" : "atribuídas"} a ela. Essa ação não pode ser
                   desfeita.

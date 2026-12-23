@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-/** Acesso aos relatórios, no fim da barra do quadro. */
+/** Acesso aos relatórios, no fim da barra das Alocações. */
 export function ReportsMenu() {
   return (
     <DropdownMenu>

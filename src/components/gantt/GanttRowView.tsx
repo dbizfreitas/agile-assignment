@@ -1,4 +1,4 @@
-import { Eye, Plus } from "lucide-react";
+import { Ban, Eye, Plus } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   formatAvailability,
@@ -10,10 +10,20 @@ import {
 } from "@/lib/board";
 import type { AllocationCategory } from "@/lib/categories";
 import type { GanttQuarter, GanttRow } from "@/lib/gantt";
-import { GanttBarView } from "./GanttBarView";
-import { gridColumns, HATCH } from "./layout";
+import { GanttBarView, type BarGesture } from "./GanttBarView";
+import { DEV_COL_PX, gridColumns, HATCH, STICKY_TOP_PX } from "./layout";
 
 export type GanttSelection = { barId: string; allocationId: string };
+
+/** Destino de um gesto, em colunas do trimestre. */
+export type GanttGhost = {
+  devId: string;
+  from: number;
+  to: number;
+  period: string;
+  /** Motivo do bloqueio, ou `null`. */
+  reason: string | null;
+};
 
 export type GanttRowActions = {
   categories: AllocationCategory[];
@@ -36,6 +46,8 @@ export function GanttRowView({
   team,
   selection,
   onSelect,
+  gesture,
+  ghost,
   categories,
   matches,
   canEdit,
@@ -49,12 +61,15 @@ export function GanttRowView({
   team: Team | undefined;
   selection: GanttSelection | null;
   onSelect: (barId: string, allocationId: string) => void;
+  gesture: BarGesture;
+  ghost: GanttGhost | null;
 } & GanttRowActions) {
   const { dev } = row;
   const availability = formatAvailability(dev);
 
   return (
     <div
+      data-dev={dev.id}
       className="grid border-b border-grid-line"
       style={{
         gridTemplateColumns: gridColumns(quarter.slots.length),
@@ -208,9 +223,28 @@ export function GanttRowView({
             canEdit={canEdit}
             onSelect={onSelect}
             onEdit={onEditAllocation}
+            gesture={gesture}
           />
         );
       })}
+
+      {ghost ? (
+        <div
+          data-ghost
+          style={{
+            gridColumn: `${ghost.from + 2} / ${ghost.to + 3}`,
+            gridRow: 2,
+            scrollMargin: `${STICKY_TOP_PX}px 0 0 ${DEV_COL_PX}px`,
+          }}
+          title={ghost.reason ?? ghost.period}
+          className={`pointer-events-none z-[3] mx-0.5 flex h-7 min-w-0 items-center gap-1 self-center rounded-md border-2 border-dashed bg-surface/90 px-1 text-xs ${
+            ghost.reason ? "border-destructive" : "border-primary"
+          }`}
+        >
+          {ghost.reason ? <Ban aria-hidden className="size-3.5 shrink-0 text-destructive" /> : null}
+          <span className="truncate">{ghost.reason ?? ghost.period}</span>
+        </div>
+      ) : null}
     </div>
   );
 }
