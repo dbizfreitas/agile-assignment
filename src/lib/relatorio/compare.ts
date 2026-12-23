@@ -25,7 +25,8 @@ export function sprintWindow(
   let notice: SprintWindow["notice"] = null;
   if (now.getTime() - markAt.getTime() > RETENTION_DAYS * DAY_MS) notice = "expirado";
   else if (markAt >= endAt) notice = "sem-historico";
-  else if (markAt > now) notice = "em-aberto";
+  // Fechado nunca é "em aberto", mesmo que `now` venha de uma busca anterior.
+  else if (!s.planning_locked_at && markAt > now) notice = "em-aberto";
 
   return {
     markAt,

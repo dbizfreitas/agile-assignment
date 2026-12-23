@@ -37,7 +37,6 @@ import {
   normalizeSearchText,
   resolveNextSprint,
   sameWeeks,
-  sanitizeTickets,
   sprintWeeks,
   statusInfo,
   tipoInfo,

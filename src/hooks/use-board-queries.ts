@@ -5,9 +5,9 @@ import type { JiraProjectKey } from "@/lib/projects";
 
 /**
  * Leituras compartilhadas entre telas: `teams` e `devs` por BoardGrid, DevDialog
- * e TeamsDialog (#109); `sprints` e `allocations` por BoardGrid e relatório
- * (#4). Ficam num lugar só porque a chave, o select, os filtros, a ordenação e
- * o cast PRECISAM ser idênticos em todos os componentes.
+ * e TeamsDialog (#109); `sprints` por BoardGrid e relatório (#4).
+ * Ficam num lugar só porque a chave, o select, os filtros, a ordenação e o cast
+ * PRECISAM ser idênticos em todos os componentes.
  *
  * O TanStack Query v5 guarda uma única entrada por chave e usa a `queryFn` do
  * observer que renderizou por último. Se um componente registrasse um select
@@ -65,16 +65,8 @@ export function useSprintsQuery(project: JiraProjectKey) {
   });
 }
 
-/**
- * `options` é do observer, não da entrada do cache: o relatório força o refetch
- * ao montar sem mudar o comportamento do board.
- */
-export function useAllocationsQuery(
-  project: JiraProjectKey,
-  options?: { refetchOnMount?: "always" },
-) {
+export function useAllocationsQuery(project: JiraProjectKey) {
   return useQuery({
-    ...options,
     queryKey: ["board", "allocations", project],
     queryFn: async () => {
       const { data, error } = await supabase
