@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -35,12 +35,14 @@ import {
   chipClassFor,
   clampWeeksToSprint,
   compareAllocations,
+  currentSprint,
   formatAvailability,
   formatRange,
   getSprintYear,
   hasSpecStatus,
   isDevAvailableInSprint,
   normalizeSearchText,
+  recentSprints,
   resolveNextSprint,
   sameWeeks,
   sprintWeeks,
@@ -63,6 +65,7 @@ import {
 } from "@/lib/board";
 import type { BoardSearch } from "@/lib/board-search";
 import type { JiraProjectKey } from "@/lib/projects";
+import { todayIso } from "@/lib/relatorio/search";
 import { boardErrorMessage } from "@/lib/board-errors";
 import { ticketUrlProblem } from "@/lib/tickets";
 import {
@@ -91,6 +94,9 @@ import { toDraft, type AllocationDraft } from "@/lib/allocation-draft";
 import { DevDialog } from "./DevDialog";
 import { SprintDialog } from "./SprintDialog";
 import { TeamsDialog } from "./TeamsDialog";
+
+/** Valor do filtro "Ano" sem ano escolhido: o padrão de cada visão. */
+const DEFAULT_YEAR = "padrao";
 
 // Larguras mínimas das colunas (issue #48). Abaixo disso a grade rola na
 // horizontal, em vez de espremer os cards até ficarem ilegíveis. 144px
@@ -179,15 +185,15 @@ export function BoardGrid({
     id: string;
     side: "before" | "after";
   } | null>(null);
-  // Filtros derivados da URL. No Quadro, sem `ano` vale o ano corrente do
-  // relógio, não o da sprint mais próxima — decisão da spec.
+  // Filtros derivados da URL.
   const urlQ = filters.q ?? "";
   const statusFilter: AllocationStatus | "todos" = filters.status ?? "todos";
   const tipoFilter: AllocationTipo | "todos" = filters.tipo ?? "todos";
-  // Gantt (#12) é o padrão; sem `ano` ele mostra todos, o Quadro o corrente.
+  // Gantt (#12) é o padrão. Sem `ano`, ele mostra todos e o Quadro, a janela em
+  // torno da sprint atual (#127).
   const view = filters.visao ?? "gantt";
-  const yearFilter = filters.ano ?? new Date().getFullYear();
-  const ganttYear = filters.ano ?? null;
+  const yearFilter = filters.ano ?? null;
+  const today = todayIso();
 
   // O input NÃO é controlado direto pela URL: o router aplica a navegação de
   // forma assíncrona (transition), então o valor voltaria atrasado e o cursor
@@ -235,27 +241,27 @@ export function BoardGrid({
   const teams = useMemo(() => teamsQ.data ?? [], [teamsQ.data]);
   const sprints = useMemo(() => sprintsQ.data ?? [], [sprintsQ.data]);
 
-  // Anos com pelo menos uma sprint, mais o ano corrente sempre presente — sem
-  // isso, o valor padrão do dropdown (ano corrente) poderia não ter opção
-  // correspondente na lista se nenhuma sprint cair nele. Ordem decrescente: o
-  // ano mais recente primeiro, convenção usual em seletores de ano.
+  // Anos com pelo menos uma sprint. Ordem decrescente: o ano mais recente
+  // primeiro, convenção usual em seletores de ano.
   const years = useMemo(() => {
     const set = new Set(sprints.map(getSprintYear));
-    set.add(new Date().getFullYear());
-    set.add(yearFilter); // o ano selecionado sempre tem opção correspondente
+    if (yearFilter != null) set.add(yearFilter); // o ano selecionado sempre tem opção correspondente
     return Array.from(set).sort((a, b) => b - a);
   }, [sprints, yearFilter]);
 
   // No Gantt o ano é o do trimestre (#12), e "Todos" é o padrão.
   const ganttYears = useMemo(() => {
     const set = new Set(sprints.map(sprintQuarterYear));
-    if (ganttYear != null) set.add(ganttYear);
+    if (yearFilter != null) set.add(yearFilter);
     return Array.from(set).sort((a, b) => b - a);
-  }, [sprints, ganttYear]);
+  }, [sprints, yearFilter]);
 
-  const sprintsInYear = useMemo(
-    () => sprints.filter((s) => getSprintYear(s) === yearFilter),
-    [sprints, yearFilter],
+  const boardSprints = useMemo(
+    () =>
+      yearFilter == null
+        ? recentSprints(sprints, today)
+        : sprints.filter((s) => getSprintYear(s) === yearFilter),
+    [sprints, yearFilter, today],
   );
 
   const allocations = useMemo(() => allocQ.data ?? [], [allocQ.data]);
@@ -439,8 +445,8 @@ export function BoardGrid({
   // não deve rearrumar a altura das linhas.
   const sprintLayout = useMemo(() => {
     const map = new Map<string, { weekCount: number; hasWeeked: boolean }>();
-    const byId = new Map(sprintsInYear.map((s) => [s.id, s]));
-    for (const s of sprintsInYear) {
+    const byId = new Map(boardSprints.map((s) => [s.id, s]));
+    for (const s of boardSprints) {
       map.set(s.id, { weekCount: sprintWeeks(s).length, hasWeeked: false });
     }
     for (const a of allocations) {
@@ -450,7 +456,7 @@ export function BoardGrid({
       if (clampWeeksToSprint(a, sprint).week_start != null) info.hasWeeked = true;
     }
     return map;
-  }, [sprintsInYear, allocations]);
+  }, [boardSprints, allocations]);
 
   // Arraste de card sobre outro card da MESMA célula e mesmas semanas = reordenar
   // (#91). Qualquer outro caso não é tratado aqui e borbulha para a célula, que
@@ -510,14 +516,29 @@ export function BoardGrid({
     },
   };
 
+  // Ao abrir o Quadro, uma vez só: rola até a sprint atual, logo abaixo do
+  // cabeçalho fixo (#127), como o Gantt.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const scrolledBoard = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const board = boardRef.current;
+    if (!board || scrolledBoard.current === board) return;
+    scrolledBoard.current = board;
+    const id = currentSprint(boardSprints, today)?.id;
+    const row = id && board.querySelector(`[data-sprint="${CSS.escape(id)}"]`);
+    const header = board.querySelector("[data-board-corner]");
+    if (!row || !header) return;
+    board.scrollTop += row.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+  });
+
   // Ano sem nenhuma sprint, pela regra de ano da visão ativa.
   const emptyYear =
     view === "quadro"
-      ? sprintsInYear.length === 0
+      ? boardSprints.length === 0
         ? yearFilter
         : null
-      : ganttYear != null && !sprints.some((s) => sprintQuarterYear(s) === ganttYear)
-        ? ganttYear
+      : yearFilter != null && !sprints.some((s) => sprintQuarterYear(s) === yearFilter)
+        ? yearFilter
         : null;
 
   // Sem dado e com erro é falha, nunca quadro vazio (#254). Com dado antigo na
@@ -602,16 +623,18 @@ export function BoardGrid({
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-medium text-muted-foreground">Ano</span>
               <Select
-                value={view === "quadro" ? String(yearFilter) : String(ganttYear ?? "todos")}
+                value={String(yearFilter ?? DEFAULT_YEAR)}
                 onValueChange={(v) =>
-                  onFiltersChange({ ano: v === "todos" ? undefined : Number(v) })
+                  onFiltersChange({ ano: v === DEFAULT_YEAR ? undefined : Number(v) })
                 }
               >
                 <SelectTrigger className="h-9 w-24" aria-label="Ano">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {view === "gantt" ? <SelectItem value="todos">Todos</SelectItem> : null}
+                  <SelectItem value={DEFAULT_YEAR}>
+                    {view === "gantt" ? "Todos" : "Atuais"}
+                  </SelectItem>
                   {(view === "gantt" ? ganttYears : years).map((y) => (
                     <SelectItem key={y} value={String(y)}>
                       {y}
@@ -794,7 +817,7 @@ export function BoardGrid({
                 devs={visibleDevs}
                 teams={teams}
                 allocations={allocations}
-                year={ganttYear}
+                year={yearFilter}
                 history={history}
                 categories={categories}
                 matches={matches}
@@ -815,7 +838,10 @@ export function BoardGrid({
               />
             )
           ) : (
-            <div className="h-full w-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll">
+            <div
+              ref={boardRef}
+              className="h-full w-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
+            >
               <div
                 className="grid w-full"
                 style={{
@@ -836,7 +862,7 @@ export function BoardGrid({
                   ].join(" "),
                   gridTemplateRows: [
                     "auto",
-                    ...sprintsInYear.map((s) => {
+                    ...boardSprints.map((s) => {
                       const layout = sprintLayout.get(s.id);
                       if (layout?.hasWeeked) {
                         return `repeat(${layout.weekCount}, minmax(${WEEK_BAND_MIN_PX}px, auto)) auto`;
@@ -846,7 +872,10 @@ export function BoardGrid({
                   ].join(" "),
                 }}
               >
-                <div className="board-sticky-col sticky left-0 top-0 z-40 border-b border-r border-grid-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <div
+                  data-board-corner
+                  className="board-sticky-col sticky left-0 top-0 z-40 border-b border-r border-grid-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+                >
                   Sprint
                 </div>
                 {devs.map((d, colIndex) => {
@@ -1011,7 +1040,7 @@ export function BoardGrid({
                   );
                 })}
 
-                {sprintsInYear.map((s) => (
+                {boardSprints.map((s) => (
                   <SprintRow
                     key={s.id}
                     sprint={s}
@@ -1173,6 +1202,7 @@ function SprintRow({
   return (
     <>
       <button
+        data-sprint={sprint.id}
         onClick={onEditSprint}
         style={spanStyle}
         title={[sprint.quarter, sprint.code, formatRange(sprint.start_date, sprint.end_date)]

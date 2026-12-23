@@ -4,7 +4,7 @@ import { STATUS_LIST, TIPO_LIST, type AllocationStatus, type AllocationTipo } fr
  * Filtros do board na URL (issue #55). Todas as chaves são opcionais e os
  * padrões ficam FORA da URL: "todos" = chave ausente, busca vazia = ausente,
  * `visao` ausente = Gantt (#12), `ano` ausente = o padrão da visão (resolvido
- * no `BoardGrid`: Gantt mostra todos, Quadro o ano corrente). O
+ * no `BoardGrid`: Gantt mostra todos, Quadro as sprints atuais). O
  * `| undefined` explícito permite que um patch remova a chave da URL
  * (`exactOptionalPropertyTypes`).
  */
