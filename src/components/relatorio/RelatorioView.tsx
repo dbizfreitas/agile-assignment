@@ -3,24 +3,17 @@ import { ArrowLeft, Info } from "lucide-react";
 import { ChangeTimeline } from "@/components/relatorio/ChangeTimeline";
 import { ComparisonTable } from "@/components/relatorio/ComparisonTable";
 import { PlanningLockButton } from "@/components/relatorio/PlanningLockButton";
+import { Filter, LoadError, Message } from "@/components/relatorio/ReportControls";
 import { ReportSummary } from "@/components/relatorio/ReportSummary";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAllocationReport } from "@/hooks/use-allocation-report";
 import { useSprintsQuery } from "@/hooks/use-board-queries";
 import { formatRange, type Sprint } from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
 import type { SprintWindow } from "@/lib/relatorio/compare";
-import { defaultSprint, type ReportSearch } from "@/lib/relatorio/search";
+import { defaultSprint, TIME_ZONE, todayIso, type ReportSearch } from "@/lib/relatorio/search";
 import { CHANGE_KINDS, type ChangeKind } from "@/lib/relatorio/types";
 
-const TIME_ZONE = "America/Sao_Paulo";
 const ALL = "todos";
 
 const NOTICES: Record<NonNullable<SprintWindow["notice"]>, string> = {
@@ -56,9 +49,7 @@ export function RelatorioView({
 }) {
   const sprintsQ = useSprintsQuery(project);
   const sprints = sprintsQ.data ?? [];
-  // `en-CA` formata como YYYY-MM-DD.
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(new Date());
-  const sprint = sprints.find((s) => s.id === filters.sprint) ?? defaultSprint(sprints, today);
+  const sprint = sprints.find((s) => s.id === filters.sprint) ?? defaultSprint(sprints, todayIso());
   const report = useAllocationReport(project, sprint);
   const { data } = report;
 
@@ -186,56 +177,6 @@ export function RelatorioView({
       <main className="min-h-0 flex-1 overflow-auto p-4">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">{renderBody()}</div>
       </main>
-    </div>
-  );
-}
-
-function Filter({
-  label,
-  value,
-  options,
-  onChange,
-  className,
-}: {
-  label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (value: string) => void;
-  className: string;
-}) {
-  return (
-    <div className="flex w-full items-center gap-1.5 sm:w-auto">
-      <span className="w-28 shrink-0 text-xs font-medium text-muted-foreground sm:w-auto">
-        {label}
-      </span>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className={`h-9 flex-1 sm:flex-none ${className}`} aria-label={label}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
-              {o.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
-
-function Message({ children }: { children: React.ReactNode }) {
-  return <p className="py-20 text-center text-sm text-muted-foreground">{children}</p>;
-}
-
-// Texto fixo: o erro do banco não vai para a tela.
-function LoadError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div role="alert" className="flex flex-col items-center gap-3 py-20">
-      <p className="text-sm text-muted-foreground">Não foi possível carregar o relatório.</p>
-      <Button size="sm" variant="outline" onClick={onRetry}>
-        Tentar de novo
-      </Button>
     </div>
   );
 }

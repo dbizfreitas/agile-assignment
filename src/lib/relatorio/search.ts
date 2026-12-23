@@ -10,7 +10,7 @@ export type ReportSearch = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const uuid = (raw: unknown) => (typeof raw === "string" && UUID.test(raw) ? raw : undefined);
+export const uuid = (raw: unknown) => (typeof raw === "string" && UUID.test(raw) ? raw : undefined);
 
 /** Valor inválido vira ausente e nunca lança, como em `parseBoardSearch`. */
 export function parseReportSearch(search: Record<string, unknown>): ReportSearch {
@@ -35,4 +35,11 @@ export function defaultSprint(sprints: Sprint[], today: string): Sprint | null {
   );
   const started = ordered.filter((s) => s.start_date <= today);
   return started.find((s) => today <= s.end_date) ?? started.at(-1) ?? ordered[0] ?? null;
+}
+
+export const TIME_ZONE = "America/Sao_Paulo";
+
+/** Hoje em `YYYY-MM-DD` (é o formato do `en-CA`), no fuso do time. */
+export function todayIso(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(new Date());
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { History } from "lucide-react";
+import { ChartNoAxesColumn, History } from "lucide-react";
 import { BoardGrid } from "@/components/BoardGrid";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
@@ -62,11 +62,18 @@ function AlocacoesPage() {
       onFiltersChange={onFiltersChange}
       key={project}
       toolbarExtra={
-        <Button size="sm" variant="ghost" className="ml-auto" asChild>
-          <Link to="/alocacoes/relatorio">
-            <History className="size-4" /> Relatório de mudanças
-          </Link>
-        </Button>
+        <div className="ml-auto flex flex-wrap items-center">
+          <Button size="sm" variant="ghost" asChild>
+            <Link to="/alocacoes/demandas">
+              <ChartNoAxesColumn className="size-4" /> Relatório por demanda
+            </Link>
+          </Button>
+          <Button size="sm" variant="ghost" asChild>
+            <Link to="/alocacoes/relatorio">
+              <History className="size-4" /> Relatório de mudanças
+            </Link>
+          </Button>
+        </div>
       }
     />
   );

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useDevsQuery } from "@/hooks/use-board-queries";
+import { PAGE_SIZE, useDevsQuery } from "@/hooks/use-board-queries";
 import { supabase } from "@/integrations/supabase/client";
 import type { Sprint } from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
@@ -13,9 +13,6 @@ import {
 } from "@/lib/relatorio/compare";
 import { buildTimeline } from "@/lib/relatorio/timeline";
 import type { AllocState, LogEntry } from "@/lib/relatorio/types";
-
-// Teto de linhas por resposta do PostgREST.
-const PAGE_SIZE = 1000;
 
 async function fetchLog(sprintId: string) {
   const entries: LogEntry[] = [];
