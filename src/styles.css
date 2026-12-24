@@ -279,3 +279,15 @@
     color-mix(in oklab, var(--color-muted-foreground) 15%, transparent)
   );
 }
+
+/* Avisos nas superfícies do tema. O `html` vence o CSS que o sonner injeta. */
+html [data-sonner-toaster][data-sonner-theme] {
+  font-family: var(--font-sans);
+  --normal-bg: var(--popover);
+  --normal-text: var(--popover-foreground);
+  --normal-border: var(--border);
+}
+
+html [data-sonner-toast] [data-title] {
+  font-weight: var(--font-weight-normal);
+}
