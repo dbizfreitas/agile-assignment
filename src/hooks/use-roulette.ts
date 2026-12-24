@@ -29,6 +29,12 @@ const DISCARD_CHANCE = 0.6;
 
 export type RouletteApi = {
   drawn: ReadonlySet<string>;
+  // E-mail → 1º, 2º…, só de quem ainda é participante.
+  order: ReadonlyMap<string, number>;
+  // Do estado do sorteio; `failed` só quando não há dado nenhum.
+  loading: boolean;
+  failed: boolean;
+  retry(): void;
   skipped: ReadonlySet<string>;
   lastWinner: string | null;
   highlight: string | null;
@@ -136,6 +142,12 @@ export function useRoulette(
         lastWinnerEmail: data.last_winner_email,
       };
     },
+    // Os outros computadores acompanham a reunião (#203); o Realtime exigiria
+    // migration. O giro em andamento segue protegido por `before`, e reveal()
+    // cancela a consulta em voo ao invalidar. Sem dado nenhum não repete:
+    // cada tentativa trocaria a tela de erro pela de carregamento.
+    refetchInterval: (q) => (q.state.data === undefined ? false : 5000),
+    refetchIntervalInBackground: false,
   });
 
   // Trocar de projeto no meio de um giro não leva "Sorteando…" nem destaque
@@ -145,6 +157,12 @@ export function useRoulette(
   const drawn = useMemo(() => new Set(shown?.drawnEmails ?? []), [shown?.drawnEmails]);
   const skipped = useMemo(() => new Set(shown?.skippedEmails ?? []), [shown?.skippedEmails]);
   const lastWinner = spinning ? null : (shown?.lastWinnerEmail ?? null);
+
+  const order = useMemo(() => {
+    const emails = new Set(participants.map((p) => p.email));
+    const present = (shown?.drawnEmails ?? []).filter((email) => emails.has(email));
+    return new Map(present.map((email, i) => [email, i + 1]));
+  }, [participants, shown?.drawnEmails]);
 
   const available = useMemo(
     () =>
@@ -292,6 +310,10 @@ export function useRoulette(
 
   return {
     drawn,
+    order,
+    loading: stateQ.isPending,
+    failed: stateQ.isLoadingError,
+    retry: () => void stateQ.refetch(),
     skipped,
     lastWinner,
     highlight: spinning ? highlight : null,

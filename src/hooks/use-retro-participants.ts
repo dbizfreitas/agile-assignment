@@ -36,5 +36,11 @@ export function useRetroParticipants(project: JiraProjectKey) {
     },
   });
 
-  return { participants: q.data ?? [], loading: q.isLoading };
+  return {
+    participants: q.data ?? [],
+    loading: q.isPending,
+    // Só a falha sem dado nenhum: a de atualização mantém a lista (#207).
+    failed: q.isLoadingError,
+    retry: () => void q.refetch(),
+  };
 }
