@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Link2, Loader2, MailX, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,9 +24,17 @@ import {
   roleLabel,
   type RoleChange,
 } from "@/lib/role-change";
-import { ROLE_DESCRIPTIONS, ROLE_LABELS, type AppRole, type PlatformUser } from "@/lib/admin";
+import {
+  ROLE_DESCRIPTIONS,
+  ROLE_LABELS,
+  userSituation,
+  type AppRole,
+  type PlatformUser,
+} from "@/lib/admin";
+import { bulkMessage, runBulk, type BulkChange } from "@/lib/bulk-access";
 import type { AppRoute } from "@/components/shell/tabs";
 import { RouteChips } from "./RouteChips";
+import { BulkAccessBar, SelectionCheckbox } from "./BulkAccessBar";
 import { ErrorText } from "@/components/ErrorText";
 import { LoadError } from "@/components/LoadError";
 import { copyText } from "@/lib/clipboard";
@@ -69,7 +83,32 @@ const ROLE_OPTIONS = [
 
 // Gravações por usuário, inclusive os desfazeres: a chave é [..., userId, tipo] e
 // trava só a linha dele. "role" cobre o que muda a contagem de administradores.
+// Em lote, o lugar do userId é BULK e as pessoas vão nas variáveis.
 const ACCESS_KEY = "platform-access";
+const BULK = "lote";
+
+type BulkWrite = {
+  change: BulkChange;
+  /** Toda a seleção, que fica travada; `apply` é quem tem o que gravar. */
+  selected: PlatformUser[];
+  apply: PlatformUser[];
+};
+
+/** Há gravação deste tipo para a pessoa, sozinha ou dentro de um lote? */
+const writesFor = (userId: string, kind: "role" | "routes") => ({
+  mutationKey: [ACCESS_KEY],
+  predicate: (m: {
+    options: { mutationKey?: readonly unknown[] };
+    state: { variables?: unknown };
+  }) => {
+    const [, who, what] = m.options.mutationKey ?? [];
+    if (what !== kind) return false;
+    if (who !== BULK) return who === userId;
+    return (
+      (m.state.variables as BulkWrite | undefined)?.selected.some((u) => u.id === userId) ?? false
+    );
+  },
+});
 
 const isRoleWrite = {
   mutationKey: [ACCESS_KEY],
@@ -89,8 +128,44 @@ type RoutesChange = {
   next: AppRoute[];
 };
 
+async function writeRole(userId: string, role: AppRole | null) {
+  const { error } = await supabase.rpc("set_user_role", {
+    _target: userId,
+    // `null` = revogar papel. A função aceita NULL no banco, mas os tipos
+    // gerados declaram o argumento como não anulável.
+    _role: role as AppRole,
+  });
+  if (error) throw error;
+}
+
+async function writeRoutes(userId: string, routes: AppRoute[]) {
+  const { error } = await supabase.rpc("set_user_routes", {
+    _target: userId,
+    _routes: routes,
+  });
+  if (error) throw error;
+}
+
+// Devolve a promessa da lista para a mutação só terminar com os dados novos:
+// um segundo clique sobre a lista velha regravaria o que acabou de mudar.
+function invalidateAccess(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: ["role-audit"] });
+  void qc.invalidateQueries({ queryKey: ["user-role"] });
+  void qc.invalidateQueries({ queryKey: ["user-routes"] });
+  // "all": com a tabela desmontada, a lista também precisa ser recarregada,
+  // senão a remontagem começa editável sobre os valores velhos.
+  return qc.invalidateQueries({ queryKey: ["platform-users"], refetchType: "all" });
+}
+
+function dismissUndo(userId: string) {
+  const id = undoToasts.get(userId);
+  if (id === undefined) return;
+  undoToasts.delete(userId);
+  toast.dismiss(id);
+}
+
 function formatDate(value: string | null): string {
-  if (!value) return "—";
+  if (!value) return "Nunca entrou";
   return new Date(value).toLocaleDateString("pt-BR", {
     day: "2-digit",
     month: "2-digit",
@@ -113,6 +188,43 @@ export function UserTable({
   });
   // A vigia mora aqui porque a linha excluída some (#296).
   const focusFallback = useFocusFallback();
+  const qc = useQueryClient();
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const accessPending = useIsMutating({ mutationKey: [ACCESS_KEY] }) > 0;
+
+  // `runBulk` não rejeita: o fim de todo lote passa por `onSuccess`.
+  const bulkOptions = {
+    mutationFn: (write: BulkWrite) => runBulkWrite(write),
+    onMutate: (write: BulkWrite) => write.apply.forEach((u) => dismissUndo(u.id)),
+    // A lista é relida uma vez, e o aviso sai com ela já atualizada.
+    onSuccess: async (result: Awaited<ReturnType<typeof runBulk>>) => {
+      await invalidateAccess(qc);
+      finishBulk(result);
+    },
+  };
+  const bulkRole = useMutation({ mutationKey: [ACCESS_KEY, BULK, "role"], ...bulkOptions });
+  const bulkRoutes = useMutation({ mutationKey: [ACCESS_KEY, BULK, "routes"], ...bulkOptions });
+
+  function runBulkWrite({ change, apply }: BulkWrite) {
+    return runBulk(apply, (u) =>
+      change.kind === "papel" ? writeRole(u.id, change.role) : writeRoutes(u.id, change.routes),
+    );
+  }
+
+  function finishBulk({ ok, failed }: Awaited<ReturnType<typeof runBulk>>) {
+    const message = bulkMessage(
+      ok.length,
+      failed.map((f) => ({ email: f.user.email, reason: adminErrorMessage(f.error) })),
+    );
+    if (failed.length === 0) toast.success(message);
+    else toast.error(message, { duration: 10_000 });
+    // Só quem falhou continua marcado, para tentar de novo.
+    setSelectedIds(new Set(failed.map((f) => f.user.id)));
+    // Sem falha a barra some, e com ela o botão que abriu a confirmação.
+    if (failed.length === 0 && ok[0]) {
+      focusFallback.watch([`[data-user-row="${CSS.escape(ok[0].id)}"]`, "[data-focus-fallback]"]);
+    }
+  }
 
   if (usersQ.isLoading) {
     return (
@@ -131,6 +243,25 @@ export function UserTable({
   // Sempre da lista inteira: filtrar não muda quantos administradores existem.
   const adminCount = users.filter((u) => u.role === "admin").length;
   const visible = filterUsers(users, filters);
+  const selectable = visible.filter((u) => u.id !== currentUserId);
+  const selected = selectable.filter((u) => selectedIds.has(u.id));
+  const bulkSaving = bulkRole.isPending || bulkRoutes.isPending;
+
+  // O que sai da tela sai da seleção: ninguém muda sem estar à vista.
+  function changeFilters(next: UserFilters) {
+    const stays = new Set(filterUsers(users, next).map((u) => u.id));
+    setFilters(next);
+    setSelectedIds((ids) => new Set([...ids].filter((id) => stays.has(id))));
+  }
+
+  function toggle(userId: string, checked: boolean) {
+    setSelectedIds((ids) => {
+      const next = new Set(ids);
+      if (checked) next.add(userId);
+      else next.delete(userId);
+      return next;
+    });
+  }
 
   // A linha, e não o botão de excluir dela: um Enter repetido abriria outra exclusão.
   const focusNeighbor = (removedId: string) =>
@@ -150,11 +281,11 @@ export function UserTable({
         aria-label="Buscar usuário por e-mail"
         placeholder="Buscar por e-mail"
         value={filters.search}
-        onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
+        onChange={(e) => changeFilters({ ...filters, search: e.target.value })}
       />
       <Select
         value={filters.role}
-        onValueChange={(role) => setFilters((f) => ({ ...f, role: role as UserFilters["role"] }))}
+        onValueChange={(role) => changeFilters({ ...filters, role: role as UserFilters["role"] })}
       >
         <SelectTrigger className="w-48" aria-label="Filtrar por papel">
           <SelectValue />
@@ -176,9 +307,24 @@ export function UserTable({
       <Table>
         <TableHeader>
           <TableRow>
+            <TableHead className="w-10">
+              <SelectionCheckbox
+                data-select-all
+                label="Selecionar todos os usuários da lista"
+                checked={
+                  selected.length === 0
+                    ? false
+                    : selected.length === selectable.length || "indeterminate"
+                }
+                disabled={selectable.length === 0 || bulkSaving}
+                onChange={(checked) =>
+                  setSelectedIds(new Set(checked ? selectable.map((u) => u.id) : []))
+                }
+              />
+            </TableHead>
             <TableHead>E-mail</TableHead>
             <TableHead className="w-48">Papel</TableHead>
-            <TableHead className="w-64">Guias liberadas</TableHead>
+            <TableHead className="w-64">Guias que a pessoa vê</TableHead>
             <TableHead className="w-32">Último acesso</TableHead>
             <TableHead className="w-48">Situação</TableHead>
             <TableHead className="w-12">
@@ -192,6 +338,9 @@ export function UserTable({
               key={u.id}
               user={u}
               isSelf={u.id === currentUserId}
+              selected={u.id !== currentUserId && selectedIds.has(u.id)}
+              selectionLocked={bulkSaving}
+              onSelect={(checked) => toggle(u.id, checked)}
               adminCount={adminCount}
               onManualCopy={onManualCopy}
               onRemoved={focusNeighbor}
@@ -220,13 +369,31 @@ export function UserTable({
         </ErrorText>
       ) : null}
       {controls}
+      {selected.length > 0 ? (
+        <BulkAccessBar
+          selected={selected}
+          currentUserId={currentUserId}
+          saving={bulkSaving}
+          blocked={accessPending}
+          onApply={(change, apply, onDone) =>
+            (change.kind === "papel" ? bulkRole : bulkRoutes).mutate(
+              { change, selected, apply },
+              { onSuccess: onDone },
+            )
+          }
+          onClear={() => {
+            setSelectedIds(new Set());
+            focusFallback.watch(["[data-select-all]", "[data-focus-fallback]"]);
+          }}
+        />
+      ) : null}
       {visible.length === 0 && users.length > 0 ? (
         <div className="flex flex-col items-center gap-3 py-10 text-center">
           <p className="text-sm text-muted-foreground">Nenhum usuário com estes filtros.</p>
           <Button
             size="sm"
             variant="outline"
-            onClick={() => setFilters({ search: "", role: "all" })}
+            onClick={() => changeFilters({ search: "", role: "all" })}
           >
             Limpar filtros
           </Button>
@@ -251,12 +418,18 @@ function Saving({ label }: { label: string }) {
 function UserRow({
   user: u,
   isSelf,
+  selected,
+  selectionLocked,
+  onSelect,
   adminCount,
   onManualCopy,
   onRemoved,
 }: {
   user: PlatformUser;
   isSelf: boolean;
+  selected: boolean;
+  selectionLocked: boolean;
+  onSelect: (checked: boolean) => void;
   adminCount: number;
   onManualCopy: (email: string, link: string) => void;
   onRemoved: (userId: string) => void;
@@ -265,8 +438,8 @@ function UserRow({
   const roleKey = [ACCESS_KEY, u.id, "role"];
   const routesKey = [ACCESS_KEY, u.id, "routes"];
 
-  const savingRole = useIsMutating({ mutationKey: roleKey }) > 0;
-  const savingRoutes = useIsMutating({ mutationKey: routesKey }) > 0;
+  const savingRole = useIsMutating(writesFor(u.id, "role")) > 0;
+  const savingRoutes = useIsMutating(writesFor(u.id, "routes")) > 0;
   const busy = savingRole || savingRoutes;
   const roleWritePending = useIsMutating(isRoleWrite) > 0;
 
@@ -276,42 +449,6 @@ function UserRow({
   // diálogo órfão enquanto o Radix ainda o está desaparecendo.
   const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
   const [roleConfirmOpen, setRoleConfirmOpen] = useState(false);
-
-  async function writeRole(userId: string, role: AppRole | null) {
-    const { error } = await supabase.rpc("set_user_role", {
-      _target: userId,
-      // `null` = revogar papel. A função aceita NULL no banco, mas os tipos
-      // gerados declaram o argumento como não anulável.
-      _role: role as AppRole,
-    });
-    if (error) throw error;
-  }
-
-  async function writeRoutes(userId: string, routes: AppRoute[]) {
-    const { error } = await supabase.rpc("set_user_routes", {
-      _target: userId,
-      _routes: routes,
-    });
-    if (error) throw error;
-  }
-
-  // Devolve a promessa da lista para a mutação só terminar com os dados novos:
-  // um segundo clique sobre a lista velha regravaria o que acabou de mudar.
-  function invalidateAccess() {
-    void qc.invalidateQueries({ queryKey: ["role-audit"] });
-    void qc.invalidateQueries({ queryKey: ["user-role"] });
-    void qc.invalidateQueries({ queryKey: ["user-routes"] });
-    // "all": com a tabela desmontada, a lista também precisa ser recarregada,
-    // senão a remontagem começa editável sobre os valores velhos.
-    return qc.invalidateQueries({ queryKey: ["platform-users"], refetchType: "all" });
-  }
-
-  function dismissUndo(userId: string) {
-    const id = undoToasts.get(userId);
-    if (id === undefined) return;
-    undoToasts.delete(userId);
-    toast.dismiss(id);
-  }
 
   function offerUndo(
     userId: string,
@@ -354,7 +491,7 @@ function UserRow({
     onSuccess: () => toast.success("Alteração desfeita"),
     onError: (error) => toast.error(adminErrorMessage(error)),
     // Também no erro: as rotas podem falhar depois de o papel já ter voltado.
-    onSettled: invalidateAccess,
+    onSettled: () => invalidateAccess(qc),
   });
 
   const setRole = useMutation({
@@ -372,7 +509,7 @@ function UserRow({
       );
     },
     onError: (error) => toast.error(adminErrorMessage(error)),
-    onSettled: invalidateAccess,
+    onSettled: () => invalidateAccess(qc),
   });
 
   const undoRoutes = useMutation({
@@ -380,7 +517,7 @@ function UserRow({
     mutationFn: (change: RoutesChange) => writeRoutes(change.userId, change.previous),
     onSuccess: () => toast.success("Alteração desfeita"),
     onError: (error) => toast.error(adminErrorMessage(error)),
-    onSettled: invalidateAccess,
+    onSettled: () => invalidateAccess(qc),
   });
 
   const setRoutes = useMutation({
@@ -394,7 +531,7 @@ function UserRow({
       else offerUndo(change.userId, message, () => undoRoutes.mutate(change));
     },
     onError: (error) => toast.error(adminErrorMessage(error)),
-    onSettled: invalidateAccess,
+    onSettled: () => invalidateAccess(qc),
   });
 
   // O link de convite do Supabase pode expirar antes do convite em si
@@ -432,7 +569,7 @@ function UserRow({
       onRemoved(user.id);
     },
     onError: (error) => toast.error(adminErrorMessage(error)),
-    onSettled: invalidateAccess,
+    onSettled: () => invalidateAccess(qc),
   });
 
   const roleCopy = roleChange ? confirmationCopy(roleChange) : null;
@@ -447,6 +584,14 @@ function UserRow({
       tabIndex={-1}
       className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
+      <TableCell>
+        <SelectionCheckbox
+          label={isSelf ? "Sua conta não entra em mudanças em lote" : `Selecionar ${u.email}`}
+          checked={selected}
+          disabled={isSelf || selectionLocked}
+          onChange={onSelect}
+        />
+      </TableCell>
       <TableCell className="font-medium">
         {u.email}
         {isSelf ? <span className="ml-2 text-xs text-muted-foreground">(você)</span> : null}
@@ -534,13 +679,15 @@ function UserRow({
       <TableCell className="text-sm text-muted-foreground">{formatDate(u.lastSignInAt)}</TableCell>
       <TableCell>
         <div className="flex items-center gap-1.5">
-          {u.pendingInvite ? (
-            <span className="rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground">
-              Pendente
-            </span>
-          ) : (
-            <span className="text-xs text-muted-foreground">Ativo</span>
-          )}
+          <span
+            className={
+              u.pendingInvite
+                ? "whitespace-nowrap rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground"
+                : "whitespace-nowrap text-xs text-muted-foreground"
+            }
+          >
+            {userSituation(u)}
+          </span>
           {/* `aria-disabled`, e não `disabled`: o botão segura o foco para o diálogo devolver. */}
           <Button
             size="sm"
