@@ -13,6 +13,7 @@ import {
 import {
   chartSummary,
   computeSPChartData,
+  fmtSP,
   computeStatusChartData,
   wrapName,
 } from "@/lib/compromisso/charts-data";
@@ -466,5 +467,42 @@ describe("datas e gráfico de SP (#164, #167, #272)", () => {
     expect(wrapName("Ana Prado")).toEqual(["Ana Prado"]);
     expect(wrapName("Maria Aparecida dos Santos")).toEqual(["Maria Aparecida", "dos Santos"]);
     expect(wrapName("Bartholomeudossantos")).toEqual(["Bartholomeudossantos"]);
+  });
+});
+
+describe("gráfico de SP: mesma conta do resumo e decimais em pt-BR (#167, #272)", () => {
+  const sum = (list: IssueResponse[], all: IssueResponse[]) =>
+    computeSPChartData(list, all, sprint).reduce((s, d) => s + d.done + d.resto, 0);
+
+  test("épico com filha pontuada não conta duas vezes", () => {
+    const list = [
+      issue("E-1", { type: "Épico", sp: 8 }),
+      issue("H-1", { type: "História", parent: "E-1", sp: 8 }),
+    ];
+    expect(sum(list, list)).toBe(8);
+  });
+
+  test("total do gráfico é o SP contabilizado do resumo", () => {
+    const all = [
+      issue("E-1", { type: "Épico", sp: 8 }),
+      issue("H-1", { type: "História", parent: "E-1", sp: 8 }),
+      issue("H-2", { type: "História", sp: 5 }),
+      issue("S-1", { type: "Subtarefa", isSubtask: true, parent: "H-2", sp: 2 }),
+      issue("S-2", { type: "Subtarefa", isSubtask: true, parent: "FORA-1", sp: 1 }),
+      issue("B-1", { type: "Bug", sp: 0.5 }),
+      issue("M-1", { type: "Melhoria", sp: 3 }),
+    ];
+    expect(sum(all, all)).toBe(computeSPSummaryData(all, all).totalSP);
+    const vis = all.filter((i) => i.key !== "H-1");
+    expect(sum(vis, all)).toBe(computeSPSummaryData(vis, all).totalSP);
+  });
+
+  test("decimais com vírgula", () => {
+    expect(fmtSP(2.5)).toBe("2,5");
+    expect(fmtSP(0.1 + 0.2)).toBe("0,3");
+    expect(fmtSP(1200)).toBe("1.200");
+    expect(chartSummary([{ assignee: "Ana", done: 1.5, resto: 2 }])).toBe(
+      "1 pessoa, 3,5 SP no total, 1,5 concluídos.",
+    );
   });
 });

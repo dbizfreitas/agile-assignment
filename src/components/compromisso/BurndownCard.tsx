@@ -11,6 +11,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { computeBurndownData } from "@/lib/compromisso/burndown";
+import { fmtSP } from "@/lib/compromisso/charts-data";
 import { commitmentLabelFor, type SprintDataLike } from "@/lib/compromisso/calc";
 import type { IssueResponse } from "@/lib/compromisso/types";
 import { ChartTable } from "./ChartTable";
@@ -53,8 +54,8 @@ export function BurndownCard({
 
   const today = [...data.points].reverse().find((p) => p.actual != null);
   const summary = today
-    ? `${today.actual} de ${data.totalSP} SP restantes em ${today.label}; ideal ${today.ideal} SP.`
-    : `A sprint ainda não começou: ${data.totalSP} SP no compromisso.`;
+    ? `${fmtSP(today.actual!)} de ${fmtSP(data.totalSP)} SP restantes em ${today.label}; ideal ${fmtSP(today.ideal)} SP.`
+    : `A sprint ainda não começou: ${fmtSP(data.totalSP)} SP no compromisso.`;
 
   return (
     <Card>
@@ -64,7 +65,7 @@ export function BurndownCard({
             Burndown do Compromisso
           </CardTitle>
           <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">
-            {data.totalSP} SP compromisso{filtered ? " · sem os filtros" : ""}
+            {fmtSP(data.totalSP)} SP compromisso{filtered ? " · sem os filtros" : ""}
           </span>
           {data.keys.map((k) => (
             <span
@@ -76,7 +77,7 @@ export function BurndownCard({
               }`}
             >
               {k.key}
-              {k.sp != null ? ` · ${k.sp} SP` : ""}
+              {k.sp != null ? ` · ${fmtSP(k.sp)} SP` : ""}
               {k.resolved ? <span className="sr-only"> (concluído)</span> : null}
             </span>
           ))}
@@ -110,7 +111,7 @@ export function BurndownCard({
                   axisLine={false}
                   width={52}
                   fontSize={12}
-                  tickFormatter={(v: number) => `${v} SP`}
+                  tickFormatter={(v: number) => `${fmtSP(v)} SP`}
                 />
                 <ChartTooltip content={<ChartTooltipContent />} />
                 <Line
@@ -144,7 +145,11 @@ export function BurndownCard({
           <ChartTable
             caption="Burndown do compromisso, por dia"
             head={["Dia", "Ideal (SP)", "Restante (SP)"]}
-            rows={data.points.map((p) => [p.label, p.ideal, p.actual ?? "—"])}
+            rows={data.points.map((p) => [
+              p.label,
+              fmtSP(p.ideal),
+              p.actual != null ? fmtSP(p.actual) : "—",
+            ])}
           />
         </CardContent>
       )}

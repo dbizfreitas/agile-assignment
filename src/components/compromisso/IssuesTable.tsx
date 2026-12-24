@@ -140,7 +140,7 @@ export function IssuesTable({
     [vis, all, singleStatus, sort, isHeader, parentsWithSubs],
   );
 
-  const colCount = 8 + (showReviewer ? 1 : 0);
+  const colCount = 9 + (showReviewer ? 1 : 0);
 
   return (
     <Card>
@@ -277,6 +277,8 @@ function SortableHead({
   return (
     <TableHead
       className={className}
+      // Sem isto, o cabeçalho também seria lido com o nome do botão de ajuda.
+      aria-label={help ? label : undefined}
       aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
     >
       <button

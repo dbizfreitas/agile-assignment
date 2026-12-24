@@ -3,7 +3,13 @@
  * Responsável — port de renderStatusChart/renderSPChart em
  * jira-live/static/components/charts.js.
  */
-import { isDoneInSprint, sprintDoneBound, type SprintDataLike } from "./calc";
+import {
+  computeIssueGroups,
+  isDoneInSprint,
+  makeIsHeader,
+  sprintDoneBound,
+  type SprintDataLike,
+} from "./calc";
 import type { IssueResponse } from "./types";
 
 export interface StatusChartDatum {
@@ -37,14 +43,11 @@ export function computeSPChartData(
   all: IssueResponse[],
   sprintData: SprintDataLike | null | undefined,
 ): SPChartDatum[] {
-  const storiesWithSubs = new Set(
-    (all ?? []).filter((i) => i.isSubtask && i.parent).map((i) => i.parent as string),
-  );
+  const isHeader = makeIsHeader(computeIssueGroups(all));
   const byA = new Map<string, { total: number; done: number }>();
   const doneBound = sprintDoneBound(sprintData);
   vis.forEach((i) => {
-    if (!i.sp) return;
-    if (!i.isSubtask && storiesWithSubs.has(i.key)) return;
+    if (!i.sp || isHeader(i)) return;
     const assignee = i.assignee && i.assignee !== "—" ? i.assignee : UNASSIGNED;
     const bucket = byA.get(assignee) ?? { total: 0, done: 0 };
     bucket.total += i.sp;
@@ -60,14 +63,16 @@ export function computeSPChartData(
     }));
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const fmtSP = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+
+const plural = (n: number, one: string, many: string) => `${fmtSP(n)} ${n === 1 ? one : many}`;
 
 /** Resumo lido no lugar do gráfico de SP por responsável. */
 export function chartSummary(data: SPChartDatum[]): string {
   const people = data.filter((d) => d.assignee !== UNASSIGNED).length;
   const total = data.reduce((s, d) => s + d.done + d.resto, 0);
   const done = data.reduce((s, d) => s + d.done, 0);
-  return `${plural(people, "pessoa", "pessoas")}, ${total} SP no total, ${plural(done, "concluído", "concluídos")}.`;
+  return `${plural(people, "pessoa", "pessoas")}, ${fmtSP(total)} SP no total, ${plural(done, "concluído", "concluídos")}.`;
 }
 
 /** Nome inteiro em até duas linhas, na quebra que deixa a maior delas menor. */

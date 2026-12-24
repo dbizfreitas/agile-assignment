@@ -69,8 +69,8 @@ export function SPSummaryCard({
                 duas vezes.
               </p>
               <p>
-                O SP de qualquer item com subtarefas na sprint, ou com filhas pontuadas, fica fora
-                da conta.
+                Nos totais deste card, o SP de qualquer item com subtarefas na sprint, ou com filhas
+                pontuadas, fica fora da conta.
               </p>
             </div>
             <Table>

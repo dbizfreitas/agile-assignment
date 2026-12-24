@@ -16,7 +16,8 @@ function stripComments(source: string): string {
 const RULES: { pattern: RegExp; min: number }[] = [
   { pattern: /text-\[(?:length:)?(\d*\.?\d+)px\]/g, min: 12 },
   { pattern: /text-\[(?:length:)?(\d*\.?\d+)rem\]/g, min: 0.75 },
-  { pattern: /fontSize(?:=\{|=["']|:\s*["']?)(\d*\.?\d+)/g, min: 12 },
+  { pattern: /fontSize\s*[=:]\s*\{?\s*["'`]?(\d*\.?\d+)(?![\d.]|r?em)(?:px)?/g, min: 12 },
+  { pattern: /fontSize\s*[=:]\s*\{?\s*["'`]?(\d*\.?\d+)r?em/g, min: 0.75 },
 ];
 
 function tooSmall(source: string): { line: number; text: string }[] {
@@ -40,17 +41,25 @@ describe("escala de texto (#273)", () => {
       "// text-[10px]",
       "{/* fontSize={9} */}",
       'u = "https://x.test"; c = "text-[10px]";',
+      '<text fontSize="11px" />',
+      '<text fontSize={"10px"} />',
+      '<text fontSize="1rem" /><text fontSize="0.7rem" />',
     ].join("\n");
     expect(tooSmall(source).map((v) => `${v.line}:${v.text}`)).toEqual([
       "1:text-[11px]",
       "2:text-[0.7rem]",
       "3:fontSize={11",
       "6:text-[10px]",
+      '7:fontSize="11px',
+      '8:fontSize={"10px',
+      '9:fontSize="0.7rem',
     ]);
   });
 
-  test("nenhum componente ou rota usa texto abaixo de 12px", () => {
-    const files = [...new Bun.Glob("src/{components,routes}/**/*.tsx").scanSync(ROOT)].sort();
+  test("nenhum componente, rota, lib ou hook usa texto abaixo de 12px", () => {
+    const files = [
+      ...new Bun.Glob("src/{components,routes,lib,hooks}/**/*.{ts,tsx}").scanSync(ROOT),
+    ].sort();
     expect(files.length).toBeGreaterThan(20);
     const offenders = files.flatMap((file) =>
       tooSmall(readFileSync(ROOT + file, "utf8")).map((v) => `${file}:${v.line} ${v.text}`),

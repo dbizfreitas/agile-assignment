@@ -12,6 +12,7 @@ import {
   chartSummary,
   computeSPChartData,
   computeStatusChartData,
+  fmtSP,
   wrapName,
 } from "@/lib/compromisso/charts-data";
 import type { SprintDataLike } from "@/lib/compromisso/calc";
@@ -37,6 +38,9 @@ export function ChartsRow({
   const spData = computeSPChartData(vis, all, sprintData);
 
   const maxCount = Math.max(0, ...statusData.map((d) => d.count));
+  const endLabel = (d: (typeof spData)[number]) => `${fmtSP(d.done)} de ${fmtSP(d.done + d.resto)}`;
+  // Reserva do rótulo no fim da barra: cerca de 7px por caractere em 12px.
+  const labelRoom = 12 + 7 * Math.max(0, ...spData.map((d) => endLabel(d).length));
   const share = (count: number) => `${Math.round((count / vis.length) * 100)}%`;
 
   return (
@@ -104,7 +108,7 @@ export function ChartsRow({
                   <BarChart
                     data={spData}
                     layout="vertical"
-                    margin={{ left: 0, right: 56, top: 0, bottom: 0 }}
+                    margin={{ left: 0, right: labelRoom, top: 0, bottom: 0 }}
                   >
                     <CartesianGrid horizontal={false} strokeDasharray="3 3" />
                     <XAxis type="number" hide />
@@ -145,7 +149,7 @@ export function ChartsRow({
                               dy="0.35em"
                               className="fill-foreground tabular-nums"
                             >
-                              {d.done} de {d.done + d.resto}
+                              {endLabel(d)}
                             </text>
                           );
                         }}
@@ -158,7 +162,7 @@ export function ChartsRow({
               <ChartTable
                 caption="SP por responsável"
                 head={["Responsável", "SP concluídos", "SP restantes"]}
-                rows={spData.map((d) => [d.assignee, d.done, d.resto])}
+                rows={spData.map((d) => [d.assignee, fmtSP(d.done), fmtSP(d.resto)])}
               />
             </>
           )}
