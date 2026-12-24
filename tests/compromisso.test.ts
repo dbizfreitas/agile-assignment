@@ -3,12 +3,13 @@ import { computeBurndownData } from "@/lib/compromisso/burndown";
 import {
   commitmentLabelFor,
   computeContabilizados,
+  computeSPSummaryData,
   getCountedCommitment,
   isRejected,
 } from "@/lib/compromisso/calc";
 import { computeStatusChartData } from "@/lib/compromisso/charts-data";
 import { statusTone } from "@/lib/compromisso/status-tone";
-import { computeCommitmentSummary, sprintProgress } from "@/lib/compromisso/summary";
+import { computeCommitmentSummary, splitDone, sprintProgress } from "@/lib/compromisso/summary";
 import type { IssueResponse } from "@/lib/compromisso/types";
 
 const issue = (key: string, over: Partial<IssueResponse> = {}): IssueResponse => ({
@@ -142,7 +143,7 @@ describe("rejeitadas e compromisso", () => {
   test("história do compromisso com todas as filhas rejeitadas não soma SP", () => {
     const committed = { ...story, categories: ["COMPROMISSO-26.10.1"] };
     const c = getCountedCommitment(sprint, [committed, rejectedSub("S1", 8)], false);
-    expect(c.map((i) => [i.key, i.sp])).toEqual([["H", null]]);
+    expect(c.map((i) => [i.key, i.sp])).toEqual([["H", 0]]);
   });
 
   test("filha rejeitada sai do SP do pai, e volta quando mostrada", () => {
@@ -196,5 +197,82 @@ describe("computeStatusChartData", () => {
       issue("C", { status: "Y" }),
     ]);
     expect(data.map((d) => d.status)).toEqual(["Y", "X"]);
+  });
+});
+
+const marked = { categories: ["COMPROMISSO-26.10.1"] };
+const sub = (key: string, sp: number | null, over: Partial<IssueResponse> = {}) =>
+  issue(key, { isSubtask: true, parent: "H", sp, categories: [], ...over });
+const rejected = { status: "Rejeitada", statusCategory: "done" };
+const story8 = (sp: number, over: Partial<IssueResponse> = {}) =>
+  issue("H", { type: "História", sp, ...marked, ...over });
+const values = (all: IssueResponse[], show: boolean, s = sprint) =>
+  getCountedCommitment(s, all, show).map((i) => [i.key, i.sp]);
+
+describe("SP do pai no compromisso: cada SP uma vez, nenhum some", () => {
+  test("sprint antiga: desconta só a filha marcada", () => {
+    const label = { categories: ["COMPROMISSO"], commitmentAt: "2026-10-01T00:00:00Z" };
+    const all = [story8(8, label), sub("S1", 3, label), sub("S2", 5)];
+    expect(values(all, false, { ...sprint, name: "PDC-26.3.1" })).toEqual([
+      ["H", 5],
+      ["S1", 3],
+    ]);
+  });
+
+  test("única subtarefa sem SP rejeitada não desconta", () => {
+    expect(values([story8(8), sub("S1", null, rejected)], false)).toEqual([["H", 8]]);
+  });
+
+  test("épico 40 com única filha 5 rejeitada", () => {
+    const all = [
+      story8(40, { type: "Epic" }),
+      issue("F", { parent: "H", sp: 5, categories: [], ...rejected }),
+    ];
+    expect(values(all, false)).toEqual([["H", 35]]);
+    expect(values(all, true)).toEqual([["H", 40]]);
+  });
+
+  test("H 5 com única filha 5 rejeitada", () => {
+    expect(values([story8(5), sub("S1", 5, rejected)], false)).toEqual([["H", 0]]);
+  });
+
+  test("pai menor que a soma das filhas não inclui a rejeitada", () => {
+    expect(values([story8(3), sub("S1", 5, rejected), sub("S2", 3)], false)).toEqual([["H", 3]]);
+  });
+
+  test("pai igual à soma desconta a rejeitada só quando oculta", () => {
+    const all = [story8(8), sub("S1", 5, rejected), sub("S2", 3)];
+    expect(values(all, false)).toEqual([["H", 3]]);
+    expect(values(all, true)).toEqual([["H", 8]]);
+  });
+});
+
+describe("splitDone", () => {
+  const split = (all: IssueResponse[]) => {
+    const vis = all.filter((i) => i.statusCategory === "done");
+    const r = splitDone(vis, all, getCountedCommitment(sprint, all, false));
+    const sum = (list: IssueResponse[]) => list.reduce((s, i) => s + (i.sp ?? 0), 0);
+    return {
+      attended: sum(r.attended),
+      extra: sum(r.extra),
+      detail: computeSPSummaryData(vis, all).totalSP,
+    };
+  };
+
+  test("pai marcado aberto: a filha concluída é extra", () => {
+    const all = [story8(8), sub("S1", 5, { statusCategory: "done" }), sub("S2", 3)];
+    expect(split(all)).toEqual({ attended: 0, extra: 5, detail: 5 });
+  });
+
+  test("pai atendido leva o SP das filhas", () => {
+    const d = { status: "Done", statusCategory: "done" };
+    const all = [story8(8, d), sub("S1", 5, d), sub("S2", 3, d)];
+    expect(split(all)).toEqual({ attended: 8, extra: 0, detail: 8 });
+  });
+
+  test("sem compromisso, extras batem com o detalhamento", () => {
+    const d = { status: "Done", statusCategory: "done", categories: [] };
+    const all = [story8(8, d), sub("S1", 5, d), sub("S2", 3, d), issue("T", { sp: 2, ...d })];
+    expect(split(all)).toEqual({ attended: 0, extra: 10, detail: 10 });
   });
 });

@@ -262,6 +262,7 @@ export function CompromissoView() {
               viewMode={viewMode}
               singleStatus={singleStatus}
               showReviewer={showReviewer}
+              filtered={statusSel.size > 0 || assigneeSel.size > 0}
             />
           )}
         </main>
@@ -282,6 +283,7 @@ function CompromissoContent({
   viewMode,
   singleStatus,
   showReviewer,
+  filtered,
 }: {
   sprintData: SprintResponse;
   issues: IssueResponse[];
@@ -294,6 +296,7 @@ function CompromissoContent({
   viewMode: ViewMode;
   singleStatus: boolean;
   showReviewer: boolean;
+  filtered: boolean;
 }) {
   const summary = computeCommitmentSummary(commitment, sprintData, Date.now());
   const hasCommitment = commitment.length > 0;
@@ -303,7 +306,9 @@ function CompromissoContent({
   return (
     <>
       <SprintBar sprint={sprintData} hideGoal={hasCommitment} />
-      {hasCommitment ? <CommitmentHeadline summary={summary} goal={sprintData.goal} /> : null}
+      {hasCommitment ? (
+        <CommitmentHeadline summary={summary} goal={sprintData.goal} filtered={filtered} />
+      ) : null}
       {rejectedCount > 0 ? (
         <Button size="sm" variant="outline" aria-pressed={showRejected} onClick={onToggleRejected}>
           {showRejected
@@ -319,8 +324,14 @@ function CompromissoContent({
         doneSP={doneSP}
         viewMode={viewMode}
         sprintData={sprintData}
+        filtered={filtered}
       />
-      <BurndownCard sprintData={sprintData} commitment={commitment} allRejected={allRejected} />
+      <BurndownCard
+        sprintData={sprintData}
+        commitment={commitment}
+        allRejected={allRejected}
+        filtered={filtered}
+      />
       <IssuesTable vis={vis} all={issues} singleStatus={singleStatus} showReviewer={showReviewer} />
       <SPSummaryCard vis={vis} all={issues} viewMode={viewMode} />
       <ChartsRow vis={vis} all={issues} sprintData={sprintData} />

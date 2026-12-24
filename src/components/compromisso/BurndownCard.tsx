@@ -22,10 +22,12 @@ export function BurndownCard({
   sprintData,
   commitment,
   allRejected,
+  filtered,
 }: {
   sprintData: SprintDataLike | null | undefined;
   commitment: IssueResponse[];
   allRejected: boolean;
+  filtered: boolean;
 }) {
   const data = computeBurndownData(sprintData, commitment);
   const [collapsed, setCollapsed] = useState(false);
@@ -55,7 +57,7 @@ export function BurndownCard({
             Burndown do Compromisso
           </CardTitle>
           <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">
-            {data.totalSP} SP compromisso
+            {data.totalSP} SP compromisso{filtered ? " · sem os filtros" : ""}
           </span>
           {data.keys.map((k) => (
             <span

@@ -163,7 +163,8 @@ export function makeIsCommitmentIssueForSprint(sprintData?: SprintDataLike | nul
 // Lista única das issues de compromisso da sprint — fonte do burndown e dos
 // cards da aba. Sem duplicatas por chave. Nas sprints com label por versão, se
 // pai e filhas são compromisso na mesma sprint, contam só as filhas (o SP do
-// pai é rollup delas). Sprints anteriores mantêm a lógica de antes, intacta.
+// pai é rollup delas). Nas anteriores, pai e filhas continuam na lista; quem evita
+// contar o SP duas vezes é `getCountedCommitment`.
 export function getCommitmentIssues(
   sprintData: SprintDataLike | null | undefined,
   issues: IssueResponse[],
@@ -183,9 +184,9 @@ export function getCommitmentIssues(
 }
 
 // Compromisso pronto para a tela: destaque, cards e burndown somam o `sp` desta
-// lista, sem recalcular, para os três números baterem. O `sp` de um cabeçalho é
-// ajustado aqui: zerado se as filhas já entram na conta (não somar duas vezes)
-// e, com rejeitadas ocultas, sem o SP das filhas rejeitadas.
+// lista, sem recalcular, para os três números baterem. Cada SP conta uma vez:
+// do `sp` do pai sai o das filhas que já estão no compromisso e o das
+// rejeitadas ocultas.
 export function getCountedCommitment(
   sprintData: SprintDataLike | null | undefined,
   issues: IssueResponse[],
@@ -193,18 +194,22 @@ export function getCountedCommitment(
 ): IssueResponse[] {
   const commitment = getCommitmentIssues(sprintData, issues);
   const committed = new Set(commitment.map((i) => i.key));
-  const counted = showRejected ? commitment : commitment.filter((i) => !isRejected(i.status));
-  return counted.map((item) => {
-    if (item.isSubtask || item.sp == null) return item;
-    const children = issues.filter((c) => c.parent === item.key && (c.isSubtask || c.sp != null));
-    if (!children.length) return item;
-    if (children.some((c) => committed.has(c.key))) return { ...item, sp: null };
-    if (showRejected) return item;
-    const rejected = children.filter((c) => isRejected(c.status));
-    if (rejected.length === children.length) return { ...item, sp: null };
-    const rejectedSP = rejected.reduce((s, c) => s + (c.sp ?? 0), 0);
-    return rejectedSP ? { ...item, sp: Math.max(0, item.sp - rejectedSP) } : item;
-  });
+  const isHidden = (i: IssueResponse) => !showRejected && isRejected(i.status);
+  const sumSP = (list: IssueResponse[]) => list.reduce((s, i) => s + (i.sp ?? 0), 0);
+
+  return commitment
+    .filter((i) => !isHidden(i))
+    .map((item) => {
+      if (item.isSubtask || item.sp == null) return item;
+      const children = issues.filter((c) => c.parent === item.key && (c.isSubtask || c.sp != null));
+      // Fora do compromisso, a rejeitada só é descontada se o SP do pai cobre
+      // o de todas as filhas: é o sinal de que o rollup a inclui.
+      const rolledUp = item.sp >= sumSP(children);
+      const discount = sumSP(
+        children.filter((c) => committed.has(c.key) || (isHidden(c) && rolledUp)),
+      );
+      return discount ? { ...item, sp: Math.max(0, item.sp - discount) } : item;
+    });
 }
 
 // ── Cabeçalhos / rollup de SP ──────────────────────────────────────────────────

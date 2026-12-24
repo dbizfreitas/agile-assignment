@@ -1,4 +1,4 @@
-import { isDoneInSprint, sprintDoneBound } from "./calc";
+import { computeIssueGroups, isDoneInSprint, makeIsHeader, sprintDoneBound } from "./calc";
 import type { IssueResponse, SprintResponse } from "./types";
 
 type SprintDates = Pick<SprintResponse, "state" | "startDate" | "endDate" | "completeDate">;
@@ -53,4 +53,27 @@ export function computeCommitmentSummary(
     timePct,
     risk,
   };
+}
+
+// Divisão da visão "Concluídos": `vis` já traz só o que foi atendido. A filha
+// só sai dos extras quando o SP dela foi contado no pai entre os atendidos.
+export function splitDone(
+  vis: IssueResponse[],
+  all: IssueResponse[],
+  commitment: IssueResponse[],
+): { attended: IssueResponse[]; extra: IssueResponse[] } {
+  const isHeader = makeIsHeader(computeIssueGroups(all));
+  const visKeys = new Set(vis.map((i) => i.key));
+  const commitKeys = new Set(commitment.map((i) => i.key));
+  // Item sem SP fica fora das duas listas (contagem e consulta no Jira).
+  const attended = commitment.filter((i) => visKeys.has(i.key) && (i.sp ?? 0) > 0);
+  const attendedKeys = new Set(attended.map((i) => i.key));
+  const extra = vis.filter(
+    (i) =>
+      !commitKeys.has(i.key) &&
+      !attendedKeys.has(i.parent ?? "") &&
+      !isHeader(i) &&
+      (i.sp ?? 0) > 0,
+  );
+  return { attended, extra };
 }

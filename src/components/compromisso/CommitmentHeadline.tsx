@@ -30,9 +30,11 @@ const RISK: Record<CommitmentRisk, { label: string; icon: typeof TrendingUp; cls
 export function CommitmentHeadline({
   summary,
   goal,
+  filtered,
 }: {
   summary: CommitmentSummary;
   goal: string;
+  filtered: boolean;
 }) {
   const risk = summary.risk ? RISK[summary.risk] : null;
 
@@ -56,6 +58,12 @@ export function CommitmentHeadline({
           </span>
         ) : null}
       </div>
+
+      {filtered ? (
+        <p className="text-xs text-muted-foreground">
+          Compromisso do time inteiro, sem os filtros.
+        </p>
+      ) : null}
 
       <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 text-xs">
         <ProgressRow label="Compromisso" pct={summary.pct} barClass="bg-primary" />
