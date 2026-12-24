@@ -238,7 +238,7 @@ export function TeamsDialog({
   // `otherTeams.length === 0` aqui seria redundante com `!moveTo` — a
   // simplificação abaixo depende desse invariante (achado do code review do
   // PR #33).
-  const removeDisabled = remove.isPending || !removing || (removingCount > 0 && !moveTo);
+  const removeDisabled = !removing || (removingCount > 0 && !moveTo);
 
   const busy = save.isPending || reorder.isPending || remove.isPending;
   const guard = useDiscardGuard({
@@ -437,6 +437,7 @@ export function TeamsDialog({
             <AlertDialogFooter>
               <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
               <AlertDialogAction
+                pending={remove.isPending}
                 disabled={removeDisabled}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 onClick={(event) => {

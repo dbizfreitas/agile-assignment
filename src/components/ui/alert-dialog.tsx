@@ -90,9 +90,30 @@ AlertDialogDescription.displayName = AlertDialogPrimitive.Description.displayNam
 
 const AlertDialogAction = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Action>,
-  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Action>
->(({ className, ...props }, ref) => (
-  <AlertDialogPrimitive.Action ref={ref} className={cn(buttonVariants(), className)} {...props} />
+  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Action> & {
+    /** Gravação em andamento: `disabled` tiraria o foco do botão, e uma falha o deixaria perdido (#304). */
+    pending?: boolean;
+  }
+>(({ className, pending = false, onClick, onKeyDown, ...props }, ref) => (
+  <AlertDialogPrimitive.Action
+    ref={ref}
+    className={cn(
+      buttonVariants(),
+      "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+      className,
+    )}
+    {...props}
+    {...(pending ? { "aria-disabled": true } : {})}
+    onClick={(event) => {
+      if (pending) event.preventDefault();
+      else onClick?.(event);
+    }}
+    onKeyDown={(event) => {
+      // Enter mantido pressionado repetiria a gravação a cada falha.
+      if (event.repeat && event.key === "Enter") event.preventDefault();
+      onKeyDown?.(event);
+    }}
+  />
 ));
 AlertDialogAction.displayName = AlertDialogPrimitive.Action.displayName;
 

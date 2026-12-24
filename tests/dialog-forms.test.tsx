@@ -68,3 +68,18 @@ describe("Enter salva (#278)", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe("botão de confirmar (#304)", () => {
+  test("gravação em andamento não usa disabled, que tiraria o foco", () => {
+    const files = [...new Bun.Glob("src/**/*.tsx").scanSync(ROOT)].sort();
+    const actions = files.flatMap((file) =>
+      [...source(file).matchAll(/<AlertDialogAction\b[\s\S]*?<\/AlertDialogAction>/g)].map((m) => ({
+        file,
+        code: m[0],
+      })),
+    );
+    expect(actions.length).toBeGreaterThan(0);
+    const offenders = actions.filter(({ code }) => /disabled=\{\s*\w+\.isPending/.test(code));
+    expect(offenders.map((a) => a.file)).toEqual([]);
+  });
+});

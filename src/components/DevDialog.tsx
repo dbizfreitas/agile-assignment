@@ -476,7 +476,7 @@ export function DevDialog({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              disabled={remove.isPending}
+              pending={remove.isPending}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={(event) => {
                 // Sem isto o Radix fecha o diálogo no clique, e uma falha na

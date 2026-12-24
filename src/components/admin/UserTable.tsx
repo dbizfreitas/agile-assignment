@@ -587,10 +587,11 @@ function UserRow({
             <AlertDialogFooter>
               <AlertDialogCancel disabled={setRole.isPending}>Cancelar</AlertDialogCancel>
               <AlertDialogAction
+                pending={setRole.isPending}
                 disabled={
-                  setRole.isPending ||
-                  (roleChange !== null &&
-                    pendingRoleBlock(roleChange.from, roleChange.to, roleWritePending) !== null)
+                  !setRole.isPending &&
+                  roleChange !== null &&
+                  pendingRoleBlock(roleChange.from, roleChange.to, roleWritePending) !== null
                 }
                 className={
                   roleCopy?.destructive
@@ -640,7 +641,8 @@ function UserRow({
                 {u.pendingInvite ? "Manter convite" : "Cancelar"}
               </AlertDialogCancel>
               <AlertDialogAction
-                disabled={removeUser.isPending || removeBlock !== null}
+                pending={removeUser.isPending}
+                disabled={removeBlock !== null}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 onClick={(event) => {
                   // Sem isto o Radix fecha o diálogo no clique, e uma falha na

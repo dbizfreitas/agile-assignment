@@ -51,7 +51,7 @@ export function PlanningLockButton({ sprint }: { sprint: Sprint }) {
           <AlertDialogFooter>
             <AlertDialogCancel disabled={planning.isPending}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              disabled={planning.isPending}
+              pending={planning.isPending}
               onClick={(event) => {
                 // Sem isto o Radix fecha no clique, antes de saber se deu certo.
                 event.preventDefault();
