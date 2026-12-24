@@ -30,6 +30,7 @@ import { LoadError } from "@/components/LoadError";
 import { useDevsQuery, useTeamsQuery } from "@/hooks/use-board-queries";
 import type { JiraProjectKey } from "@/lib/projects";
 import { boardErrorMessage } from "@/lib/board-errors";
+import { useDiscardGuard } from "@/hooks/use-discard-guard";
 import { TeamColorSwatches, TeamSelectOption } from "@/components/TeamPickerControls";
 
 const NEW_TEAM = "__new__";
@@ -67,6 +68,8 @@ export function TeamsDialog({
   const [editing, setEditing] = useState<string | null>(null); // team.id, ou "__new__"
   const [draftName, setDraftName] = useState("");
   const [draftColor, setDraftColor] = useState(TEAM_COLORS[0]!);
+  // Como o formulário abriu, para saber se há o que perder.
+  const [initial, setInitial] = useState({ name: "", color: TEAM_COLORS[0]! });
 
   // Guarda só o id, não o Team inteiro: `removing` é derivado de `teams` logo
   // abaixo, em vez de um segundo snapshot que poderia divergir da query (achado
@@ -90,10 +93,16 @@ export function TeamsDialog({
     setDraftColor(TEAM_COLORS[0]!);
   }, [open]);
 
+  function openForm(id: string, name: string, color: string) {
+    setEditing(id);
+    setDraftName(name);
+    setDraftColor(color);
+    setInitial({ name, color });
+  }
+
   function startEdit(team: Team) {
-    setEditing(team.id);
-    setDraftName(team.name);
-    setDraftColor(team.color);
+    // Outra linha em edição perderia o que foi digitado.
+    guard.requestClose(() => openForm(team.id, team.name, team.color));
   }
 
   // Pré-seleciona o destino no momento de abrir a confirmação, não via
@@ -119,9 +128,7 @@ export function TeamsDialog({
   }
 
   function startNew() {
-    setEditing(NEW_TEAM);
-    setDraftName("");
-    setDraftColor(TEAM_COLORS[teams.length % TEAM_COLORS.length]!);
+    openForm(NEW_TEAM, "", TEAM_COLORS[teams.length % TEAM_COLORS.length]!);
   }
 
   const save = useMutation({
@@ -238,6 +245,15 @@ export function TeamsDialog({
   // PR #33).
   const removeDisabled = remove.isPending || !removing || (removingCount > 0 && !moveTo);
 
+  const busy = save.isPending || reorder.isPending || remove.isPending;
+  const guard = useDiscardGuard({
+    dirty: editing !== null && (draftName !== initial.name || draftColor !== initial.color),
+    onClose: () => onOpenChange(false),
+  });
+  const close = () => {
+    if (!busy) guard.requestClose();
+  };
+
   function renderForm(key: string) {
     return (
       <div key={key} className="space-y-3 rounded-lg border border-dashed border-grid-line p-3">
@@ -253,7 +269,12 @@ export function TeamsDialog({
         </div>
         <TeamColorSwatches value={draftColor} onChange={setDraftColor} />
         <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => guard.requestClose(() => setEditing(null))}
+            disabled={save.isPending}
+          >
             Cancelar
           </Button>
           <Button
@@ -269,163 +290,167 @@ export function TeamsDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          {/* O projeto aparece como texto, não como campo — mesmo racional do
+    <>
+      <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : close())}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            {/* O projeto aparece como texto, não como campo — mesmo racional do
               SprintDialog: não deve haver dúvida de onde os times pertencem. */}
-          <DialogTitle>Gerenciar times · {project}</DialogTitle>
-        </DialogHeader>
+            <DialogTitle>Gerenciar times · {project}</DialogTitle>
+          </DialogHeader>
 
-        <DialogBody className="space-y-2">
-          {failed ? (
-            <LoadError
-              message="Não foi possível carregar os times."
-              onRetry={() => queries.forEach((q) => (q.isError ? void q.refetch() : undefined))}
-            />
-          ) : !ready ? (
-            <p className="text-sm text-muted-foreground">Carregando times…</p>
-          ) : teams.length === 0 && editing !== NEW_TEAM ? (
-            <p className="text-sm text-muted-foreground">
-              Nenhum time cadastrado no {project} ainda.
-            </p>
-          ) : (
-            teams.map((t, idx) =>
-              editing === t.id ? (
-                renderForm(t.id)
-              ) : (
-                <div key={t.id} className="flex items-center gap-2 rounded-md px-1 py-1.5">
-                  <span
-                    className="size-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: t.color }}
-                  />
-                  <span className="flex-1 truncate text-sm">{t.name}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {counts.get(t.id) ?? 0} pessoa(s)
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Mover ${t.name} para cima`}
-                    disabled={idx === 0 || reorder.isPending}
-                    onClick={() => reorder.mutate({ id: t.id, dir: "up" })}
-                  >
-                    <ChevronUp className="size-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Mover ${t.name} para baixo`}
-                    disabled={idx === teams.length - 1 || reorder.isPending}
-                    onClick={() => reorder.mutate({ id: t.id, dir: "down" })}
-                  >
-                    <ChevronDown className="size-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Editar ${t.name}`}
-                    onClick={() => startEdit(t)}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-muted-foreground hover:text-destructive-text"
-                    aria-label={`Excluir ${t.name}`}
-                    onClick={() => startRemove(t)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              ),
-            )
-          )}
-          {editing === NEW_TEAM ? renderForm(NEW_TEAM) : null}
-        </DialogBody>
+          <DialogBody className="space-y-2">
+            {failed ? (
+              <LoadError
+                message="Não foi possível carregar os times."
+                onRetry={() => queries.forEach((q) => (q.isError ? void q.refetch() : undefined))}
+              />
+            ) : !ready ? (
+              <p className="text-sm text-muted-foreground">Carregando times…</p>
+            ) : teams.length === 0 && editing !== NEW_TEAM ? (
+              <p className="text-sm text-muted-foreground">
+                Nenhum time cadastrado no {project} ainda.
+              </p>
+            ) : (
+              teams.map((t, idx) =>
+                editing === t.id ? (
+                  renderForm(t.id)
+                ) : (
+                  <div key={t.id} className="flex items-center gap-2 rounded-md px-1 py-1.5">
+                    <span
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: t.color }}
+                    />
+                    <span className="flex-1 truncate text-sm">{t.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {counts.get(t.id) ?? 0} pessoa(s)
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Mover ${t.name} para cima`}
+                      disabled={idx === 0 || reorder.isPending}
+                      onClick={() => reorder.mutate({ id: t.id, dir: "up" })}
+                    >
+                      <ChevronUp className="size-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Mover ${t.name} para baixo`}
+                      disabled={idx === teams.length - 1 || reorder.isPending}
+                      onClick={() => reorder.mutate({ id: t.id, dir: "down" })}
+                    >
+                      <ChevronDown className="size-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Editar ${t.name}`}
+                      onClick={() => startEdit(t)}
+                    >
+                      <Pencil className="size-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="text-muted-foreground hover:text-destructive-text"
+                      aria-label={`Excluir ${t.name}`}
+                      onClick={() => startRemove(t)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                ),
+              )
+            )}
+            {editing === NEW_TEAM ? renderForm(NEW_TEAM) : null}
+          </DialogBody>
 
-        <DialogFooter className="sm:justify-between">
-          {editing === null && ready ? (
-            <Button variant="outline" size="sm" onClick={startNew}>
-              + Novo time
+          <DialogFooter className="sm:justify-between">
+            {editing === null && ready ? (
+              <Button variant="outline" size="sm" onClick={startNew}>
+                + Novo time
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button variant="outline" onClick={close} disabled={busy}>
+              Fechar
             </Button>
-          ) : (
-            <span />
-          )}
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Fechar
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+          </DialogFooter>
+        </DialogContent>
 
-      {/* Confirmação simples, não nominal (sem digitar o nome do time): ao
+        {/* Confirmação simples, não nominal (sem digitar o nome do time): ao
           contrário da exclusão de usuário em /admin, aqui nada é destruído
           além do time em si — as pessoas apenas mudam de time, e os cartões
           de alocação delas não são tocados. A assimetria com UserTable.tsx é
           proposital; não "conserte" trazendo a confirmação nominal para cá. */}
-      <AlertDialog
-        open={removing !== null}
-        onOpenChange={(o) => {
-          if (!o) {
-            setRemovingId(null);
-            setMoveTo("");
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Excluir time?</AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-3">
-                {removing && removingCount === 0 ? (
-                  <p>O time &quot;{removing.name}&quot; será excluído.</p>
-                ) : null}
+        <AlertDialog
+          open={removing !== null}
+          onOpenChange={(o) => {
+            if (!o) {
+              setRemovingId(null);
+              setMoveTo("");
+            }
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Excluir time?</AlertDialogTitle>
+              <AlertDialogDescription asChild>
+                <div className="space-y-3">
+                  {removing && removingCount === 0 ? (
+                    <p>O time &quot;{removing.name}&quot; será excluído.</p>
+                  ) : null}
 
-                {removing && removingCount > 0 && otherTeams.length > 0 ? (
-                  <div className="space-y-1.5">
+                  {removing && removingCount > 0 && otherTeams.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <p>
+                        Mover {removingCount === 1 ? "a" : "as"} {pessoasPhrase(removingCount)}{" "}
+                        para:
+                      </p>
+                      <Select value={moveTo} onValueChange={setMoveTo}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Selecione um time" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {otherTeams.map((t) => (
+                            <TeamSelectOption key={t.id} team={t} />
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : null}
+
+                  {removing && removingCount > 0 && otherTeams.length === 0 ? (
                     <p>
-                      Mover {removingCount === 1 ? "a" : "as"} {pessoasPhrase(removingCount)} para:
+                      Este é o único time do {project} e tem {pessoasPhrase(removingCount)}. Crie
+                      outro time antes de excluir esse.
                     </p>
-                    <Select value={moveTo} onValueChange={setMoveTo}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione um time" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {otherTeams.map((t) => (
-                          <TeamSelectOption key={t.id} team={t} />
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : null}
-
-                {removing && removingCount > 0 && otherTeams.length === 0 ? (
-                  <p>
-                    Este é o único time do {project} e tem {pessoasPhrase(removingCount)}. Crie
-                    outro time antes de excluir esse.
-                  </p>
-                ) : null}
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={removeDisabled}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={(event) => {
-                // Sem isto o Radix fecha o diálogo no clique, e uma falha na
-                // exclusão viraria um toast sem contexto nenhum na tela.
-                event.preventDefault();
-                remove.mutate();
-              }}
-            >
-              {remove.isPending ? "Excluindo..." : "Excluir"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </Dialog>
+                  ) : null}
+                </div>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={removeDisabled}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={(event) => {
+                  // Sem isto o Radix fecha o diálogo no clique, e uma falha na
+                  // exclusão viraria um toast sem contexto nenhum na tela.
+                  event.preventDefault();
+                  remove.mutate();
+                }}
+              >
+                {remove.isPending ? "Excluindo..." : "Excluir"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </Dialog>
+      {guard.dialog}
+    </>
   );
 }

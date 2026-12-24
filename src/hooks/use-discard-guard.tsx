@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,12 +24,18 @@ export function useDiscardGuard({
   /** Quando parte do formulário já foi gravada. */
   description?: string | undefined;
 }): {
-  requestClose(): void;
+  /** `then` troca o que se faz com o formulário; sem ele, `onClose`. */
+  requestClose(then?: () => void): void;
   dialog: ReactNode;
 } {
   const [asking, setAsking] = useState(false);
+  const pending = useRef(onClose);
   return {
-    requestClose: () => (dirty ? setAsking(true) : onClose()),
+    requestClose: (then = onClose) => {
+      if (!dirty) return then();
+      pending.current = then;
+      setAsking(true);
+    },
     dialog: (
       <AlertDialog open={asking} onOpenChange={setAsking}>
         <AlertDialogContent>
@@ -41,7 +47,7 @@ export function useDiscardGuard({
             <AlertDialogCancel>Continuar editando</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={onClose}
+              onClick={() => pending.current()}
             >
               Descartar
             </AlertDialogAction>
