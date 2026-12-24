@@ -33,6 +33,9 @@ jobs:
       - name: ESLint
         if: ${{ !cancelled() }}
         run: bun run lint
+      - name: Testes
+        if: ${{ !cancelled() }}
+        run: bun run test
       - name: Build
         if: ${{ !cancelled() }}
         run: bun run build

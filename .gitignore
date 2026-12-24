@@ -53,3 +53,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# O projeto usa bun.lock; `npm install` recriaria este arquivo
+package-lock.json
