@@ -3,6 +3,7 @@ import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthorizedSession } from "@/hooks/use-authorized-session";
 import { AuthCard } from "@/components/AuthCard";
+import { AccessCheckFailed } from "@/components/AccessCheckFailed";
 import { AccessDenied } from "@/components/AccessDenied";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -55,7 +56,8 @@ export const Route = createFileRoute("/_shell")({
 });
 
 function Shell() {
-  const { session, loading, canEdit, isAdmin, canView, routes } = useAuthorizedSession();
+  const { session, loading, canEdit, isAdmin, canView, routes, accessFailed, retryAccess } =
+    useAuthorizedSession();
   const [project, setProject] = useState<JiraProjectKey | null>(() => resolveProject());
   const pathname = useLocation({ select: (l) => l.pathname });
   const activeTab = TABS.find((t) => pathname.startsWith(t.to));
@@ -103,6 +105,8 @@ function Shell() {
   }
 
   if (!session) return <AuthCard />;
+
+  if (accessFailed) return <AccessCheckFailed onRetry={retryAccess} />;
 
   if (!canView) {
     return (

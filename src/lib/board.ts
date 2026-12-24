@@ -240,6 +240,24 @@ export const TEAM_COLORS = [
   "#475569",
 ];
 
+/** Sprint em andamento ou, num intervalo entre sprints, a próxima. Lista em ordem de início. */
+export function currentSprint(sprints: Sprint[], today: string): Sprint | null {
+  return sprints.find((s) => s.end_date >= today) ?? null;
+}
+
+const PREVIOUS_SPRINTS = 2;
+
+/**
+ * Janela padrão do Quadro (#127): as 2 sprints anteriores, a atual e todas as
+ * futuras. Não usa o ano civil, que na virada escondia a sprint seguinte (ou a
+ * que começou em dezembro e ainda está em andamento).
+ */
+export function recentSprints(sprints: Sprint[], today: string): Sprint[] {
+  const current = currentSprint(sprints, today);
+  const at = current ? sprints.indexOf(current) : sprints.length;
+  return sprints.slice(Math.max(0, at - PREVIOUS_SPRINTS));
+}
+
 /**
  * Próxima sprint sequencial após `currentSprintId`, na MESMA ordem que
  * `sprintsQ` já usa para montar as linhas do quadro (`order("start_date")

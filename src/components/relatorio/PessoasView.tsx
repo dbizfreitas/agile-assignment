@@ -2,10 +2,10 @@ import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { PersonTable } from "@/components/relatorio/PersonTable";
+import { LoadError } from "@/components/LoadError";
 import {
   DataNotices,
   Filter,
-  LoadError,
   Message,
   Notice,
   PeriodFilters,
@@ -65,7 +65,8 @@ export function PessoasView({
   const hasOverlap = people.some((p) => p.days < p.demands.reduce((sum, d) => sum + d.days, 0));
 
   const renderBody = () => {
-    if (scope.hasError) return <LoadError onRetry={scope.retry} />;
+    if (scope.hasError)
+      return <LoadError message="Não foi possível carregar o relatório." onRetry={scope.retry} />;
     if (scope.isLoading) return <Message>Carregando relatório…</Message>;
     const first = range[0];
     const last = range.at(-1);
