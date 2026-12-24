@@ -13,6 +13,7 @@ import {
 } from "@/lib/relatorio/compare";
 import { buildTimeline } from "@/lib/relatorio/timeline";
 import type { AllocState, LogEntry } from "@/lib/relatorio/types";
+import { readRows } from "@/lib/supabase-read";
 
 async function fetchLog(sprintId: string) {
   const entries: LogEntry[] = [];
@@ -20,13 +21,14 @@ async function fetchLog(sprintId: string) {
   const names = new Map<string, string>();
 
   for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("allocation_audit_log")
-      .select("*")
-      .or(`old_sprint_id.eq.${sprintId},new_sprint_id.eq.${sprintId}`)
-      .order("id")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
+    const data = await readRows(
+      supabase
+        .from("allocation_audit_log")
+        .select("*")
+        .or(`old_sprint_id.eq.${sprintId},new_sprint_id.eq.${sprintId}`)
+        .order("id")
+        .range(from, from + PAGE_SIZE - 1),
+    );
 
     for (const row of data) {
       if (row.old_dev_id && row.old_dev_name) names.set(row.old_dev_id, row.old_dev_name);
@@ -52,8 +54,7 @@ async function fetchLog(sprintId: string) {
 
 /** Só os cards da sprint: quem já saiu dela aparece no log. */
 async function fetchCurrent(sprintId: string): Promise<AllocState[]> {
-  const { data, error } = await supabase.from("allocations").select("*").eq("sprint_id", sprintId);
-  if (error) throw error;
+  const data = await readRows(supabase.from("allocations").select("*").eq("sprint_id", sprintId));
   return data.flatMap((row) => toAllocState(row) ?? []);
 }
 

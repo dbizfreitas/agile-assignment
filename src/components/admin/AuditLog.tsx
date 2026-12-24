@@ -11,6 +11,7 @@ import {
   groupAuditEntries,
   type AuditGroup,
 } from "@/lib/audit-groups";
+import { readRows } from "@/lib/supabase-read";
 import { TABS, type AppRoute } from "@/components/shell/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -90,9 +91,7 @@ async function fetchPage(filters: Filters, after: AuditEntry | null): Promise<Au
   if (after) query = query.or(auditCursorFilter(after));
   if (filters.action !== ALL) query = query.eq("action", filters.action);
   if (filters.route !== ALL) query = query.eq("route", filters.route);
-  const { data, error } = await query;
-  if (error) throw error;
-  return data as AuditEntry[];
+  return (await readRows(query)) as AuditEntry[];
 }
 
 export function AuditLog() {

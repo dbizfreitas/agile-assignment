@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { JiraProjectKey } from "@/lib/projects";
 import { drawOrder } from "@/lib/retrospectivas/participants";
+import { readRows } from "@/lib/supabase-read";
 import type { RetroParticipant } from "./use-retro-participants";
 
 // SQLSTATE customizados das RPCs do sorteio (mesmo padrão de src/lib/admin-errors.ts).
@@ -130,14 +131,13 @@ export function useRoulette(
   const stateQ = useQuery({
     queryKey: stateKey(project),
     queryFn: async (): Promise<RouletteState> => {
-      const { data, error } = await supabase
-        .from("retro_roulette_state")
-        .select("drawn_emails, skipped_emails, last_winner_email")
-        .eq("jira_project", project)
-        // Como na lista de participantes (#207).
-        .retry(false)
-        .maybeSingle();
-      if (error) throw error;
+      const data = await readRows(
+        supabase
+          .from("retro_roulette_state")
+          .select("drawn_emails, skipped_emails, last_winner_email")
+          .eq("jira_project", project)
+          .maybeSingle(),
+      );
       // O estado do projeto nasce sob demanda, no primeiro uso das RPCs:
       // sem linha não é erro, é um sorteio que ainda não começou.
       if (!data) return EMPTY_STATE;
