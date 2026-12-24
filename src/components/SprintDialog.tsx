@@ -19,6 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ErrorText } from "@/components/ErrorText";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -159,9 +160,9 @@ export function SprintDialog({
                   autoFocus
                 />
                 {issues.duplicate ? (
-                  <p className="text-xs text-destructive">
+                  <ErrorText>
                     Já existe a sprint &quot;{issues.duplicate.code}&quot; neste projeto.
-                  </p>
+                  </ErrorText>
                 ) : null}
               </div>
               <div className="space-y-1.5">
@@ -208,9 +209,7 @@ export function SprintDialog({
               </div>
             </div>
             {issues.inverted ? (
-              <p className="text-xs text-destructive">
-                A data de fim não pode ser anterior à de início.
-              </p>
+              <ErrorText>A data de fim não pode ser anterior à de início.</ErrorText>
             ) : start && end ? (
               <p className="text-xs text-muted-foreground">
                 Duração: {diffDays(start, end)} dias corridos
@@ -241,7 +240,7 @@ export function SprintDialog({
             {sprint ? (
               <Button
                 variant="ghost"
-                className="text-destructive hover:text-destructive"
+                className="text-destructive-text hover:text-destructive-text"
                 onClick={() => setConfirming(true)}
               >
                 <Trash2 className="size-4" /> Excluir

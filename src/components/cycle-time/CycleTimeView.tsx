@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { ErrorText } from "@/components/ErrorText";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getJiraCycleTime } from "@/integrations/jira/server-fns";
@@ -165,7 +166,7 @@ function CycleTimePane({
 }) {
   if (error) {
     // error.message já vem traduzido pelo handler de getJiraCycleTime.
-    return <p className="py-20 text-center text-sm text-destructive">{error.message}</p>;
+    return <ErrorText className="justify-center py-20 text-sm">{error.message}</ErrorText>;
   }
   if (isLoading) {
     return (

@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { completeMicrosoftLogin } from "@/integrations/azure/sso.functions";
 import { AZURE_RETURN_KEY, AZURE_STATE_KEY, azureRedirectUri } from "@/integrations/azure/config";
+import { ErrorText } from "@/components/ErrorText";
 
 export const Route = createFileRoute("/auth/callback")({
   ssr: false,
@@ -69,7 +70,7 @@ function AuthCallback() {
       <div className="text-center">
         {error ? (
           <>
-            <p className="text-sm text-destructive">{error}</p>
+            <ErrorText className="justify-center text-sm">{error}</ErrorText>
             <p className="mt-2 text-xs text-muted-foreground">Voltando para o login...</p>
           </>
         ) : (

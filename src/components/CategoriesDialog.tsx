@@ -234,7 +234,7 @@ export function CategoriesDialog({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="text-muted-foreground hover:text-destructive aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:text-muted-foreground"
+                        className="text-muted-foreground hover:text-destructive-text aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:text-muted-foreground"
                         aria-label={`Excluir ${c.name}`}
                         aria-disabled={isDefault}
                         onClick={() => {
