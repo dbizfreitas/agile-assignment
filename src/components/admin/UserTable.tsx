@@ -21,6 +21,7 @@ import {
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, type AppRole, type PlatformUser } from "@/lib/admin";
 import type { AppRoute } from "@/components/shell/tabs";
 import { RouteChips } from "./RouteChips";
+import { ErrorText } from "@/components/ErrorText";
 import { LoadError } from "@/components/LoadError";
 import { copyText } from "@/lib/clipboard";
 import { filterUsers, type UserFilters } from "@/lib/user-filter";
@@ -188,6 +189,21 @@ export function UserTable({
 
   return (
     <div className="space-y-3">
+      {usersQ.isError ? (
+        <ErrorText role="status" className="flex-wrap items-center text-sm">
+          <span className="mr-2">
+            Não foi possível atualizar a lista. Os dados podem estar desatualizados.
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void usersQ.refetch()}
+            disabled={usersQ.isFetching}
+          >
+            Tentar de novo
+          </Button>
+        </ErrorText>
+      ) : null}
       {controls}
       {visible.length === 0 && users.length > 0 ? (
         <div className="flex flex-col items-center gap-3 py-10 text-center">
@@ -400,6 +416,10 @@ function UserRow({
   });
 
   const roleCopy = roleChange ? confirmationCopy(roleChange) : null;
+  // A própria exclusão conta como gravação de papel: enquanto ela roda, o botão diz o que faz.
+  const removeBlock = removeUser.isPending
+    ? null
+    : pendingRoleBlock(u.role, null, roleWritePending);
 
   return (
     <TableRow>
@@ -585,13 +605,18 @@ function UserRow({
                   </>
                 )}
               </AlertDialogDescription>
+              {removeBlock ? (
+                <p role="status" className="text-sm">
+                  {removeBlock}
+                </p>
+              ) : null}
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={removeUser.isPending}>
                 {u.pendingInvite ? "Manter convite" : "Cancelar"}
               </AlertDialogCancel>
               <AlertDialogAction
-                disabled={removeUser.isPending}
+                disabled={removeUser.isPending || removeBlock !== null}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 onClick={(event) => {
                   // Sem isto o Radix fecha o diálogo no clique, e uma falha na
