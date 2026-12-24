@@ -122,7 +122,7 @@ function Preview({
         </div>
         <DialogBody className="space-y-3 board-scroll">
           {people.map((d) => (
-            <fieldset key={d.id}>
+            <fieldset key={d.id} className="min-w-0">
               <legend className="mb-1 text-sm font-semibold">{d.name}</legend>
               <ul className="space-y-1">
                 {rows
@@ -143,7 +143,7 @@ function Preview({
                             disabled={!!blocked || pending}
                             onCheckedChange={(v) => toggle(a.id, v === true)}
                           />
-                          <span className="min-w-0 break-words">
+                          <span className="min-w-0 wrap-anywhere">
                             {a.title}
                             {keys.length > 0 ? (
                               <span className="text-xs text-muted-foreground">

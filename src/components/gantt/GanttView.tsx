@@ -406,6 +406,12 @@ export function GanttView({
         undo();
         return;
       }
+      // Com um gesto aberto, os atalhos do board (#149) esperam ele terminar.
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (editing && plain && ["/", "?", "n", "N"].includes(e.key)) {
+        take();
+        return;
+      }
       // Com um gesto aberto, o foco fica na barra e a grade não rola para as pontas.
       if (editing && (e.key === "Home" || e.key === "End")) {
         take();
