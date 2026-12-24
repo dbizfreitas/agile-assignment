@@ -20,7 +20,6 @@ export type ParticipantCardProps = {
   skipped: boolean;
   highlighted: boolean;
   winner: boolean; // último sorteado, fora do giro
-  canEdit: boolean;
   disabled: boolean; // true enquanto a roleta gira
   onUnmark: () => void;
   onSkip: () => void;
@@ -36,7 +35,6 @@ export function ParticipantCard({
   skipped,
   highlighted,
   winner,
-  canEdit,
   disabled,
   onUnmark,
   onSkip,
@@ -84,23 +82,19 @@ export function ParticipantCard({
         </span>
       ) : null}
 
-      {canEdit ? (
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          onClick={drawn ? onUnmark : skipped ? onUnskip : onSkip}
-          aria-label={
-            pool
-              ? `Marcar ausente: ${participant.name}`
-              : `Devolver ${participant.name} para a lista`
-          }
-          className="mt-auto h-7 w-full gap-1 px-1"
-        >
-          {pool ? <Ban aria-hidden /> : <Undo2 aria-hidden />}
-          {pool ? "Marcar ausente" : "Devolver"}
-        </Button>
-      ) : null}
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        onClick={drawn ? onUnmark : skipped ? onUnskip : onSkip}
+        aria-label={
+          pool ? `Marcar ausente: ${participant.name}` : `Devolver ${participant.name} para a lista`
+        }
+        className="mt-auto h-7 w-full gap-1 px-1"
+      >
+        {pool ? <Ban aria-hidden /> : <Undo2 aria-hidden />}
+        {pool ? "Marcar ausente" : "Devolver"}
+      </Button>
     </li>
   );
 }

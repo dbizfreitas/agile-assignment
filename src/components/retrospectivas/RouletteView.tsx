@@ -34,7 +34,7 @@ import { ParticipantCard } from "./ParticipantCard";
 
 export function RouletteView() {
   // Cada projeto Jira tem o seu time e o seu sorteio: o projeto vem da casca.
-  const { project, canEdit } = useShell();
+  const { project } = useShell();
   const list = useRetroParticipants(project);
   const { participants } = list;
   const roulette = useRoulette(participants, project);
@@ -68,8 +68,7 @@ export function RouletteView() {
     hasData: !list.loading && !list.failed && !roulette.loading && !roulette.failed,
     count: participants.length,
   });
-  const canSpin =
-    canEdit && screen === "pronto" && !roulette.spinning && roulette.availableCount > 0;
+  const canSpin = screen === "pronto" && !roulette.spinning && roulette.availableCount > 0;
 
   const retry = () => {
     if (list.failed) list.retry();
@@ -133,7 +132,7 @@ export function RouletteView() {
             <div className="flex min-h-8 items-center justify-between gap-3">
               <p className="text-base text-muted-foreground">{counter}</p>
 
-              {canEdit && (drawnCount > 0 || skippedCount > 0) ? (
+              {drawnCount > 0 || skippedCount > 0 ? (
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button variant="ghost" size="sm" disabled={roulette.spinning}>
@@ -201,25 +200,23 @@ export function RouletteView() {
               {/* Desabilita por availableCount, não por drawn.size: com todo mundo
               restante marcado ausente, o botão do legado ficava clicável e não
               fazia nada (desvio 3). */}
-              {canEdit ? (
-                <Button
-                  ref={spinButtonRef}
-                  size="lg"
-                  onClick={roulette.spin}
-                  // O Firefox clica no keyup do Espaço mesmo com o keydown cancelado.
-                  onKeyUp={(e) => e.preventDefault()}
-                  disabled={!canSpin}
-                  aria-keyshortcuts="Space Enter"
+              <Button
+                ref={spinButtonRef}
+                size="lg"
+                onClick={roulette.spin}
+                // O Firefox clica no keyup do Espaço mesmo com o keydown cancelado.
+                onKeyUp={(e) => e.preventDefault()}
+                disabled={!canSpin}
+                aria-keyshortcuts="Space Enter"
+              >
+                <Shuffle className="size-5" /> {roulette.spinning ? "Sorteando…" : "Sortear"}
+                <kbd
+                  aria-hidden
+                  className="rounded border border-current px-1.5 font-sans text-xs font-normal"
                 >
-                  <Shuffle className="size-5" /> {roulette.spinning ? "Sorteando…" : "Sortear"}
-                  <kbd
-                    aria-hidden
-                    className="rounded border border-current px-1.5 font-sans text-xs font-normal"
-                  >
-                    Espaço
-                  </kbd>
-                </Button>
-              ) : null}
+                  Espaço
+                </kbd>
+              </Button>
             </Card>
 
             {sections.map(({ title, people, grid }) =>
@@ -243,7 +240,6 @@ export function RouletteView() {
                         skipped={roulette.skipped.has(p.email)}
                         highlighted={roulette.highlight === p.email}
                         winner={roulette.lastWinner === p.email}
-                        canEdit={canEdit}
                         disabled={roulette.spinning}
                         onUnmark={() => roulette.unmark(p.email)}
                         onSkip={() => roulette.skip(p.email)}
