@@ -1,4 +1,4 @@
-import { Ban, Eye, Plus } from "lucide-react";
+import { Ban, EyeOff, Plus } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   formatAvailability,
@@ -128,7 +128,7 @@ export function GanttRowView({
             onClick={() => onHideDev(dev.id)}
             className="shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-60"
           >
-            <Eye className="size-3.5" />
+            <EyeOff className="size-3.5" />
           </button>
         ) : null}
       </div>

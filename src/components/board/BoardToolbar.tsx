@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from "react";
-import { CalendarPlus, Search, Tags, UserPlus, UserRound, Users } from "lucide-react";
-import { TIPO_ICON } from "@/components/gantt/category";
+import { EyeOff, Search, UserRound } from "lucide-react";
+import { BoardFilters } from "@/components/board/BoardFilters";
+import { BoardSetupMenu } from "@/components/board/BoardSetupMenu";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -11,14 +12,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  STATUS_LIST,
-  TIPO_LIST,
-  type AllocationStatus,
-  type AllocationTipo,
-  type Dev,
-  type Team,
-} from "@/lib/board";
+import type { AllocationStatus, AllocationTipo, Dev, Team } from "@/lib/board";
+import { resultsLabel } from "@/lib/board-results";
 import type { BoardSearch } from "@/lib/board-search";
 import type { BoardVisibility } from "@/lib/board-visibility";
 
@@ -34,6 +29,8 @@ export function BoardToolbar({
   onFiltersChange,
   search,
   onSearchChange,
+  searchRef,
+  found,
   year,
   yearOptions,
   tipo,
@@ -58,10 +55,13 @@ export function BoardToolbar({
   onFiltersChange: (patch: Partial<BoardSearch>) => void;
   search: string;
   onSearchChange: (text: string) => void;
+  searchRef: Ref<HTMLInputElement>;
+  /** Demandas encontradas (#260); `null` sem busca nem filtro. */
+  found: number | null;
   year: number | null;
   yearOptions: number[];
-  tipo: AllocationTipo | "todos";
-  status: AllocationStatus | "todos";
+  tipo: AllocationTipo | undefined;
+  status: AllocationStatus | undefined;
   me: Dev | null;
   focus: Dev | null;
   mineRef: Ref<HTMLButtonElement>;
@@ -103,15 +103,48 @@ export function BoardToolbar({
           ))}
         </div>
 
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Buscar demanda ou ticket"
-            className="h-9 w-56 pl-8"
-          />
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              ref={searchRef}
+              value={search}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Buscar demanda ou ticket"
+              aria-label="Buscar demanda ou ticket"
+              className="h-9 w-56 pl-8"
+            />
+          </div>
+          {/* Sempre no DOM: região viva criada junto com o texto não é anunciada. */}
+          <p role="status" className="text-xs text-muted-foreground">
+            {found == null ? "" : resultsLabel(found)}
+          </p>
         </div>
+
+        {/* Filtrar por ano é visualização: vale para leitor e editor. */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Ano</span>
+          <Select
+            value={String(year ?? DEFAULT_YEAR)}
+            onValueChange={(v) =>
+              onFiltersChange({ ano: v === DEFAULT_YEAR ? undefined : Number(v) })
+            }
+          >
+            <SelectTrigger className="h-9 w-24" aria-label="Ano">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={DEFAULT_YEAR}>{view === "gantt" ? "Todos" : "Atuais"}</SelectItem>
+              {yearOptions.map((y) => (
+                <SelectItem key={y} value={String(y)}>
+                  {y}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <BoardFilters tipo={tipo} status={status} onFiltersChange={onFiltersChange} />
 
         {me || focus ? (
           <Button
@@ -140,56 +173,15 @@ export function BoardToolbar({
           </DropdownMenu>
         )}
 
-        {canEdit ? (
-          <>
-            {/* Times primeiro: é a raiz do eixo de colunas, e a ordem na
-                toolbar espelha a hierarquia dos dados (time → pessoa →
-                sprint são as três dimensões, mas o time governa as
-                outras). */}
-            <Button size="sm" variant="secondary" onClick={onManageTeams}>
-              <Users className="size-4" /> Times
-            </Button>
-            <Button size="sm" variant="secondary" onClick={onManageCategories}>
-              <Tags className="size-4" /> Categorias
-            </Button>
-            <Button size="sm" variant="secondary" onClick={onAddSprint}>
-              <CalendarPlus className="size-4" /> Sprint
-            </Button>
-            <Button size="sm" variant="secondary" onClick={onAddDev}>
-              <UserPlus className="size-4" /> Pessoa
-            </Button>
-          </>
-        ) : null}
-
-        {/* Fora do bloco `canEdit`: filtrar por ano é ação de
-            visualização, não de edição, e vale para leitor e editor. */}
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">Ano</span>
-          <Select
-            value={String(year ?? DEFAULT_YEAR)}
-            onValueChange={(v) =>
-              onFiltersChange({ ano: v === DEFAULT_YEAR ? undefined : Number(v) })
-            }
-          >
-            <SelectTrigger className="h-9 w-24" aria-label="Ano">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={DEFAULT_YEAR}>{view === "gantt" ? "Todos" : "Atuais"}</SelectItem>
-              {yearOptions.map((y) => (
-                <SelectItem key={y} value={String(y)}>
-                  {y}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
         {/* Ocultar times/pessoas (#124) também é visualização: vale para
             leitor e editor. Um chip por time, na ordem das colunas. */}
         {teams.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Times</span>
+          <div
+            role="group"
+            aria-label="Mostrar times"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            <span className="text-xs font-medium text-muted-foreground">Mostrar times</span>
             {teams.map((t) => {
               const teamDevs = devs.filter((d) => d.team_id === t.id);
               const teamHidden = vis.teams.includes(t.id);
@@ -212,10 +204,11 @@ export function BoardToolbar({
                     focus ? "cursor-not-allowed text-muted-foreground" : "hover:bg-secondary"
                   } ${teamHidden ? "text-muted-foreground line-through" : ""}`}
                 >
-                  <span
-                    className="size-2 rounded-full"
-                    style={{ backgroundColor: teamHidden ? "#94a3b8" : t.color }}
-                  />
+                  {teamHidden ? (
+                    <EyeOff aria-hidden className="size-3.5 shrink-0" />
+                  ) : (
+                    <span className="size-2 rounded-full" style={{ backgroundColor: t.color }} />
+                  )}
                   {t.name}
                   {partial > 0 ? (
                     <span className="text-xs font-normal text-muted-foreground">· {partial}</span>
@@ -226,77 +219,17 @@ export function BoardToolbar({
           </div>
         ) : null}
 
+        {canEdit ? (
+          <BoardSetupMenu
+            onManageTeams={onManageTeams}
+            onManageCategories={onManageCategories}
+            onAddSprint={onAddSprint}
+            onAddDev={onAddDev}
+          />
+        ) : null}
+
         {toolbarExtra}
       </div>
-
-      <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-4 py-2">
-        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Tipo
-        </span>
-        <FilterChip active={tipo === "todos"} onClick={() => onFiltersChange({ tipo: undefined })}>
-          Todos
-        </FilterChip>
-        {TIPO_LIST.map((t) => (
-          <FilterChip
-            key={t.value}
-            active={tipo === t.value}
-            onClick={() => onFiltersChange({ tipo: t.value })}
-          >
-            <TipoIcon tipo={t.value} />
-            {t.label}
-          </FilterChip>
-        ))}
-
-        <span className="mx-1 h-4 w-px bg-border" />
-
-        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Status
-        </span>
-        <FilterChip
-          active={status === "todos"}
-          onClick={() => onFiltersChange({ status: undefined })}
-        >
-          Todos
-        </FilterChip>
-        {STATUS_LIST.map((s) => (
-          <FilterChip
-            key={s.value}
-            active={status === s.value}
-            onClick={() => onFiltersChange({ status: s.value })}
-          >
-            <span className={`size-2 rounded-full ${s.dot}`} />
-            {s.label}
-          </FilterChip>
-        ))}
-      </div>
     </div>
-  );
-}
-
-function TipoIcon({ tipo }: { tipo: AllocationTipo }) {
-  const Icon = TIPO_ICON[tipo];
-  return <Icon aria-hidden className="size-3.5 shrink-0" />;
-}
-
-function FilterChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-        active
-          ? "bg-primary/15 text-foreground"
-          : "text-muted-foreground hover:bg-accent hover:text-foreground"
-      }`}
-    >
-      {children}
-    </button>
   );
 }

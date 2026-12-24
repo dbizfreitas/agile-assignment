@@ -269,7 +269,7 @@ export function TeamsDialog({
         <DialogHeader>
           {/* O projeto aparece como texto, não como campo — mesmo racional do
               SprintDialog: não deve haver dúvida de onde os times pertencem. */}
-          <DialogTitle>Times · {project}</DialogTitle>
+          <DialogTitle>Gerenciar times · {project}</DialogTitle>
         </DialogHeader>
 
         <DialogBody className="space-y-2">

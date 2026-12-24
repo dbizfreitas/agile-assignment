@@ -19,6 +19,7 @@ import {
   type Sprint,
   type Team,
 } from "@/lib/board";
+import { countResults, quarterCollapsed } from "@/lib/board-results";
 import { categoryOf } from "@/lib/categories";
 import {
   buildQuarters,
@@ -94,6 +95,8 @@ export function GanttView({
   teams,
   allocations,
   year,
+  term,
+  filtering,
   history,
   onEditSprint,
   ...actions
@@ -105,6 +108,10 @@ export function GanttView({
   allocations: Allocation[];
   /** Ano do trimestre; `null` = todos. */
   year: number | null;
+  /** Termo da busca, normalizado: abre os trimestres com resultado (#260). */
+  term: string;
+  /** Há busca ou filtro: o trimestre recolhido diz quantos achou. */
+  filtering: boolean;
   history: AllocationHistory;
   onEditSprint: (s: Sprint) => void;
 } & GanttRowActions) {
@@ -123,8 +130,32 @@ export function GanttView({
   // Só o que a pessoa abriu ou fechou; o resto segue o padrão.
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const collapsedByDefault = defaultCollapsed(allQuarters, today);
+  // Termo em que a pessoa fechou o trimestre.
+  const [closedAt, setClosedAt] = useState<ReadonlyMap<string, string>>(new Map());
+  const visibleIds = new Set(devs.map((d) => d.id));
+  const found = new Map(
+    (filtering ? quarters : []).map((q) => {
+      const ids = new Set(q.sprints.map((s) => s.sprint.id));
+      const cards = allocations.filter((a) => ids.has(a.sprint_id) && visibleIds.has(a.dev_id));
+      return [q.key, countResults(cards, actions.matches)];
+    }),
+  );
   const isCollapsed = (key: string) =>
-    toggled.get(key) ?? (year == null && collapsedByDefault.has(key));
+    quarterCollapsed(
+      toggled.get(key) ?? (year == null && collapsedByDefault.has(key)),
+      term,
+      found.get(key) ?? 0,
+      closedAt.get(key),
+    );
+  const setCollapsed = (key: string, collapsed: boolean) => {
+    setToggled((prev) => new Map(prev).set(key, collapsed));
+    setClosedAt((prev) => {
+      const next = new Map(prev);
+      if (collapsed && term) next.set(key, term);
+      else next.delete(key);
+      return next;
+    });
+  };
 
   // A seleção segue os cards, não a barra: o id dela muda quando eles andam.
   const [selection, setSelection] = useState<{ ids: string[]; active: string } | null>(null);
@@ -208,7 +239,9 @@ export function GanttView({
   // O destino pode estar num trimestre recolhido.
   const hiddenKey = selected && isCollapsed(selected.quarter.key) ? selected.quarter.key : null;
   useLayoutEffect(() => {
-    if (hiddenKey && refocus.current) setToggled((prev) => new Map(prev).set(hiddenKey, false));
+    if (hiddenKey && refocus.current) setCollapsed(hiddenKey, false);
+    // Só reage ao trimestre escondido; `setCollapsed` muda a cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hiddenKey]);
   useLayoutEffect(() => {
     if (refocus.current && selected && document.activeElement === document.body) focusBar();
@@ -472,9 +505,8 @@ export function GanttView({
                   teams={teamById}
                   today={today}
                   collapsed={isCollapsed(q.key) && !(typed && touched.length > 0)}
-                  onToggle={() =>
-                    setToggled((prev) => new Map(prev).set(q.key, !isCollapsed(q.key)))
-                  }
+                  found={found.get(q.key) ?? null}
+                  onToggle={() => setCollapsed(q.key, !isCollapsed(q.key))}
                   onEditSprint={onEditSprint}
                   selection={
                     selected && {

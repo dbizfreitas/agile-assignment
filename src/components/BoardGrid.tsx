@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { CategoriesDialog } from "@/components/CategoriesDialog";
+import { BoardSkeleton } from "@/components/board/BoardSkeleton";
 import { BoardToolbar } from "@/components/board/BoardToolbar";
 import { LoadError } from "@/components/LoadError";
 import { GanttView } from "@/components/gantt/GanttView";
@@ -35,6 +36,7 @@ import {
   hasSpecStatus,
   isDevAvailableInSprint,
   matchesBoardFilters,
+  normalizeSearchText,
   recentSprints,
   resolveNextSprint,
   sameWeeks,
@@ -47,13 +49,13 @@ import {
   moveInTeam,
   renumberChanges,
   type Allocation,
-  type AllocationStatus,
   type AllocationTicket,
   type AllocationTipo,
   type Dev,
   type Sprint,
   type Team,
 } from "@/lib/board";
+import { countResults, resultsLabel } from "@/lib/board-results";
 import type { BoardSearch } from "@/lib/board-search";
 import type { JiraProjectKey } from "@/lib/projects";
 import { todayIso } from "@/lib/relatorio/search";
@@ -164,7 +166,7 @@ export function BoardGrid({
   onFiltersChange: (patch: Partial<BoardSearch>) => void;
   /** Resposta guardada de "Quem é você?" (#148); o embed não guarda. */
   storedMe?: { id: string | null; set: (id: string) => void };
-  /** Conteúdo extra no fim da primeira linha da toolbar; o embed não passa. */
+  /** Conteúdo extra no fim da toolbar; o embed não passa. */
   toolbarExtra?: ReactNode;
 }) {
   const qc = useQueryClient();
@@ -196,8 +198,6 @@ export function BoardGrid({
   } | null>(null);
   // Filtros derivados da URL.
   const urlQ = filters.q ?? "";
-  const statusFilter: AllocationStatus | "todos" = filters.status ?? "todos";
-  const tipoFilter: AllocationTipo | "todos" = filters.tipo ?? "todos";
   // Gantt (#12) é o padrão. Sem `ano`, ele mostra todos e o Quadro, a janela em
   // torno da sprint atual (#127).
   const view = filters.visao ?? "gantt";
@@ -615,6 +615,40 @@ export function BoardGrid({
   const stale = !loading && queries.some((q) => q.isError);
   const retry = () => queries.forEach((q) => (q.isError ? void q.refetch() : undefined));
 
+  // Resultado da busca e dos filtros (#260): só o período e as pessoas na tela.
+  const term = normalizeSearchText(search);
+  const searchRef = useRef<HTMLInputElement>(null);
+  let found: number | null = null;
+  if (!failed && !loading && (term || filters.tipo || filters.status)) {
+    const periodSprints =
+      view === "quadro"
+        ? boardSprints
+        : sprints.filter((s) => yearFilter == null || sprintQuarterYear(s) === yearFilter);
+    const sprintIds = new Set(periodSprints.map((s) => s.id));
+    const devIds = new Set(visibleDevs.map((d) => d.id));
+    found = countResults(
+      allocations.filter((a) => sprintIds.has(a.sprint_id) && devIds.has(a.dev_id)),
+      matches,
+    );
+  }
+  const clearSearch = () => {
+    if (term) onSearchChange("");
+    else onFiltersChange({ tipo: undefined, status: undefined });
+    // O botão some junto com o aviso.
+    searchRef.current?.focus();
+  };
+  const noResults =
+    found === 0 ? (
+      <div className="pointer-events-none absolute inset-x-0 top-28 z-[45] flex justify-center px-4">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-lg border border-border bg-popover px-4 py-3 text-sm text-popover-foreground shadow-md">
+          <p>{resultsLabel(0)}</p>
+          <Button size="sm" variant="outline" onClick={clearSearch}>
+            {term ? "Limpar busca" : "Limpar filtros"}
+          </Button>
+        </div>
+      </div>
+    ) : null;
+
   return (
     <TooltipProvider delayDuration={300}>
       {/* `min-h-0 flex-1` e não `h-screen`: a casca já ocupa a viewport, e um
@@ -627,10 +661,12 @@ export function BoardGrid({
           onFiltersChange={onFiltersChange}
           search={search}
           onSearchChange={onSearchChange}
+          searchRef={searchRef}
+          found={found}
           year={yearFilter}
           yearOptions={view === "gantt" ? ganttYears : years}
-          tipo={tipoFilter}
-          status={statusFilter}
+          tipo={filters.tipo}
+          status={filters.status}
           me={me}
           focus={focus}
           mineRef={mineRef}
@@ -713,7 +749,7 @@ export function BoardGrid({
               <DropdownMenuContent className="max-h-80 overflow-y-auto">
                 {hiddenDevs.map((d) => (
                   <DropdownMenuItem key={d.id} onSelect={() => onShowDev(d)}>
-                    Exibir {d.name}
+                    <Eye aria-hidden /> Exibir {d.name}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
@@ -725,7 +761,7 @@ export function BoardGrid({
           {failed ? (
             <LoadError message="Não foi possível carregar as alocações." onRetry={retry} />
           ) : loading ? (
-            <p className="py-20 text-center text-sm text-muted-foreground">Carregando alocações…</p>
+            <BoardSkeleton view={view} />
           ) : sprints.length === 0 || devs.length === 0 ? (
             canEdit ? (
               <EmptyState
@@ -758,287 +794,299 @@ export function BoardGrid({
                 </button>
               </p>
             ) : (
-              <GanttView
-                sprints={sprints}
-                devs={visibleDevs}
-                teams={teams}
-                allocations={allocations}
-                year={yearFilter}
-                history={history}
-                categories={categories}
-                matches={matches}
-                canEdit={canEdit}
-                onEditAllocation={(a) => {
-                  if (canEdit) setDraft(toDraft(a));
-                }}
-                onAddAllocation={(v) => {
-                  if (canEdit) setDraft(v);
-                }}
-                onEditSprint={(s) => {
-                  if (canEdit) setSprintDialog({ open: true, sprint: s });
-                }}
-                onEditDev={(d) => {
-                  if (canEdit) setDevDialog({ open: true, dev: d });
-                }}
-                onHideDev={focus ? undefined : onHideDev}
-              />
+              <div className="relative h-full min-h-0">
+                {noResults}
+                <GanttView
+                  sprints={sprints}
+                  devs={visibleDevs}
+                  teams={teams}
+                  allocations={allocations}
+                  year={yearFilter}
+                  history={history}
+                  categories={categories}
+                  matches={matches}
+                  term={term}
+                  filtering={found != null}
+                  canEdit={canEdit}
+                  onEditAllocation={(a) => {
+                    if (canEdit) setDraft(toDraft(a));
+                  }}
+                  onAddAllocation={(v) => {
+                    if (canEdit) setDraft(v);
+                  }}
+                  onEditSprint={(s) => {
+                    if (canEdit) setSprintDialog({ open: true, sprint: s });
+                  }}
+                  onEditDev={(d) => {
+                    if (canEdit) setDevDialog({ open: true, dev: d });
+                  }}
+                  onHideDev={focus ? undefined : onHideDev}
+                />
+              </div>
             )
           ) : (
-            <div
-              ref={boardRef}
-              className="h-full w-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
-            >
+            <div className="relative h-full min-h-0">
+              {noResults}
               <div
-                className="grid w-full"
-                style={{
-                  // `minWidth` força o grid a ficar mais largo que o container
-                  // quando a soma dos mínimos não cabe, e é isso que liga o
-                  // scroll horizontal. Em telas largas as colunas continuam
-                  // esticando (`1fr`) e preenchem o espaço.
-                  // Pessoa oculta ocupa só `HIDDEN_COL_PX` (#124).
-                  minWidth:
-                    SPRINT_COL_MIN_PX +
-                    visibleDevs.length * DEV_COL_MIN_PX +
-                    hiddenDevs.length * HIDDEN_COL_PX,
-                  gridTemplateColumns: [
-                    `minmax(${SPRINT_COL_MIN_PX}px, 1fr)`,
-                    ...gridDevs.map((d) =>
-                      hidden(d) ? `${HIDDEN_COL_PX}px` : `minmax(${DEV_COL_MIN_PX}px, 1fr)`,
-                    ),
-                  ].join(" "),
-                  gridTemplateRows: [
-                    "auto",
-                    ...boardSprints.map((s) => {
-                      const layout = sprintLayout.get(s.id);
-                      if (layout?.hasWeeked) {
-                        return `repeat(${layout.weekCount}, minmax(${WEEK_BAND_MIN_PX}px, auto)) auto`;
-                      }
-                      return sprintsWithCards.has(s.id) ? "minmax(104px, auto)" : "auto";
-                    }),
-                  ].join(" "),
-                }}
+                ref={boardRef}
+                className="h-full w-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
               >
                 <div
-                  data-board-corner
-                  className="board-sticky-col sticky left-0 top-0 z-40 border-b border-r border-grid-line px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  className="grid w-full"
+                  style={{
+                    // `minWidth` força o grid a ficar mais largo que o container
+                    // quando a soma dos mínimos não cabe, e é isso que liga o
+                    // scroll horizontal. Em telas largas as colunas continuam
+                    // esticando (`1fr`) e preenchem o espaço.
+                    // Pessoa oculta ocupa só `HIDDEN_COL_PX` (#124).
+                    minWidth:
+                      SPRINT_COL_MIN_PX +
+                      visibleDevs.length * DEV_COL_MIN_PX +
+                      hiddenDevs.length * HIDDEN_COL_PX,
+                    gridTemplateColumns: [
+                      `minmax(${SPRINT_COL_MIN_PX}px, 1fr)`,
+                      ...gridDevs.map((d) =>
+                        hidden(d) ? `${HIDDEN_COL_PX}px` : `minmax(${DEV_COL_MIN_PX}px, 1fr)`,
+                      ),
+                    ].join(" "),
+                    gridTemplateRows: [
+                      "auto",
+                      ...boardSprints.map((s) => {
+                        const layout = sprintLayout.get(s.id);
+                        if (layout?.hasWeeked) {
+                          return `repeat(${layout.weekCount}, minmax(${WEEK_BAND_MIN_PX}px, auto)) auto`;
+                        }
+                        return sprintsWithCards.has(s.id) ? "minmax(104px, auto)" : "auto";
+                      }),
+                    ].join(" "),
+                  }}
                 >
-                  Sprint
-                </div>
-                {gridDevs.map((d, colIndex) => {
-                  const team = teamById.get(d.team_id);
-                  const availability = formatAvailability(d);
-                  const load = headerSprint
-                    ? headerLoad(byCell.get(`${headerSprint.id}:${d.id}`) ?? [], d, headerSprint)
-                    : null;
-                  if (hidden(d)) {
-                    // Faixa estreita no lugar do cabeçalho E das células da
-                    // coluna: posicionamento explícito (+2 = coluna Sprint, 1-based)
-                    // e `1 / -1` cobrem todas as linhas explícitas; o
-                    // auto-placement das demais células pula esta coluna. Sem
-                    // soltar card nem coluna aqui.
-                    return (
-                      <div
-                        key={d.id}
-                        style={{ gridColumn: colIndex + 2, gridRow: "1 / -1" }}
-                        className="z-10 flex border-b border-r border-grid-line"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onShowDev(d)}
-                          title={`Exibir ${d.name}`}
-                          aria-label={`Exibir ${d.name}`}
-                          style={{ boxShadow: `inset 0 -3px 0 0 ${team?.color ?? "transparent"}` }}
-                          className="flex w-full min-w-0 flex-col items-center gap-2 overflow-hidden bg-surface-2 py-2 hover:bg-secondary"
-                        >
-                          <EyeOff className="size-3.5 shrink-0 text-muted-foreground" />
-                          <span className="min-h-0 truncate text-xs font-medium text-foreground [writing-mode:vertical-rl] rotate-180">
-                            {d.name}
-                          </span>
-                        </button>
-                      </div>
-                    );
-                  }
-                  const dropSide = columnDrop?.devId === d.id ? columnDrop.side : null;
-                  const clearColumnDrag = () => {
-                    setDraggingDevId(null);
-                    setColumnDrop(null);
-                  };
-                  // Só reordena dentro do mesmo time (#83): a posição é por time.
-                  const sourceInSameTeam = () => {
-                    const src = devsQ.data?.find((x) => x.id === draggingDevId);
-                    return !!src && src.team_id === d.team_id;
-                  };
-                  return (
-                    <Tooltip key={d.id}>
-                      <TooltipTrigger asChild>
+                  <div
+                    data-board-corner
+                    className="board-sticky-col sticky left-0 top-0 z-40 border-b border-r border-grid-line px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  >
+                    Sprint
+                  </div>
+                  {gridDevs.map((d, colIndex) => {
+                    const team = teamById.get(d.team_id);
+                    const availability = formatAvailability(d);
+                    const load = headerSprint
+                      ? headerLoad(byCell.get(`${headerSprint.id}:${d.id}`) ?? [], d, headerSprint)
+                      : null;
+                    if (hidden(d)) {
+                      // Faixa estreita no lugar do cabeçalho E das células da
+                      // coluna: posicionamento explícito (+2 = coluna Sprint, 1-based)
+                      // e `1 / -1` cobrem todas as linhas explícitas; o
+                      // auto-placement das demais células pula esta coluna. Sem
+                      // soltar card nem coluna aqui.
+                      return (
                         <div
-                          draggable={canEdit && !reorderDevs.isPending}
-                          onDragStart={(e) => {
-                            if (!canEdit) return;
-                            e.dataTransfer.setData(DEV_COLUMN_MIME, d.id);
-                            e.dataTransfer.effectAllowed = "move";
-                            setDraggingDevId(d.id);
-                          }}
-                          onDragOver={(e) => {
-                            if (!canEdit) return;
-                            if (!e.dataTransfer.types.includes(DEV_COLUMN_MIME)) return;
-                            // Sem preventDefault o navegador mostra o cursor de
-                            // "proibido" — é o que queremos em outro time.
-                            if (!sourceInSameTeam()) return;
-                            e.preventDefault();
-                            e.dataTransfer.dropEffect = "move";
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            const side =
-                              e.clientX < rect.left + rect.width / 2 ? "before" : "after";
-                            if (columnDrop?.devId !== d.id || columnDrop.side !== side) {
-                              setColumnDrop({ devId: d.id, side });
-                            }
-                          }}
-                          onDragLeave={() => {
-                            if (columnDrop?.devId === d.id) setColumnDrop(null);
-                          }}
-                          onDrop={(e) => {
-                            if (!canEdit) return;
-                            e.preventDefault();
-                            const id = e.dataTransfer.getData(DEV_COLUMN_MIME);
-                            const side = columnDrop?.devId === d.id ? columnDrop.side : "before";
-                            clearColumnDrag();
-                            if (!id || id === d.id) return;
-                            const all = devsQ.data ?? [];
-                            const src = all.find((x) => x.id === id);
-                            if (!src || src.team_id !== d.team_id) return;
-                            const members = teamMembers(all, d.team_id);
-                            const without = members.filter((m) => m.id !== id);
-                            const targetIdx = without.findIndex((m) => m.id === d.id);
-                            const toIndex =
-                              targetIdx === -1
-                                ? members.findIndex((m) => m.id === id)
-                                : targetIdx + (side === "after" ? 1 : 0);
-                            const changes = renumberChanges(moveInTeam(members, id, toIndex));
-                            if (changes.length > 0) reorderDevs.mutate({ changes });
-                          }}
-                          onDragEnd={clearColumnDrag}
-                          // A dica não abre com o foco devolvido por um diálogo.
-                          onFocus={(e) => {
-                            if (isFocusGivenBack(e.target)) e.preventDefault();
-                          }}
-                          style={{ boxShadow: `inset 0 -3px 0 0 ${team?.color ?? "transparent"}` }}
-                          className={`group sticky top-0 z-30 flex overflow-hidden border-b border-r border-grid-line bg-surface-2 last:border-r-0 hover:bg-secondary ${
-                            canEdit ? "cursor-grab active:cursor-grabbing" : ""
-                          } ${draggingDevId === d.id ? "opacity-50" : ""}`}
+                          key={d.id}
+                          style={{ gridColumn: colIndex + 2, gridRow: "1 / -1" }}
+                          className="z-10 flex border-b border-r border-grid-line"
                         >
-                          {dropSide ? (
-                            <span
-                              aria-hidden
-                              className={`pointer-events-none absolute inset-y-0 w-0.5 bg-primary ${
-                                dropSide === "before" ? "left-0" : "right-0"
-                              }`}
-                            />
-                          ) : null}
-                          {/* O wrapper `div` leva o arraste e o estilo; o botão
-                              interno abre o diálogo. O olho é irmão dele (não
-                              filho): `<button>` dentro de `<button>` é inválido. */}
                           <button
                             type="button"
-                            data-dev-focus={d.id}
-                            onClick={() => {
-                              if (!canEdit) return;
-                              setDevDialog({ open: true, dev: d });
+                            onClick={() => onShowDev(d)}
+                            title={`Exibir ${d.name}`}
+                            aria-label={`Exibir ${d.name}`}
+                            style={{
+                              boxShadow: `inset 0 -3px 0 0 ${team?.color ?? "transparent"}`,
                             }}
-                            className="flex min-w-0 flex-1 flex-col px-3 py-2 text-left"
+                            className="flex w-full min-w-0 flex-col items-center gap-2 overflow-hidden bg-surface-2 py-2 hover:bg-secondary"
                           >
-                            <span className="flex w-full items-center gap-2">
-                              <span
-                                className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                                style={{ backgroundColor: team?.color ?? "#94a3b8" }}
-                              >
-                                {d.initials || d.name.slice(0, 2).toUpperCase()}
-                              </span>
-                              <span className="flex min-w-0 flex-col">
-                                <span className="truncate text-sm font-medium">{d.name}</span>
-                                {team ? (
-                                  <span className="truncate text-xs text-muted-foreground">
-                                    {team.name}
-                                  </span>
-                                ) : null}
-                              </span>
-                              <Pencil className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
+                            <Eye className="size-3.5 shrink-0 text-muted-foreground" />
+                            <span className="min-h-0 truncate text-xs font-medium text-foreground [writing-mode:vertical-rl] rotate-180">
+                              {d.name}
                             </span>
-                            {headerSprint ? (
-                              <span className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-                                {headerSprint.code}: {load}
-                              </span>
-                            ) : null}
                           </button>
-                          {/* Ocultar a pessoa (#124): vale para leitor e editor. Não
-                              inicia arraste de coluna nem abre o diálogo. */}
-                          {focus ? null : (
+                        </div>
+                      );
+                    }
+                    const dropSide = columnDrop?.devId === d.id ? columnDrop.side : null;
+                    const clearColumnDrag = () => {
+                      setDraggingDevId(null);
+                      setColumnDrop(null);
+                    };
+                    // Só reordena dentro do mesmo time (#83): a posição é por time.
+                    const sourceInSameTeam = () => {
+                      const src = devsQ.data?.find((x) => x.id === draggingDevId);
+                      return !!src && src.team_id === d.team_id;
+                    };
+                    return (
+                      <Tooltip key={d.id}>
+                        <TooltipTrigger asChild>
+                          <div
+                            draggable={canEdit && !reorderDevs.isPending}
+                            onDragStart={(e) => {
+                              if (!canEdit) return;
+                              e.dataTransfer.setData(DEV_COLUMN_MIME, d.id);
+                              e.dataTransfer.effectAllowed = "move";
+                              setDraggingDevId(d.id);
+                            }}
+                            onDragOver={(e) => {
+                              if (!canEdit) return;
+                              if (!e.dataTransfer.types.includes(DEV_COLUMN_MIME)) return;
+                              // Sem preventDefault o navegador mostra o cursor de
+                              // "proibido" — é o que queremos em outro time.
+                              if (!sourceInSameTeam()) return;
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = "move";
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const side =
+                                e.clientX < rect.left + rect.width / 2 ? "before" : "after";
+                              if (columnDrop?.devId !== d.id || columnDrop.side !== side) {
+                                setColumnDrop({ devId: d.id, side });
+                              }
+                            }}
+                            onDragLeave={() => {
+                              if (columnDrop?.devId === d.id) setColumnDrop(null);
+                            }}
+                            onDrop={(e) => {
+                              if (!canEdit) return;
+                              e.preventDefault();
+                              const id = e.dataTransfer.getData(DEV_COLUMN_MIME);
+                              const side = columnDrop?.devId === d.id ? columnDrop.side : "before";
+                              clearColumnDrag();
+                              if (!id || id === d.id) return;
+                              const all = devsQ.data ?? [];
+                              const src = all.find((x) => x.id === id);
+                              if (!src || src.team_id !== d.team_id) return;
+                              const members = teamMembers(all, d.team_id);
+                              const without = members.filter((m) => m.id !== id);
+                              const targetIdx = without.findIndex((m) => m.id === d.id);
+                              const toIndex =
+                                targetIdx === -1
+                                  ? members.findIndex((m) => m.id === id)
+                                  : targetIdx + (side === "after" ? 1 : 0);
+                              const changes = renumberChanges(moveInTeam(members, id, toIndex));
+                              if (changes.length > 0) reorderDevs.mutate({ changes });
+                            }}
+                            onDragEnd={clearColumnDrag}
+                            // A dica não abre com o foco devolvido por um diálogo.
+                            onFocus={(e) => {
+                              if (isFocusGivenBack(e.target)) e.preventDefault();
+                            }}
+                            style={{
+                              boxShadow: `inset 0 -3px 0 0 ${team?.color ?? "transparent"}`,
+                            }}
+                            className={`group sticky top-0 z-30 flex overflow-hidden border-b border-r border-grid-line bg-surface-2 last:border-r-0 hover:bg-secondary ${
+                              canEdit ? "cursor-grab active:cursor-grabbing" : ""
+                            } ${draggingDevId === d.id ? "opacity-50" : ""}`}
+                          >
+                            {dropSide ? (
+                              <span
+                                aria-hidden
+                                className={`pointer-events-none absolute inset-y-0 w-0.5 bg-primary ${
+                                  dropSide === "before" ? "left-0" : "right-0"
+                                }`}
+                              />
+                            ) : null}
+                            {/* O wrapper `div` leva o arraste e o estilo; o botão
+                              interno abre o diálogo. O olho é irmão dele (não
+                              filho): `<button>` dentro de `<button>` é inválido. */}
                             <button
                               type="button"
-                              draggable={false}
-                              aria-label={`Ocultar ${d.name}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onHideDev(d.id);
+                              data-dev-focus={d.id}
+                              onClick={() => {
+                                if (!canEdit) return;
+                                setDevDialog({ open: true, dev: d });
                               }}
-                              className="absolute right-7 top-4 rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-60"
+                              className="flex min-w-0 flex-1 flex-col px-3 py-2 text-left"
                             >
-                              <Eye className="size-3.5" />
+                              <span className="flex w-full items-center gap-2">
+                                <span
+                                  className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                                  style={{ backgroundColor: team?.color ?? "#94a3b8" }}
+                                >
+                                  {d.initials || d.name.slice(0, 2).toUpperCase()}
+                                </span>
+                                <span className="flex min-w-0 flex-col">
+                                  <span className="truncate text-sm font-medium">{d.name}</span>
+                                  {team ? (
+                                    <span className="truncate text-xs text-muted-foreground">
+                                      {team.name}
+                                    </span>
+                                  ) : null}
+                                </span>
+                                <Pencil className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
+                              </span>
+                              {headerSprint ? (
+                                <span className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                                  {headerSprint.code}: {load}
+                                </span>
+                              ) : null}
                             </button>
-                          )}
-                        </div>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {d.name}
-                        {availability ? (
-                          <span className="block text-muted-foreground">{availability}</span>
-                        ) : null}
-                      </TooltipContent>
-                    </Tooltip>
-                  );
-                })}
+                            {/* Ocultar a pessoa (#124): vale para leitor e editor. Não
+                              inicia arraste de coluna nem abre o diálogo. */}
+                            {focus ? null : (
+                              <button
+                                type="button"
+                                draggable={false}
+                                aria-label={`Ocultar ${d.name}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onHideDev(d.id);
+                                }}
+                                className="absolute right-7 top-4 rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-60"
+                              >
+                                <EyeOff className="size-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {d.name}
+                          {availability ? (
+                            <span className="block text-muted-foreground">{availability}</span>
+                          ) : null}
+                        </TooltipContent>
+                      </Tooltip>
+                    );
+                  })}
 
-                {boardSprints.map((s) => (
-                  <SprintRow
-                    key={s.id}
-                    sprint={s}
-                    devs={visibleDevs}
-                    byCell={byCell}
-                    weekCount={sprintLayout.get(s.id)?.weekCount ?? 0}
-                    hasWeeked={sprintLayout.get(s.id)?.hasWeeked ?? false}
-                    cardDnd={cardDnd}
-                    matches={matches}
-                    dragOver={dragOver}
-                    setDragOver={setDragOver}
-                    canEdit={canEdit}
-                    onEditSprint={() => {
-                      if (!canEdit) return;
-                      setSprintDialog({ open: true, sprint: s });
-                    }}
-                    onAdd={(devId) => {
-                      if (!canEdit) return;
-                      setDraft({ sprint_id: s.id, dev_id: devId });
-                    }}
-                    onEdit={(a) => {
-                      if (!canEdit) return;
-                      setDraft(toDraft(a));
-                    }}
-                    onReplicate={(a) => {
-                      if (!canEdit) return;
-                      const blockReason = buildReplicaBlockReason(a);
-                      if (blockReason) {
-                        toast.error(blockReason);
-                        return;
-                      }
-                      requestReplicate(a);
-                    }}
-                    onDrop={(id, devId) => {
-                      if (canEdit) moveCard(id, s, devId);
-                    }}
-                    moved={moved}
-                    replicatingIds={replicatingSet}
-                  />
-                ))}
+                  {boardSprints.map((s) => (
+                    <SprintRow
+                      key={s.id}
+                      sprint={s}
+                      devs={visibleDevs}
+                      byCell={byCell}
+                      weekCount={sprintLayout.get(s.id)?.weekCount ?? 0}
+                      hasWeeked={sprintLayout.get(s.id)?.hasWeeked ?? false}
+                      cardDnd={cardDnd}
+                      matches={matches}
+                      dragOver={dragOver}
+                      setDragOver={setDragOver}
+                      canEdit={canEdit}
+                      onEditSprint={() => {
+                        if (!canEdit) return;
+                        setSprintDialog({ open: true, sprint: s });
+                      }}
+                      onAdd={(devId) => {
+                        if (!canEdit) return;
+                        setDraft({ sprint_id: s.id, dev_id: devId });
+                      }}
+                      onEdit={(a) => {
+                        if (!canEdit) return;
+                        setDraft(toDraft(a));
+                      }}
+                      onReplicate={(a) => {
+                        if (!canEdit) return;
+                        const blockReason = buildReplicaBlockReason(a);
+                        if (blockReason) {
+                          toast.error(blockReason);
+                          return;
+                        }
+                        requestReplicate(a);
+                      }}
+                      onDrop={(id, devId) => {
+                        if (canEdit) moveCard(id, s, devId);
+                      }}
+                      moved={moved}
+                      replicatingIds={replicatingSet}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
           )}
