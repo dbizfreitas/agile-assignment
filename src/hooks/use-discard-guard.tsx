@@ -14,7 +14,16 @@ import {
  * Pergunta antes de fechar um formulário com mudança não salva (#262). `dialog`
  * vai ao lado do `Dialog`; fechar depois de salvar não passa por aqui.
  */
-export function useDiscardGuard({ dirty, onClose }: { dirty: boolean; onClose: () => void }): {
+export function useDiscardGuard({
+  dirty,
+  onClose,
+  description = "O que você digitou não foi salvo.",
+}: {
+  dirty: boolean;
+  onClose: () => void;
+  /** Quando parte do formulário já foi gravada. */
+  description?: string | undefined;
+}): {
   requestClose(): void;
   dialog: ReactNode;
 } {
@@ -26,7 +35,7 @@ export function useDiscardGuard({ dirty, onClose }: { dirty: boolean; onClose: (
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Descartar alterações?</AlertDialogTitle>
-            <AlertDialogDescription>O que você digitou não foi salvo.</AlertDialogDescription>
+            <AlertDialogDescription>{description}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Continuar editando</AlertDialogCancel>

@@ -487,7 +487,15 @@ export function AllocationDialog({
   });
 
   const busy = save.isPending || remove.isPending;
-  const guard = useDiscardGuard({ dirty: isDirty, onClose: () => onOpenChange(false) });
+  const savedOthers = siblingsSaved.current && demand ? demand.sprints.length - 1 : 0;
+  const guard = useDiscardGuard({
+    dirty: isDirty,
+    onClose: () => onOpenChange(false),
+    description:
+      savedOthers > 0 && sprint
+        ? `${savedOthers === 1 ? "A outra sprint já foi gravada" : `As outras ${savedOthers} sprints já foram gravadas`}. O que falta na ${sprint.code} não foi salvo.`
+        : undefined,
+  });
   const close = () => {
     if (!busy) guard.requestClose();
   };

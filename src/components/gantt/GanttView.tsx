@@ -400,6 +400,11 @@ export function GanttView({
         undo();
         return;
       }
+      // Com um gesto aberto, o foco fica na barra e a grade não rola para as pontas.
+      if (editing && (e.key === "Home" || e.key === "End")) {
+        take();
+        return;
+      }
       if (editing?.source !== "teclado" || e.ctrlKey || e.metaKey || e.altKey) return;
       const { bar, edit } = editing;
       const update = (next: BarEdit) => setEditing({ ...editing, edit: next });
