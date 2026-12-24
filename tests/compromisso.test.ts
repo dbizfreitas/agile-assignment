@@ -3,11 +3,25 @@ import { computeBurndownData } from "@/lib/compromisso/burndown";
 import {
   commitmentLabelFor,
   computeContabilizados,
+  computeIssueGroups,
+  headersNote,
+  ignoredSPLabel,
   computeSPSummaryData,
   getCountedCommitment,
   isRejected,
+  makeIsHeader,
+  sprintDateLabel,
 } from "@/lib/compromisso/calc";
-import { computeStatusChartData } from "@/lib/compromisso/charts-data";
+import {
+  chartSummary,
+  computeSPChartData,
+  fmtSP,
+  computeStatusChartData,
+  wrapName,
+} from "@/lib/compromisso/charts-data";
+import { daysTone } from "@/lib/compromisso/days-tone";
+import { assigneeName, keepAvailable, restorableAssignees } from "@/lib/compromisso/filters";
+import { buildRows } from "@/lib/compromisso/rows";
 import { statusTone } from "@/lib/compromisso/status-tone";
 import { computeCommitmentSummary, splitDone, sprintProgress } from "@/lib/compromisso/summary";
 import type { IssueResponse } from "@/lib/compromisso/types";
@@ -283,5 +297,244 @@ describe("splitDone", () => {
     const d = { status: "Done", statusCategory: "done", categories: [] };
     const all = [story8(8, d), sub("S1", 5, d), sub("S2", 3, d), issue("T", { sp: 2, ...d })];
     expect(split(all)).toEqual({ attended: 0, extra: 10, detail: 10 });
+  });
+});
+
+describe("splitDone: ancestrais", () => {
+  const d = { status: "Done", statusCategory: "done", categories: [] as string[] };
+  const split = (all: IssueResponse[], vis = all.filter((i) => i.statusCategory === "done")) => {
+    const r = splitDone(vis, all, getCountedCommitment(sprint, all, false));
+    return { attended: r.attended, extra: r.extra.map((i) => i.key) };
+  };
+  const sum = (list: IssueResponse[]) => list.reduce((s, i) => s + (i.sp ?? 0), 0);
+  const epic = story8(8, { ...d, key: "E", type: "Epic", categories: marked.categories });
+  const story = issue("H", { parent: "E", type: "História", sp: 8, ...d });
+  const child = issue("S", { parent: "H", isSubtask: true, type: "Subtarefa", sp: 8, ...d });
+
+  test("o SP do épico atendido não volta como extra pela subtarefa neta", () => {
+    const r = split([epic, story, child]);
+    expect(sum(r.attended)).toBe(8);
+    expect(r.extra).toEqual([]);
+  });
+
+  test("ancestral fora de vis ainda é percorrido", () => {
+    expect(split([epic, story, child], [epic, child]).extra).toEqual([]);
+  });
+
+  test("subtarefa concluída de história aberta fica em extra", () => {
+    const open = issue("H", { type: "História", sp: 8, categories: [] });
+    expect(split([open, child]).extra).toEqual(["S"]);
+  });
+
+  test("ciclo entre pais termina", () => {
+    const a = issue("A", { parent: "B", isSubtask: true, sp: 1, ...d });
+    const b = issue("B", { parent: "A", isSubtask: true, sp: 2, ...d });
+    expect(split([a, b]).extra).toEqual(["A", "B"]);
+  });
+});
+
+describe("daysTone", () => {
+  test("limites da escala", () => {
+    const tone = (n: number) => daysTone(n, "In Progress", "indeterminate");
+    expect([3, 4, 7, 8, 14, 15].map(tone)).toEqual([
+      "neutro",
+      "ambar",
+      "ambar",
+      "laranja",
+      "laranja",
+      "vermelho",
+    ]);
+  });
+
+  test("status final não alarma; teste na categoria done alarma", () => {
+    expect(daysTone(30, "Done", "done")).toBe("neutro");
+    expect(daysTone(30, "Rejeitada", "done")).toBe("neutro");
+    expect(daysTone(30, "READY FOR TEST", "done")).toBe("vermelho");
+  });
+});
+
+describe("keepAvailable", () => {
+  test("tira o que não existe mais", () => {
+    expect([...keepAvailable(new Set(["A", "B"]), ["B"])]).toEqual(["B"]);
+  });
+
+  test("sem mudança devolve o mesmo objeto", () => {
+    const sel = new Set(["B"]);
+    expect(keepAvailable(sel, ["A", "B"])).toBe(sel);
+  });
+});
+
+describe("buildRows", () => {
+  const all = [
+    issue("A", { sp: 5 }),
+    issue("B", { sp: 1 }),
+    issue("H", { type: "História", sp: 3 }),
+    issue("S1", { parent: "H", isSubtask: true, type: "Subtarefa", sp: 2 }),
+    issue("S2", { parent: "H", isSubtask: true, type: "Subtarefa", sp: 1 }),
+    issue("C", { sp: 8, status: "Done", statusCategory: "done" }),
+    issue("D", { sp: 2, status: "Done", statusCategory: "done" }),
+  ];
+  const groups = computeIssueGroups(all);
+  const shape = (col: "sp" | null, dir: 1 | -1 = 1, singleStatus = false) =>
+    buildRows(
+      all,
+      all,
+      singleStatus,
+      { col, dir },
+      makeIsHeader(groups),
+      groups.parentsWithSubs,
+    ).map((r) => (r.kind === "group" ? `[${r.status}]` : r.item.key));
+
+  test("ordena por SP dentro de cada status, com subtarefas sob o pai", () => {
+    expect(shape("sp")).toEqual(["[Done]", "D", "C", "[To Do]", "H", "S2", "S1", "B", "A"]);
+    expect(shape("sp", -1)).toEqual(["[Done]", "C", "D", "[To Do]", "A", "B", "H", "S1", "S2"]);
+  });
+
+  test("épico com SP exibido como — ordena como sem SP", () => {
+    const list = [
+      issue("A", { sp: 1 }),
+      issue("E", { type: "Epic", sp: 9 }),
+      issue("F", { parent: "E", sp: 2, status: "Done", statusCategory: "done" }),
+    ];
+    const g = computeIssueGroups(list);
+    const rows = buildRows(
+      list.slice(0, 2),
+      list,
+      true,
+      { col: "sp", dir: 1 },
+      makeIsHeader(g),
+      g.parentsWithSubs,
+    );
+    expect(rows.map((r) => r.kind === "item" && [r.item.key, r.spCell])).toEqual([
+      ["E", "—"],
+      ["A", 1],
+    ]);
+  });
+
+  test("sem ordenação mantém a ordem padrão: pais primeiro, depois tipo e chave", () => {
+    expect(shape(null)).toEqual(["[Done]", "C", "D", "[To Do]", "H", "S1", "S2", "A", "B"]);
+  });
+});
+
+describe("restorableAssignees", () => {
+  const saved = ["Ana", "Bia"];
+
+  test("sem mexer no filtro, reaplica o salvo que existe na sprint nova", () => {
+    expect(restorableAssignees(new Set(["Ana"]), saved, ["Bia"], false)).toEqual(["Bia"]);
+    expect(restorableAssignees(new Set(["Ana"]), saved, ["Ana", "Bia"], false)).toEqual(saved);
+  });
+
+  test("escolha feita pela pessoa não é sobrescrita", () => {
+    expect(restorableAssignees(new Set(["Ana"]), saved, ["Ana", "Bia"], true)).toEqual([]);
+  });
+
+  test("seleção vazia recebe o salvo de volta", () => {
+    expect(restorableAssignees(new Set(), saved, ["Ana"], true)).toEqual(["Ana"]);
+  });
+});
+
+describe("datas e gráfico de SP (#164, #167, #272)", () => {
+  test("sprintDateLabel usa dd/MM no fuso de São Paulo", () => {
+    expect(sprintDateLabel("2026-10-19T02:00:00.000Z")).toBe("18/10");
+    expect(sprintDateLabel(undefined)).toBe("?");
+    expect(sprintDateLabel("")).toBe("?");
+  });
+
+  test("responsável inteiro; sem nome vira 'Sem responsável'", () => {
+    const list = [
+      issue("A-1", { assignee: "Ana Maria Prado", sp: 3 }),
+      issue("A-2", { assignee: "—", sp: 2 }),
+      issue("A-3", { assignee: "", sp: 1 }),
+    ];
+    expect(computeSPChartData(list, list, sprint)).toEqual([
+      { assignee: "Ana Maria Prado", done: 0, resto: 3 },
+      { assignee: "Sem responsável", done: 0, resto: 3 },
+    ]);
+  });
+
+  test("chartSummary", () => {
+    expect(chartSummary([{ assignee: "Ana", done: 3, resto: 5 }])).toBe(
+      "1 pessoa, 8 SP no total, 3 concluídos.",
+    );
+    expect(
+      chartSummary([
+        { assignee: "Ana", done: 1, resto: 0 },
+        { assignee: "Bia", done: 0, resto: 2 },
+        { assignee: "Sem responsável", done: 0, resto: 4 },
+      ]),
+    ).toBe("2 pessoas, 7 SP no total, 1 concluído.");
+  });
+
+  test("wrapName quebra em até duas linhas sem cortar", () => {
+    expect(wrapName("Ana Prado")).toEqual(["Ana Prado"]);
+    expect(wrapName("Maria Aparecida dos Santos")).toEqual(["Maria Aparecida", "dos Santos"]);
+    expect(wrapName("Bartholomeudossantos")).toEqual(["Bartholomeudossantos"]);
+  });
+});
+
+describe("gráfico de SP: mesma conta do resumo e decimais em pt-BR (#167, #272)", () => {
+  const sum = (list: IssueResponse[], all: IssueResponse[]) =>
+    computeSPChartData(list, all, sprint).reduce((s, d) => s + d.done + d.resto, 0);
+
+  test("épico com filha pontuada não conta duas vezes", () => {
+    const list = [
+      issue("E-1", { type: "Épico", sp: 8 }),
+      issue("H-1", { type: "História", parent: "E-1", sp: 8 }),
+    ];
+    expect(sum(list, list)).toBe(8);
+  });
+
+  test("total do gráfico é o SP contabilizado do resumo", () => {
+    const all = [
+      issue("E-1", { type: "Épico", sp: 8 }),
+      issue("H-1", { type: "História", parent: "E-1", sp: 8 }),
+      issue("H-2", { type: "História", sp: 5 }),
+      issue("S-1", { type: "Subtarefa", isSubtask: true, parent: "H-2", sp: 2 }),
+      issue("S-2", { type: "Subtarefa", isSubtask: true, parent: "FORA-1", sp: 1 }),
+      issue("B-1", { type: "Bug", sp: 0.5 }),
+      issue("M-1", { type: "Melhoria", sp: 3 }),
+    ];
+    expect(sum(all, all)).toBe(computeSPSummaryData(all, all).totalSP);
+    const vis = all.filter((i) => i.key !== "H-1");
+    expect(sum(vis, all)).toBe(computeSPSummaryData(vis, all).totalSP);
+  });
+
+  test("decimais com vírgula", () => {
+    expect(fmtSP(2.5)).toBe("2,5");
+    expect(fmtSP(0.1 + 0.2)).toBe("0,3");
+    expect(fmtSP(1200)).toBe("1.200");
+    expect(chartSummary([{ assignee: "Ana", done: 1.5, resto: 2 }])).toBe(
+      "1 pessoa, 3,5 SP no total, 1,5 concluídos.",
+    );
+  });
+});
+
+describe("responsável sem nome (#167)", () => {
+  test("o valor antigo e o vazio viram Sem responsável", () => {
+    expect(assigneeName("—")).toBe("Sem responsável");
+    expect(assigneeName(undefined)).toBe("Sem responsável");
+    expect(assigneeName("Ana")).toBe("Ana");
+  });
+
+  test("filtro salvo com o travessão continua valendo", () => {
+    expect(restorableAssignees(new Set(), ["—"], ["Sem responsável"], false)).toEqual([
+      "Sem responsável",
+    ]);
+  });
+});
+
+describe("textos do resumo de SP (#163)", () => {
+  test("singular e plural, sem jargão", () => {
+    expect(headersNote(1)).toBe("1 item não entra na conta: quem conta são as filhas");
+    expect(headersNote(2)).toBe("2 itens não entram na conta: quem conta são as filhas");
+  });
+
+  test("o SP ignorado usa o tipo certo", () => {
+    expect(ignoredSPLabel(["Epic"])).toBe("SP do épico");
+    expect(ignoredSPLabel(["Épico", "Epic"])).toBe("SP dos épicos");
+    expect(ignoredSPLabel(["História"])).toBe("SP da história");
+    expect(ignoredSPLabel(["Story", "Story"])).toBe("SP das histórias");
+    expect(ignoredSPLabel(["Story", "Epic"])).toBe("SP dos itens com filhas");
+    expect(ignoredSPLabel([])).toBe("SP dos itens com filhas");
   });
 });

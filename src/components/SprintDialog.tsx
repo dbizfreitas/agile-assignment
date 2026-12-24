@@ -33,7 +33,10 @@ import {
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { PlanningLockButton } from "@/components/relatorio/PlanningLockButton";
-import { demandasPhrase, type Sprint } from "@/lib/board";
+import { AffectedDemandsDialog } from "@/components/AffectedDemandsDialog";
+import { useDiscardGuard } from "@/hooks/use-discard-guard";
+import { affectedBySprint } from "@/lib/affected";
+import { demandasPhrase, sprintWeeks, type Allocation, type Dev, type Sprint } from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
 import { boardErrorMessage } from "@/lib/board-errors";
 import { QUARTERS, isValidQuarter, sprintIssues } from "@/lib/sprint-validation";
@@ -48,12 +51,18 @@ function diffDays(a: string, b: string) {
 // sentinela e é convertido para "" no estado.
 const NO_QUARTER = "none";
 
+/** Valores como seriam gravados, para saber se há o que descartar (#262). */
+const formKey = (code: string, quarter: string, start: string, end: string) =>
+  JSON.stringify([code.trim(), quarter, start, end]);
+
 export function SprintDialog({
   sprint,
   open,
   count,
   sprints,
   allocationCount,
+  allocations,
+  devs,
   project,
   onOpenChange,
 }: {
@@ -64,6 +73,9 @@ export function SprintDialog({
   sprints: Sprint[];
   /** Nº de demandas da sprint: apagadas em cascata junto com ela. */
   allocationCount: number;
+  /** Para avisar o que a mudança de datas deixa de fora (#265). */
+  allocations: Allocation[];
+  devs: Dev[];
   project: JiraProjectKey;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -76,16 +88,27 @@ export function SprintDialog({
   // não consegue exibi-lo, então avisamos em vez de descartá-lo em silêncio.
   const [legacyQuarter, setLegacyQuarter] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [affected, setAffected] = useState<Allocation[] | null>(null);
+  const [initial, setInitial] = useState("");
 
   useEffect(() => {
     if (!open) return;
     setConfirming(false);
+    setAffected(null);
     setCode(sprint?.code ?? "");
     const q = (sprint?.quarter ?? "").trim().toUpperCase();
     setQuarter(isValidQuarter(q) ? q : "");
     setLegacyQuarter(isValidQuarter(q) ? null : (sprint?.quarter ?? null));
     setStart(sprint?.start_date ?? "");
     setEnd(sprint?.end_date ?? "");
+    setInitial(
+      formKey(
+        sprint?.code ?? "",
+        isValidQuarter(q) ? q : "",
+        sprint?.start_date ?? "",
+        sprint?.end_date ?? "",
+      ),
+    );
     // Depende do ID, não do objeto: a versão viva da sprint muda ao fechar ou
     // reabrir o planejamento e não pode apagar o que a pessoa digitou.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -136,9 +159,28 @@ export function SprintDialog({
   // Sobreposição só avisa: não entra no canSave.
   const canSave = Boolean(code.trim() && start && end) && !issues.inverted && !issues.duplicate;
 
+  const busy = save.isPending || remove.isPending;
+  const guard = useDiscardGuard({
+    dirty: formKey(code, quarter, start, end) !== initial,
+    onClose: () => onOpenChange(false),
+  });
+  const close = () => {
+    if (!busy) guard.requestClose();
+  };
+
+  // Sprint nova não tem demanda: só a edição avisa.
+  const requestSave = () => {
+    const out = sprint
+      ? affectedBySprint(sprint, { start_date: start, end_date: end }, allocations, devs)
+      : [];
+    if (out.length > 0) setAffected(out);
+    else save.mutate();
+  };
+  const weekCount = start && end ? sprintWeeks({ start_date: start, end_date: end }).length : 0;
+
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : close())}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             {/* O projeto aparece como texto, não como campo: não deve haver
@@ -249,16 +291,29 @@ export function SprintDialog({
               <span />
             )}
             <div className="flex gap-2">
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
+              <Button variant="outline" onClick={close} disabled={busy}>
                 Cancelar
               </Button>
-              <Button onClick={() => save.mutate()} disabled={!canSave || save.isPending}>
+              <Button onClick={requestSave} disabled={!canSave || save.isPending}>
                 Salvar
               </Button>
             </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {guard.dialog}
+
+      <AffectedDemandsDialog
+        affected={affected}
+        reason={`Com as novas datas, a sprint ${code.trim()} fica com ${weekCount} ${
+          weekCount === 1 ? "semana" : "semanas"
+        }. Estas demandas passam do fim dela ou da disponibilidade da pessoa.`}
+        devs={devs}
+        sprints={sprints}
+        onCancel={() => setAffected(null)}
+        onConfirm={() => save.mutate()}
+      />
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>

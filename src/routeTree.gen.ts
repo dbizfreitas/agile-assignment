@@ -11,8 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as ShellRouteImport } from './routes/_shell'
 import { Route as AceitarConviteRouteImport } from './routes/aceitar-convite'
-import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ShellIndexRouteImport } from './routes/_shell/index'
+import { Route as ShellAdminRouteImport } from './routes/_shell/admin'
 import { Route as ShellAlocacoesRouteImport } from './routes/_shell/alocacoes'
 import { Route as ShellCompromissoRouteImport } from './routes/_shell/compromisso'
 import { Route as ShellCycleTimeRouteImport } from './routes/_shell/cycle-time'
@@ -32,14 +32,14 @@ const AceitarConviteRoute = AceitarConviteRouteImport.update({
   path: '/aceitar-convite',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AdminRoute = AdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ShellIndexRoute = ShellIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellAdminRoute = ShellAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => ShellRoute,
 } as any)
 const ShellAlocacoesRoute = ShellAlocacoesRouteImport.update({
@@ -91,7 +91,7 @@ const ShellAlocacoesRelatorioRoute = ShellAlocacoesRelatorioRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof ShellIndexRoute
   '/aceitar-convite': typeof AceitarConviteRoute
-  '/admin': typeof AdminRoute
+  '/admin': typeof ShellAdminRoute
   '/alocacoes': typeof ShellAlocacoesRoute
   '/compromisso': typeof ShellCompromissoRoute
   '/cycle-time': typeof ShellCycleTimeRoute
@@ -104,7 +104,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/aceitar-convite': typeof AceitarConviteRoute
-  '/admin': typeof AdminRoute
+  '/admin': typeof ShellAdminRoute
   '/alocacoes': typeof ShellAlocacoesRoute
   '/compromisso': typeof ShellCompromissoRoute
   '/cycle-time': typeof ShellCycleTimeRoute
@@ -120,7 +120,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_shell': typeof ShellRouteWithChildren
   '/aceitar-convite': typeof AceitarConviteRoute
-  '/admin': typeof AdminRoute
+  '/_shell/admin': typeof ShellAdminRoute
   '/_shell/alocacoes': typeof ShellAlocacoesRoute
   '/_shell/compromisso': typeof ShellCompromissoRoute
   '/_shell/cycle-time': typeof ShellCycleTimeRoute
@@ -165,7 +165,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_shell'
     | '/aceitar-convite'
-    | '/admin'
+    | '/_shell/admin'
     | '/_shell/alocacoes'
     | '/_shell/compromisso'
     | '/_shell/cycle-time'
@@ -181,7 +181,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   ShellRoute: typeof ShellRouteWithChildren
   AceitarConviteRoute: typeof AceitarConviteRoute
-  AdminRoute: typeof AdminRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   EmbedAlocacoesRoute: typeof EmbedAlocacoesRoute
 }
@@ -202,18 +201,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AceitarConviteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/admin': {
-      id: '/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AdminRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_shell/': {
       id: '/_shell/'
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof ShellIndexRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/admin': {
+      id: '/_shell/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof ShellAdminRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/alocacoes': {
@@ -283,6 +282,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface ShellRouteChildren {
+  ShellAdminRoute: typeof ShellAdminRoute
   ShellAlocacoesRoute: typeof ShellAlocacoesRoute
   ShellCompromissoRoute: typeof ShellCompromissoRoute
   ShellCycleTimeRoute: typeof ShellCycleTimeRoute
@@ -294,6 +294,7 @@ interface ShellRouteChildren {
 }
 
 const ShellRouteChildren: ShellRouteChildren = {
+  ShellAdminRoute: ShellAdminRoute,
   ShellAlocacoesRoute: ShellAlocacoesRoute,
   ShellCompromissoRoute: ShellCompromissoRoute,
   ShellCycleTimeRoute: ShellCycleTimeRoute,
@@ -309,7 +310,6 @@ const ShellRouteWithChildren = ShellRoute._addFileChildren(ShellRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   ShellRoute: ShellRouteWithChildren,
   AceitarConviteRoute: AceitarConviteRoute,
-  AdminRoute: AdminRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   EmbedAlocacoesRoute: EmbedAlocacoesRoute,
 }

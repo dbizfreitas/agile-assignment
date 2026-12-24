@@ -19,8 +19,9 @@ const DESCRIPTION =
  * fallback da casca: URL → `localStorage["lastProject"]` → primeiro da lista.
  *
  * Visão, ano, busca, tipo e status também vêm da URL (`?visao=`, `?ano=`,
- * `?q=`, `?tipo=`, `?status=`, issues #55 e #12), o que permite links fixos
- * por visão/ano/tipo em painéis.
+ * `?q=`, `?tipo=`, `?status=`, `?pessoa=`, `?ocultos=`, issues #55, #12, #139 e
+ * #148), o que permite links fixos por visão/ano/tipo em painéis. Aqui vale só a
+ * URL: nada de filtro, ocultação ou "quem é você" guardado no navegador (#263).
  *
  * `validateSearch` é seguro AQUI porque esta não é rota de layout: o esquema
  * não vaza para rotas irmãs, que foi o problema registrado em `_shell.tsx`.

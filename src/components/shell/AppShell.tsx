@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useMatches } from "@tanstack/react-router";
 import { LayoutGrid, LogOut, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SkipLink } from "@/components/SkipLink";
 import { ProjectSelect, type ProjectOption } from "@/components/ProjectSelect";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { supabase } from "@/integrations/supabase/client";
-import { TABS, type AppRoute } from "./tabs";
+import { ADMIN_ROUTE_ID, TABS, brandTag, tabForRouteId, type AppRoute } from "./tabs";
 
 const TAB_BASE =
   "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors";
@@ -28,15 +29,21 @@ export function AppShell({
   onProjectChange: (key: string) => void;
   children: ReactNode;
 }) {
-  // Só para o `aria-labelledby` do tabpanel. O estado visual de cada guia sai
-  // de `activeProps`/`inactiveProps` do próprio <Link>, que é o roteador
-  // respondendo — não um segundo cálculo nosso.
-  const pathname = useLocation({ select: (l) => l.pathname });
-  const activeTab = TABS.find((t) => pathname.startsWith(t.to));
+  // Guia destacada e `aria-labelledby` do tabpanel saem da rota casada: o
+  // `activeProps` do Link não reconhece `/Compromisso`.
+  const routeId = useMatches({ select: (m) => m[m.length - 1]?.routeId });
+  const activeTab = tabForRouteId(routeId);
   const visibleTabs = TABS.filter((t) => routes.has(t.id));
+  // Usuários não é de um projeto.
+  const adminPage = routeId === ADMIN_ROUTE_ID;
+  const Brand = brandTag(routeId, { isAdmin, routes });
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background">
+      {/* Primeira parada do Tab (#269). */}
+      <SkipLink href="#conteudo" onSkip={() => document.getElementById("conteudo")?.focus()}>
+        Pular para o conteúdo
+      </SkipLink>
       <header className="shrink-0 border-b border-border bg-header text-header-foreground">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary/15 text-primary">
@@ -44,13 +51,19 @@ export function AppShell({
           </span>
           {/* "Sprint Board" é o nome do PRODUTO e continua aqui: Alocações é
               uma das quatro coisas que ele faz, não o todo. */}
-          <h1 className="mr-auto text-base font-semibold leading-tight">Sprint Board</h1>
+          <Brand className="mr-auto text-base font-semibold leading-tight">Sprint Board</Brand>
 
-          <ProjectSelect value={project} options={options} onChange={onProjectChange} />
+          {adminPage ? null : (
+            <ProjectSelect value={project} options={options} onChange={onProjectChange} />
+          )}
 
           {isAdmin ? (
             <Button size="sm" variant="ghost" asChild>
-              <Link to="/admin">
+              {/* Pela rota casada: o `activeProps` do Link não reconhece `/Admin`. */}
+              <Link
+                to="/admin"
+                {...(adminPage ? { "aria-current": "page", className: "bg-primary/15" } : {})}
+              >
                 <Users className="size-4" /> Usuários
               </Link>
             </Button>
@@ -66,43 +79,47 @@ export function AppShell({
             Tab + Enter e alimentam o histórico; ficam SEM navegação por setas
             de propósito, porque meia implementação de roving tabindex seria
             pior que nenhuma. */}
-        <nav
-          role="tablist"
-          aria-label="Navegação principal"
-          className="flex flex-wrap items-center gap-1 border-t border-border px-4 py-1.5"
-        >
-          {visibleTabs.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <Link
-                key={tab.id}
-                id={`tab-${tab.id}`}
-                role="tab"
-                to={tab.to}
-                activeOptions={{ exact: false }}
-                activeProps={{
-                  "aria-selected": true,
-                  className: `${TAB_BASE} bg-primary/15 text-foreground`,
-                }}
-                inactiveProps={{
-                  "aria-selected": false,
-                  className: `${TAB_BASE} text-muted-foreground hover:bg-accent hover:text-foreground`,
-                }}
-              >
-                <Icon className="size-4" /> {tab.label}
-              </Link>
-            );
-          })}
-        </nav>
+        {visibleTabs.length > 0 ? (
+          <nav
+            role="tablist"
+            aria-label="Navegação principal"
+            className="flex flex-wrap items-center gap-1 border-t border-border px-4 py-1.5"
+          >
+            {visibleTabs.map((tab) => {
+              const Icon = tab.icon;
+              const active = tab.id === activeTab?.id;
+              return (
+                <Link
+                  key={tab.id}
+                  id={`tab-${tab.id}`}
+                  role="tab"
+                  to={tab.to}
+                  {...(active ? { "aria-current": "page" } : {})}
+                  aria-selected={active}
+                  className={`${TAB_BASE} ${
+                    active
+                      ? "bg-primary/15 text-foreground"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="size-4" /> {tab.label}
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
       </header>
 
       {/* `min-h-0 flex-1` + `overflow-hidden`: a casca ocupa a viewport e cada
           painel controla a própria rolagem. É o que permite tirar o `h-screen`
           dos quatro painéis sem produzir barra de rolagem dupla. */}
       <div
-        role="tabpanel"
-        {...(activeTab ? { "aria-labelledby": `tab-${activeTab.id}` } : {})}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        id="conteudo"
+        tabIndex={-1}
+        // `/admin` não é uma das guias: sem guia ativa não há painel de guia.
+        {...(activeTab ? { role: "tabpanel", "aria-labelledby": `tab-${activeTab.id}` } : {})}
+        // O anel vai num `::after` por cima: o fundo dos filhos cobriria o do próprio painel.
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:z-50 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
       >
         {children}
       </div>

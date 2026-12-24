@@ -1,6 +1,8 @@
 import { AlertTriangle, CheckCircle2, CircleAlert, TrendingUp } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { fmtSP } from "@/lib/compromisso/charts-data";
 import type { CommitmentRisk, computeCommitmentSummary } from "@/lib/compromisso/summary";
+import { HelpPopover } from "./HelpPopover";
 
 export type CommitmentSummary = ReturnType<typeof computeCommitmentSummary>;
 
@@ -31,10 +33,13 @@ export function CommitmentHeadline({
   summary,
   goal,
   filtered,
+  label,
 }: {
   summary: CommitmentSummary;
   goal: string;
   filtered: boolean;
+  /** Rótulo do Jira que marca o compromisso desta sprint. */
+  label: string;
 }) {
   const risk = summary.risk ? RISK[summary.risk] : null;
 
@@ -42,12 +47,24 @@ export function CommitmentHeadline({
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
         <div>
-          <h2 className="text-sm font-semibold">Compromisso da sprint</h2>
+          <div className="flex items-center gap-1">
+            <h2 className="text-sm font-semibold">Compromisso da sprint</h2>
+            <HelpPopover label="Compromisso da sprint">
+              <p>
+                Os itens combinados no planejamento, marcados no Jira com o rótulo COMPROMISSO em
+                Categorias. A partir da sprint 26.4.1, o rótulo leva o código da sprint (ex.:
+                COMPROMISSO-26.4.1).
+              </p>
+              <p className="mt-2">
+                Nesta sprint: <span className="font-semibold">{label}</span>
+              </p>
+            </HelpPopover>
+          </div>
           <span className="text-5xl font-bold tabular-nums">{summary.pct}%</span>
         </div>
         <p className="pb-1 text-sm text-muted-foreground">
-          {summary.doneSP} de {summary.totalSP} SP · {summary.doneItems} de {summary.totalItems}{" "}
-          itens
+          {fmtSP(summary.doneSP)} de {fmtSP(summary.totalSP)} SP · {summary.doneItems} de{" "}
+          {summary.totalItems} itens
         </p>
         {risk ? (
           <span

@@ -260,6 +260,8 @@ export interface SPSummaryData {
   rows: SPSummaryRow[];
   totalSP: number;
   ignoredSP: number;
+  /** Tipos dos itens cujo SP ficou de fora. */
+  ignoredTypes: string[];
   noSPItems: IssueResponse[];
   headers: number;
   countable: number;
@@ -270,8 +272,8 @@ function truncate(s: string | undefined, n: number): string {
   return str.length > n ? str.slice(0, n) + "…" : str;
 }
 
-// Detalhamento de SP por origem (subtasks de história, histórias sem
-// subtasks, melhorias, tarefas, bugs, subtasks órfãs) — port de
+// Detalhamento de SP por origem (subtarefas de história, histórias sem
+// subtarefas, melhorias, tarefas, bugs, subtarefas órfãs) — port de
 // computeSPSummaryData em table.js.
 export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[]): SPSummaryData {
   const groups = computeIssueGroups(all);
@@ -280,6 +282,7 @@ export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[])
 
   let totalSP = 0;
   let ignoredSP = 0;
+  const ignoredTypes: string[] = [];
   const rows: SPSummaryRow[] = [];
   const handledSubs = new Set<string>();
 
@@ -292,21 +295,30 @@ export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[])
     const subSP = doneSubs.reduce((s, i) => s + (i.sp ?? 0), 0);
     const label =
       doneSubs.length > 0
-        ? `Subtasks de ${parent.key} (${truncate(parent.summary, 55)})`
-        : `${parent.key} (${truncate(parent.summary, 55)}) — subtasks não concluídas`;
+        ? `Subtarefas de ${parent.key} (${truncate(parent.summary, 55)})`
+        : `${parent.key} (${truncate(parent.summary, 55)}) — subtarefas não concluídas`;
     rows.push({
       label,
       labelHref: parent.url,
-      items: doneSubs.length > 0 ? `${doneSubs.length} subtasks` : "0 subtasks concluídas",
+      items:
+        doneSubs.length > 0
+          ? `${doneSubs.length} subtarefa${doneSubs.length !== 1 ? "s" : ""}`
+          : "0 subtarefas concluídas",
       sp: subSP,
     });
     totalSP += subSP;
-    if (parent.sp) ignoredSP += parent.sp;
+    if (parent.sp) {
+      ignoredSP += parent.sp;
+      ignoredTypes.push(parent.type);
+    }
   });
 
   const rollupHeaders = vis.filter((i) => isHeader(i) && !parentsWithSubs.has(i.key));
   rollupHeaders.forEach((h) => {
-    if (h.sp) ignoredSP += h.sp;
+    if (h.sp) {
+      ignoredSP += h.sp;
+      ignoredTypes.push(h.type);
+    }
   });
 
   const orphanSubs = vis.filter((i) => i.isSubtask && !handledSubs.has(i.key));
@@ -314,7 +326,7 @@ export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[])
     const oSP = orphanSubs.reduce((s, i) => s + (i.sp ?? 0), 0);
     rows.push({
       label: "Subtarefas independentes (pai fora da sprint ou não concluído)",
-      items: `${orphanSubs.length} subtasks`,
+      items: `${orphanSubs.length} subtarefa${orphanSubs.length !== 1 ? "s" : ""}`,
       sp: oSP,
     });
     totalSP += oSP;
@@ -322,7 +334,7 @@ export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[])
 
   const storiesNoSub = vis.filter((i) => isStoryType(i.type) && !isHeader(i));
   const snsSP = storiesNoSub.reduce((s, i) => s + (i.sp ?? 0), 0);
-  rows.push({ label: "Histórias sem subtasks", items: storiesNoSub.length, sp: snsSP });
+  rows.push({ label: "Histórias sem subtarefas", items: storiesNoSub.length, sp: snsSP });
   totalSP += snsSP;
 
   const melh = vis.filter(
@@ -360,7 +372,27 @@ export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[])
   // time — não entra como gap.
   const noSPItems = vis.filter((i) => i.sp == null && !isHeader(i) && i.type !== "Bug");
   const headers = doneParents.length + rollupHeaders.length;
-  return { rows, totalSP, ignoredSP, noSPItems, headers, countable: vis.length - headers };
+  return {
+    rows,
+    totalSP,
+    ignoredSP,
+    ignoredTypes,
+    noSPItems,
+    headers,
+    countable: vis.length - headers,
+  };
+}
+
+const SPRINT_DAY = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "America/Sao_Paulo",
+});
+
+// Fuso fixo: o Jira grava o fim do dia em UTC, que já é o dia seguinte lá.
+export function sprintDateLabel(iso: string | undefined): string {
+  const date = iso ? new Date(iso) : null;
+  return date && !Number.isNaN(date.getTime()) ? SPRINT_DAY.format(date) : "?";
 }
 
 // Carimbo de hora vivo: "há Xmin" muda sozinho e comunica a defasagem de
@@ -375,4 +407,21 @@ export function fmtRelativeTime(ts: number | null): string {
   const h = Math.floor(min / 60);
   const remMin = min % 60;
   return remMin === 0 ? `há ${h}h` : `há ${h}h${remMin}min`;
+}
+
+const EPIC_TYPES = ["Epic", "Épico", "Epico"];
+
+/** "SP do épico", "SP das histórias"…, conforme o que ficou fora da conta. */
+export function ignoredSPLabel(types: string[]): string {
+  const many = types.length > 1;
+  if (types.length > 0 && types.every((t) => EPIC_TYPES.includes(t)))
+    return many ? "SP dos épicos" : "SP do épico";
+  if (types.length > 0 && types.every(isStoryType))
+    return many ? "SP das histórias" : "SP da história";
+  return "SP dos itens com filhas";
+}
+
+export function headersNote(n: number): string {
+  const subject = n === 1 ? "1 item não entra" : `${n} itens não entram`;
+  return `${subject} na conta: quem conta são as filhas`;
 }

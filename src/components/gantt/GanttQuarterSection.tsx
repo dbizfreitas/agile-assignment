@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { Sprint, Team } from "@/lib/board";
+import { foundLabel } from "@/lib/board-results";
 import { idleDevs, todayPosition, type GanttQuarter, type GanttRow } from "@/lib/gantt";
 import {
   GanttRowView,
@@ -16,6 +17,7 @@ export function GanttQuarterSection({
   teams,
   today,
   collapsed,
+  found,
   onToggle,
   onEditSprint,
   selection,
@@ -29,6 +31,8 @@ export function GanttQuarterSection({
   teams: Map<string, Team>;
   today: string;
   collapsed: boolean;
+  /** Resultados da busca ou dos filtros (#260); `null` sem eles. */
+  found: number | null;
   onToggle: () => void;
   onEditSprint: (s: Sprint) => void;
   selection: GanttSelection | null;
@@ -57,6 +61,9 @@ export function GanttQuarterSection({
           <span className="text-xs text-muted-foreground">
             {ddmmyyyy(quarter.start)} – {ddmmyyyy(quarter.end)}
           </span>
+          {collapsed && found ? (
+            <span className="text-xs font-semibold">· {foundLabel(found)}</span>
+          ) : null}
         </button>
       </div>
 

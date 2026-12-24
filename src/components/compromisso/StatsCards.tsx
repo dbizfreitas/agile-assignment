@@ -1,4 +1,5 @@
-import { AlertCircle, CheckCircle2, ListChecks, Sparkles } from "lucide-react";
+import type { ReactNode } from "react";
+import { ExternalLink } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import {
   computeIssueGroups,
@@ -7,19 +8,17 @@ import {
   sprintDoneBound,
   type SprintDataLike,
 } from "@/lib/compromisso/calc";
+import { fmtSP } from "@/lib/compromisso/charts-data";
 import type { IssueResponse } from "@/lib/compromisso/types";
 import { splitDone } from "@/lib/compromisso/summary";
 import { JIRA_BASE } from "@/lib/jira-base";
 import type { CommitmentSummary } from "./CommitmentHeadline";
 import type { ViewMode } from "./CompromissoSidebar";
+import { HelpPopover } from "./HelpPopover";
 
-function openJql(keys: string[]) {
-  const jql = `key in (${keys.join(", ")})`;
-  window.open(
-    `${JIRA_BASE}/issues/?jql=${encodeURIComponent(jql)}`,
-    "_blank",
-    "noopener,noreferrer",
-  );
+function jqlUrl(keys: string[]) {
+  if (!keys.length) return undefined;
+  return `${JIRA_BASE}/issues/?jql=${encodeURIComponent(`key in (${keys.join(", ")})`)}`;
 }
 
 export function StatsCards({
@@ -70,7 +69,7 @@ export function StatsCards({
     doneValue = `${summary.pct}%`;
     doneSub =
       summary.totalSP > 0
-        ? `${summary.doneSP} de ${summary.totalSP} SP`
+        ? `${fmtSP(summary.doneSP)} de ${fmtSP(summary.totalSP)} SP`
         : `${summary.doneItems} de ${summary.totalItems} itens`;
     if (filtered) doneSub += " · sem os filtros";
     doneKeys = commitment.map((i) => i.key);
@@ -81,88 +80,85 @@ export function StatsCards({
       className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${viewMode === "done" ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}
     >
       <StatCard
-        icon={<ListChecks className="size-4 text-blue-500" />}
-        label={
-          viewMode === "done" ? "Total de itens concluídos na sprint" : "Total de itens na sprint"
-        }
+        label={viewMode === "done" ? "Itens concluídos na sprint" : "Itens na sprint"}
         value={vis.length}
-        sub="itens na sprint"
+        sub={filtered ? "com os filtros atuais" : undefined}
       />
       {viewMode === "done" ? (
         <>
           <StatCard
-            icon={<Sparkles className="size-4 text-purple-500" />}
-            label="SPs Compromisso Atendidos"
-            value={commitDoneSP}
-            sub={`${commitDoneItems.length} item${commitDoneItems.length !== 1 ? "s" : ""}`}
-            onClick={
-              commitDoneItems.length ? () => openJql(commitDoneItems.map((i) => i.key)) : undefined
-            }
+            label="SP do compromisso atendidos"
+            value={fmtSP(commitDoneSP)}
+            sub={`${commitDoneItems.length} ite${commitDoneItems.length !== 1 ? "ns" : "m"}`}
+            href={jqlUrl(commitDoneItems.map((i) => i.key))}
           />
           <StatCard
-            icon={<Sparkles className="size-4 text-purple-500" />}
             label="Extras"
-            value={extraDoneSP}
-            sub={`${extraDoneItems.length} item${extraDoneItems.length !== 1 ? "s" : ""}`}
-            onClick={
-              extraDoneItems.length ? () => openJql(extraDoneItems.map((i) => i.key)) : undefined
+            value={fmtSP(extraDoneSP)}
+            sub={`${extraDoneItems.length} ite${extraDoneItems.length !== 1 ? "ns" : "m"}`}
+            href={jqlUrl(extraDoneItems.map((i) => i.key))}
+            help={
+              <HelpPopover label="Extras">
+                <p>SP concluído na sprint sem estar no compromisso.</p>
+                <p className="mt-2">Não entram itens sem SP, nem o SP já contado em outro item.</p>
+              </HelpPopover>
             }
           />
         </>
       ) : (
-        <StatCard
-          icon={<Sparkles className="size-4 text-purple-500" />}
-          label="SP Total"
-          value={sp}
-          sub={`${doneSP} SP concluídos`}
-        />
+        <StatCard label="SP total" value={fmtSP(sp)} sub={`${fmtSP(doneSP)} SP concluídos`} />
       )}
+      <StatCard label={doneLabel} value={doneValue} sub={doneSub} href={jqlUrl(doneKeys ?? [])} />
       <StatCard
-        icon={<CheckCircle2 className="size-4 text-green-500" />}
-        label={doneLabel}
-        value={doneValue}
-        sub={doneSub}
-        onClick={doneKeys?.length ? () => openJql(doneKeys!) : undefined}
-      />
-      <StatCard
-        icon={<AlertCircle className="size-4 text-amber-500" />}
         label="Sem SP"
         value={noSPItems.length}
         sub={
           noSPItems.length === 0
             ? "todos estimados ✓"
-            : `${noSPItems.length} iten${noSPItems.length !== 1 ? "s" : ""} sem estimativa`
+            : `${noSPItems.length} ite${noSPItems.length !== 1 ? "ns" : "m"} sem estimativa`
         }
-        onClick={noSPItems.length ? () => openJql(noSPItems.map((i) => i.key)) : undefined}
+        href={jqlUrl(noSPItems.map((i) => i.key))}
       />
     </div>
   );
 }
 
 function StatCard({
-  icon,
   label,
   value,
   sub,
-  onClick,
+  href,
+  help,
 }: {
-  icon: React.ReactNode;
   label: string;
   value: string | number;
-  sub: string;
-  onClick?: (() => void) | undefined;
+  sub?: string | undefined;
+  href?: string | undefined;
+  help?: ReactNode;
 }) {
   return (
     <Card
-      className={`flex flex-col gap-2 p-4 ${onClick ? "cursor-pointer transition-colors hover:bg-accent" : ""}`}
-      onClick={onClick}
+      className={`relative flex flex-col gap-2 p-4 ${href ? "transition-colors hover:bg-accent" : ""}`}
     >
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-muted-foreground">{label}</span>
-        {icon}
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1">
+          <span className="text-xs font-medium text-muted-foreground">{label}</span>
+          {/* Acima do link, e fora dele: controle não vai dentro de controle. */}
+          {help ? <span className="relative z-10 -my-1 flex">{help}</span> : null}
+        </span>
+        {href ? <ExternalLink className="size-4 text-muted-foreground" aria-hidden /> : null}
       </div>
       <span className="text-2xl font-semibold">{value}</span>
-      <span className="text-[11px] text-muted-foreground">{sub}</span>
+      {sub ? <span className="text-xs text-muted-foreground">{sub}</span> : null}
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`${label}: ${value}. Abrir no Jira`}
+          className="absolute inset-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+      ) : null}
     </Card>
   );
 }

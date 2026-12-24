@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { JiraProjectKey } from "@/lib/projects";
+import { drawOrder } from "@/lib/retrospectivas/participants";
 import type { RetroParticipant } from "./use-retro-participants";
 
 // SQLSTATE customizados das RPCs do sorteio (mesmo padrão de src/lib/admin-errors.ts).
@@ -29,6 +30,12 @@ const DISCARD_CHANCE = 0.6;
 
 export type RouletteApi = {
   drawn: ReadonlySet<string>;
+  // E-mail → 1º, 2º…, só de quem ainda é participante.
+  order: ReadonlyMap<string, number>;
+  // Do estado do sorteio; `failed` só quando não há dado nenhum.
+  loading: boolean;
+  failed: boolean;
+  retry(): void;
   skipped: ReadonlySet<string>;
   lastWinner: string | null;
   highlight: string | null;
@@ -72,6 +79,8 @@ function pickRandom(pool: readonly string[]): string | undefined {
 export function useRoulette(
   participants: readonly RetroParticipant[],
   project: JiraProjectKey,
+  /** A gravação de ausentar ou devolver esta pessoa falhou. */
+  onMoveFailed?: (email: string) => void,
 ): RouletteApi {
   const qc = useQueryClient();
   const [highlight, setHighlight] = useState<string | null>(null);
@@ -125,6 +134,8 @@ export function useRoulette(
         .from("retro_roulette_state")
         .select("drawn_emails, skipped_emails, last_winner_email")
         .eq("jira_project", project)
+        // Como na lista de participantes (#207).
+        .retry(false)
         .maybeSingle();
       if (error) throw error;
       // O estado do projeto nasce sob demanda, no primeiro uso das RPCs:
@@ -136,6 +147,12 @@ export function useRoulette(
         lastWinnerEmail: data.last_winner_email,
       };
     },
+    // Os outros computadores acompanham a reunião (#203); o Realtime exigiria
+    // migration. O giro em andamento segue protegido por `before`, e reveal()
+    // cancela a consulta em voo ao invalidar. Sem dado nenhum não repete:
+    // cada tentativa trocaria a tela de erro pela de carregamento.
+    refetchInterval: (q) => (q.state.data === undefined ? false : 5000),
+    refetchIntervalInBackground: false,
   });
 
   // Trocar de projeto no meio de um giro não leva "Sorteando…" nem destaque
@@ -145,6 +162,11 @@ export function useRoulette(
   const drawn = useMemo(() => new Set(shown?.drawnEmails ?? []), [shown?.drawnEmails]);
   const skipped = useMemo(() => new Set(shown?.skippedEmails ?? []), [shown?.skippedEmails]);
   const lastWinner = spinning ? null : (shown?.lastWinnerEmail ?? null);
+
+  const order = useMemo(
+    () => drawOrder(participants, shown?.drawnEmails ?? []),
+    [participants, shown?.drawnEmails],
+  );
 
   const available = useMemo(
     () =>
@@ -164,6 +186,12 @@ export function useRoulette(
     },
   });
 
+  // Na mutação e não no `mutate()`: este só avisa a última chamada.
+  const onMoveError = (error: unknown, email: string) => {
+    onMoveFailed?.(email);
+    toast.error(rouletteErrorMessage(error));
+  };
+
   const skipMutation = useMutation({
     mutationFn: async (email: string) => {
       const { error } = await supabase.rpc("skip_participant", {
@@ -173,7 +201,7 @@ export function useRoulette(
       if (error) throw error;
     },
     onSuccess: invalidateState,
-    onError: (error) => toast.error(rouletteErrorMessage(error)),
+    onError: onMoveError,
   });
 
   const unskipMutation = useMutation({
@@ -185,7 +213,7 @@ export function useRoulette(
       if (error) throw error;
     },
     onSuccess: invalidateState,
-    onError: (error) => toast.error(rouletteErrorMessage(error)),
+    onError: onMoveError,
   });
 
   const unmarkMutation = useMutation({
@@ -197,7 +225,7 @@ export function useRoulette(
       if (error) throw error;
     },
     onSuccess: invalidateState,
-    onError: (error) => toast.error(rouletteErrorMessage(error)),
+    onError: onMoveError,
   });
 
   const resetMutation = useMutation({
@@ -292,6 +320,10 @@ export function useRoulette(
 
   return {
     drawn,
+    order,
+    loading: stateQ.isPending,
+    failed: stateQ.isLoadingError,
+    retry: () => void stateQ.refetch(),
     skipped,
     lastWinner,
     highlight: spinning ? highlight : null,

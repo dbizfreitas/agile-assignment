@@ -28,6 +28,7 @@ import { TeamColorSwatches } from "@/components/TeamPickerControls";
 import { useCategoriesQuery } from "@/hooks/use-board-queries";
 import { demandasPhrase, tipoInfo, type Allocation } from "@/lib/board";
 import { boardErrorMessage } from "@/lib/board-errors";
+import { useDiscardGuard } from "@/hooks/use-discard-guard";
 import { CATEGORY_COLORS, type AllocationCategory } from "@/lib/categories";
 import type { JiraProjectKey } from "@/lib/projects";
 
@@ -53,6 +54,8 @@ export function CategoriesDialog({
   const [editing, setEditing] = useState<string | null>(null); // id, ou "__new__"
   const [draftName, setDraftName] = useState("");
   const [draftColor, setDraftColor] = useState(CATEGORY_COLORS[0]!);
+  // Como o formulário abriu, para saber se há o que perder.
+  const [initial, setInitial] = useState({ name: "", color: CATEGORY_COLORS[0]! });
   // Só o id: se outra sessão excluir a categoria, a confirmação fecha sozinha.
   const [removingId, setRemovingId] = useState<string | null>(null);
   const removing = categories.find((c) => c.id === removingId) ?? null;
@@ -67,16 +70,20 @@ export function CategoriesDialog({
     setDraftColor(CATEGORY_COLORS[0]!);
   }, [open]);
 
+  function openForm(id: string, name: string, color: string) {
+    setEditing(id);
+    setDraftName(name);
+    setDraftColor(color);
+    setInitial({ name, color });
+  }
+
   function startEdit(category: AllocationCategory) {
-    setEditing(category.id);
-    setDraftName(category.name);
-    setDraftColor(category.color);
+    // Outra linha em edição perderia o que foi digitado.
+    guard.requestClose(() => openForm(category.id, category.name, category.color));
   }
 
   function startNew() {
-    setEditing(NEW_CATEGORY);
-    setDraftName("");
-    setDraftColor(CATEGORY_COLORS[categories.length % CATEGORY_COLORS.length]!);
+    openForm(NEW_CATEGORY, "", CATEGORY_COLORS[categories.length % CATEGORY_COLORS.length]!);
   }
 
   // `await` nas invalidações: os botões só liberam com a lista já atualizada.
@@ -136,6 +143,15 @@ export function CategoriesDialog({
     onError: (e: Error) => toast.error(boardErrorMessage(e)),
   });
 
+  const busy = save.isPending || reorder.isPending || remove.isPending;
+  const guard = useDiscardGuard({
+    dirty: editing !== null && (draftName !== initial.name || draftColor !== initial.color),
+    onClose: () => onOpenChange(false),
+  });
+  const close = () => {
+    if (!busy) guard.requestClose();
+  };
+
   function renderForm(key: string) {
     return (
       <div key={key} className="space-y-3 rounded-lg border border-dashed border-grid-line p-3">
@@ -149,7 +165,12 @@ export function CategoriesDialog({
         />
         <TeamColorSwatches value={draftColor} onChange={setDraftColor} colors={CATEGORY_COLORS} />
         <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => guard.requestClose(() => setEditing(null))}
+            disabled={save.isPending}
+          >
             Cancelar
           </Button>
           <Button
@@ -165,144 +186,147 @@ export function CategoriesDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Categorias · {project}</DialogTitle>
-        </DialogHeader>
+    <>
+      <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : close())}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Categorias · {project}</DialogTitle>
+          </DialogHeader>
 
-        <DialogBody className="space-y-2">
-          {categoriesQ.isLoading ? (
-            <p className="text-sm text-muted-foreground">Carregando categorias…</p>
-          ) : !categoriesQ.data ? (
-            <p className="text-sm text-muted-foreground">
-              Não foi possível carregar as categorias. Recarregue a página.
-            </p>
-          ) : categories.length === 0 && editing !== NEW_CATEGORY ? (
-            <p className="text-sm text-muted-foreground">
-              Nenhuma categoria cadastrada no {project} ainda.
-            </p>
-          ) : (
-            categories.map((c, idx) => {
-              if (editing === c.id) return renderForm(c.id);
-              const isDefault = c.tipos.length > 0;
-              return (
-                <div key={c.id} className="flex items-center gap-2 rounded-md px-1 py-1.5">
-                  <span
-                    aria-hidden
-                    className="size-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: c.color }}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm">{c.name}</span>
-                    {isDefault ? (
-                      <span className="block text-xs text-muted-foreground">
-                        Padrão de: {c.tipos.map((t) => tipoInfo(t).label).join(", ")}
-                      </span>
-                    ) : null}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Mover ${c.name} para cima`}
-                    disabled={idx === 0 || reorder.isPending}
-                    onClick={() => reorder.mutate({ id: c.id, dir: "up" })}
-                  >
-                    <ChevronUp className="size-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Mover ${c.name} para baixo`}
-                    disabled={idx === categories.length - 1 || reorder.isPending}
-                    onClick={() => reorder.mutate({ id: c.id, dir: "down" })}
-                  >
-                    <ChevronDown className="size-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Editar ${c.name}`}
-                    onClick={() => startEdit(c)}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
-                  {/* aria-disabled e não `disabled`: o motivo precisa ser
+          <DialogBody className="space-y-2">
+            {categoriesQ.isLoading ? (
+              <p className="text-sm text-muted-foreground">Carregando categorias…</p>
+            ) : !categoriesQ.data ? (
+              <p className="text-sm text-muted-foreground">
+                Não foi possível carregar as categorias. Recarregue a página.
+              </p>
+            ) : categories.length === 0 && editing !== NEW_CATEGORY ? (
+              <p className="text-sm text-muted-foreground">
+                Nenhuma categoria cadastrada no {project} ainda.
+              </p>
+            ) : (
+              categories.map((c, idx) => {
+                if (editing === c.id) return renderForm(c.id);
+                const isDefault = c.tipos.length > 0;
+                return (
+                  <div key={c.id} className="flex items-center gap-2 rounded-md px-1 py-1.5">
+                    <span
+                      aria-hidden
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: c.color }}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm">{c.name}</span>
+                      {isDefault ? (
+                        <span className="block text-xs text-muted-foreground">
+                          Padrão de: {c.tipos.map((t) => tipoInfo(t).label).join(", ")}
+                        </span>
+                      ) : null}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Mover ${c.name} para cima`}
+                      disabled={idx === 0 || reorder.isPending}
+                      onClick={() => reorder.mutate({ id: c.id, dir: "up" })}
+                    >
+                      <ChevronUp className="size-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Mover ${c.name} para baixo`}
+                      disabled={idx === categories.length - 1 || reorder.isPending}
+                      onClick={() => reorder.mutate({ id: c.id, dir: "down" })}
+                    >
+                      <ChevronDown className="size-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Editar ${c.name}`}
+                      onClick={() => startEdit(c)}
+                    >
+                      <Pencil className="size-4" />
+                    </Button>
+                    {/* aria-disabled e não `disabled`: o motivo precisa ser
                       alcançável por foco e hover. */}
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-muted-foreground hover:text-destructive-text aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:text-muted-foreground"
-                        aria-label={`Excluir ${c.name}`}
-                        aria-disabled={isDefault}
-                        onClick={() => {
-                          if (!isDefault) setRemovingId(c.id);
-                        }}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    {isDefault ? (
-                      <TooltipContent>
-                        Categoria padrão de um tipo não pode ser excluída.
-                      </TooltipContent>
-                    ) : null}
-                  </Tooltip>
-                </div>
-              );
-            })
-          )}
-          {editing === NEW_CATEGORY ? renderForm(NEW_CATEGORY) : null}
-        </DialogBody>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-muted-foreground hover:text-destructive-text aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:text-muted-foreground"
+                          aria-label={`Excluir ${c.name}`}
+                          aria-disabled={isDefault}
+                          onClick={() => {
+                            if (!isDefault) setRemovingId(c.id);
+                          }}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      {isDefault ? (
+                        <TooltipContent>
+                          Categoria padrão de um tipo não pode ser excluída.
+                        </TooltipContent>
+                      ) : null}
+                    </Tooltip>
+                  </div>
+                );
+              })
+            )}
+            {editing === NEW_CATEGORY ? renderForm(NEW_CATEGORY) : null}
+          </DialogBody>
 
-        <DialogFooter className="sm:justify-between">
-          {editing === null && categoriesQ.data ? (
-            <Button variant="outline" size="sm" onClick={startNew}>
-              + Nova categoria
+          <DialogFooter className="sm:justify-between">
+            {editing === null && categoriesQ.data ? (
+              <Button variant="outline" size="sm" onClick={startNew}>
+                + Nova categoria
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button variant="outline" onClick={close} disabled={busy}>
+              Fechar
             </Button>
-          ) : (
-            <span />
-          )}
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Fechar
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+          </DialogFooter>
+        </DialogContent>
 
-      <AlertDialog
-        open={removing !== null}
-        onOpenChange={(o) => {
-          if (!o) setRemovingId(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Excluir categoria?</AlertDialogTitle>
-            <AlertDialogDescription>
-              A categoria &quot;{removing?.name}&quot; será excluída.
-              {removingCount > 0
-                ? ` ${demandasPhrase(removingCount)} ${removingCount === 1 ? "volta" : "voltam"} à categoria padrão do tipo.`
-                : ""}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={remove.isPending}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={(event) => {
-                // Sem isto o Radix fecha o diálogo antes de a exclusão responder.
-                event.preventDefault();
-                if (removing) remove.mutate(removing.id);
-              }}
-            >
-              {remove.isPending ? "Excluindo..." : "Excluir"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </Dialog>
+        <AlertDialog
+          open={removing !== null}
+          onOpenChange={(o) => {
+            if (!o) setRemovingId(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Excluir categoria?</AlertDialogTitle>
+              <AlertDialogDescription>
+                A categoria &quot;{removing?.name}&quot; será excluída.
+                {removingCount > 0
+                  ? ` ${demandasPhrase(removingCount)} ${removingCount === 1 ? "volta" : "voltam"} à categoria padrão do tipo.`
+                  : ""}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={remove.isPending}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={(event) => {
+                  // Sem isto o Radix fecha o diálogo antes de a exclusão responder.
+                  event.preventDefault();
+                  if (removing) remove.mutate(removing.id);
+                }}
+              >
+                {remove.isPending ? "Excluindo..." : "Excluir"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </Dialog>
+      {guard.dialog}
+    </>
   );
 }

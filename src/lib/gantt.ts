@@ -38,6 +38,8 @@ export type GanttBar = {
   lane: number;
   continuesBefore: boolean;
   continuesAfter: boolean;
+  /** Cards da demanda inteira, inclusive os de outros trimestres (#261). */
+  run: string[];
 };
 
 export type GanttRow = {
@@ -253,6 +255,7 @@ export function buildRows(
           lane: 0,
           continuesBefore: i > 0,
           continuesAfter: i < chunks.length - 1,
+          run: run.map((item) => item.allocation.id),
         });
       });
     }
@@ -293,6 +296,57 @@ export function buildRows(
     }
   }
   return result;
+}
+
+/** `26.4.2, 26.4.3 e 26.4.4`. */
+export const sprintList = (codes: string[]) =>
+  codes.length > 1 ? `${codes.slice(0, -1).join(", ")} e ${codes[codes.length - 1]}` : codes[0];
+
+/** O que o Gantt diz de uma barra em sprint fora da janela da pessoa (#265). */
+export function barConflict(bar: GanttBar, dev: Dev): string | null {
+  const codes = [
+    ...new Set(
+      bar.segments.filter((s) => !isDevAvailableInSprint(dev, s.sprint)).map((s) => s.sprint.code),
+    ),
+  ];
+  return codes.length ? `Fora da disponibilidade de ${dev.name} em ${sprintList(codes)}` : null;
+}
+
+/** Cards que "aplicar à barra" alcança (#261). */
+export const barSiblingIds = (bar: GanttBar): string[] => bar.run;
+
+/**
+ * Os outros cards da mesma demanda do card aberto e as sprints que ela ocupa;
+ * `null` se ela não passa de uma sprint. As barras saem dos cards de agora, mas
+ * só vale quem ainda é a demanda como o card foi aberto: outra pessoa pode ter
+ * mudado nome, tipo ou categoria de um dos lados.
+ */
+export function demandSiblings(
+  card: Pick<Allocation, "id" | "sprint_id" | "title" | "tipo" | "category_id">,
+  dev: Dev,
+  project: string,
+  sprints: Sprint[],
+  allocations: Allocation[],
+  categoryKey: (a: Pick<Allocation, "tipo" | "category_id">) => string,
+): { ids: string[]; sprints: Sprint[] } | null {
+  const own = allocations.filter((a) => a.dev_id === dev.id && a.jira_project === project);
+  const rows = buildRows(buildQuarters(sprints), [dev], own, categoryKey);
+  const bar = [...rows.values()]
+    .flatMap((list) => list.flatMap((r) => r.bars))
+    .find((b) => b.segments.some((s) => s.allocation.id === card.id));
+  if (!bar) return null;
+  const run = new Set(barSiblingIds(bar));
+  const same = own.filter(
+    (a) =>
+      a.id !== card.id &&
+      run.has(a.id) &&
+      a.tipo === card.tipo &&
+      categoryKey(a) === categoryKey(card) &&
+      normalizeSearchText(a.title) === normalizeSearchText(card.title),
+  );
+  const ids = new Set([card.sprint_id, ...same.map((a) => a.sprint_id)]);
+  if (ids.size < 2) return null;
+  return { ids: same.map((a) => a.id), sprints: sprints.filter((s) => ids.has(s.id)) };
 }
 
 /** Disponíveis em alguma sprint do trimestre e sem card nele. */

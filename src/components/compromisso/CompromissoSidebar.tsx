@@ -83,11 +83,14 @@ export function CompromissoSidebar({
           Sprint
         </div>
         <Select
-          {...(sprintId != null ? { value: String(sprintId) } : {})}
-          onValueChange={(v) => onSprintChange(Number(v))}
+          // Sempre controlado: "" mostra o placeholder.
+          value={sprintId != null ? String(sprintId) : ""}
+          onValueChange={(v) => {
+            if (v) onSprintChange(Number(v));
+          }}
           disabled={sprintsLoading || sprints.length === 0}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label="Sprint">
             {/* Três estados, não dois: "sem nenhuma sprint" era mostrado com o
                 mesmo "Selecione uma sprint…" de quando há o que selecionar —
                 e o combo desabilitado ficava sem explicação nenhuma. */}
@@ -170,7 +173,7 @@ export function CompromissoSidebar({
         >
           <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} /> Atualizar dados
         </Button>
-        <span className="text-center text-[11px] text-muted-foreground">
+        <span className="text-center text-xs text-muted-foreground">
           {lastUpdate ? `Atualizado ${fmtRelativeTime(lastUpdate)}` : ""}
         </span>
       </div>
@@ -203,10 +206,11 @@ function FilterChipGroup({
               type="button"
               aria-pressed={active}
               onClick={() => onToggle(opt)}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+              className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                 active
                   ? "bg-primary/15 text-foreground ring-1 ring-inset ring-primary/40"
-                  : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
+                  : // No escuro `muted` é a cor da barra: o chip sumiria.
+                    "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground dark:bg-card"
               }`}
             >
               {opt}

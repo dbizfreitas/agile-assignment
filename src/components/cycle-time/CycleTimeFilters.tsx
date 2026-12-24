@@ -8,6 +8,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { CycleTimeFilter } from "@/lib/cycle-time/filter";
+import { statusLabel } from "@/lib/cycle-time/labels";
 
 // O Radix não aceita item com valor vazio: "todos" precisa de um sentinela.
 const ALL = "__todos__";
@@ -42,6 +43,7 @@ export function CycleTimeFilters({
         allLabel="Todos os status"
         value={filter.status}
         options={statuses}
+        optionLabel={statusLabel}
         onChange={(status) => onChange({ ...filter, status })}
       />
       <FilterSelect
@@ -65,12 +67,14 @@ function FilterSelect({
   allLabel,
   value,
   options,
+  optionLabel = (option) => option,
   onChange,
 }: {
   label: string;
   allLabel: string;
   value: string | null;
   options: string[];
+  optionLabel?: (option: string) => string;
   onChange: (value: string | null) => void;
 }) {
   return (
@@ -82,7 +86,7 @@ function FilterSelect({
         <SelectItem value={ALL}>{allLabel}</SelectItem>
         {options.map((o) => (
           <SelectItem key={o} value={o}>
-            {o}
+            {optionLabel(o)}
           </SelectItem>
         ))}
       </SelectContent>

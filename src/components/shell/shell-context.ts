@@ -15,6 +15,7 @@ import type { AppRoute } from "./tabs";
  * Contexto e não prop porque `<Outlet/>` não aceita props.
  */
 export type ShellContextValue = {
+  userId: string;
   email: string;
   canEdit: boolean;
   isAdmin: boolean;

@@ -1,10 +1,8 @@
 import { useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
 import { DemandTable } from "@/components/relatorio/DemandTable";
 import { LoadError } from "@/components/LoadError";
+import { ReportHeader } from "@/components/relatorio/ReportHeader";
 import { DataNotices, Message, Notice, PeriodFilters } from "@/components/relatorio/ReportControls";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useReportScope } from "@/hooks/use-report-scope";
 import type { JiraProjectKey } from "@/lib/projects";
@@ -58,13 +56,7 @@ export function DemandasView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface-2 px-4 py-2.5">
-        <Button size="sm" variant="ghost" asChild>
-          <Link to="/alocacoes">
-            <ArrowLeft className="size-4" /> Voltar às Alocações
-          </Link>
-        </Button>
-
+      <ReportHeader current="demandas" search={filters}>
         {range.length > 0 ? (
           <>
             <PeriodFilters scope={scope} onFiltersChange={onFiltersChange} />
@@ -74,7 +66,7 @@ export function DemandasView({
             />
           </>
         ) : null}
-      </div>
+      </ReportHeader>
 
       {/* Sem `padding-top`: o cabeçalho fixo da tabela encosta no topo. */}
       {/* `relative`: sem ele, os textos `sr-only` da tabela alargam a página inteira. */}

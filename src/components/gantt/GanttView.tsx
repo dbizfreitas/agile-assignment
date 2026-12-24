@@ -19,12 +19,14 @@ import {
   type Sprint,
   type Team,
 } from "@/lib/board";
+import { countResults, quarterCollapsed } from "@/lib/board-results";
 import { categoryOf } from "@/lib/categories";
 import {
   buildQuarters,
   buildRows,
   buildTimeline,
   defaultCollapsed,
+  sprintList,
   type GanttBar,
   type GanttQuarter,
   type GanttRow,
@@ -39,13 +41,40 @@ import {
   type AllocationChanges,
   type BarEdit,
 } from "@/lib/gantt-edit";
+import { nextNavItem, type NavKey } from "@/lib/gantt-nav";
 import { todayIso } from "@/lib/relatorio/search";
 import { ContextBar, type PanelSize, type Selected } from "./ContextBar";
 import { GanttLegend } from "./GanttLegend";
 import { GanttQuarterSection } from "./GanttQuarterSection";
 import type { GanttGhost, GanttRowActions } from "./GanttRowView";
+import { focusGridStop, focusNavItem } from "./grid-focus";
 import { DEV_COL_PX, STICKY_TOP_PX, WEEK_MIN_PX } from "./layout";
 import { useBarDrag } from "./use-bar-drag";
+
+const NAV_KEYS: readonly string[] = [
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+];
+
+/** Os itens da grade como estão na tela: trimestre recolhido não tem nenhum. */
+function navItems(container: HTMLElement | null) {
+  return [...(container?.querySelectorAll("[data-dev]") ?? [])].flatMap((line, row) =>
+    [...line.querySelectorAll<HTMLElement>("[data-nav]")]
+      .map((element) => ({
+        element,
+        id: element.dataset["nav"]!,
+        row,
+        from: Number(element.dataset["navFrom"]),
+        to: Number(element.dataset["navTo"]),
+      }))
+      // No empate de coluna, a barra vem antes do que está atrás dela.
+      .sort((a, b) => Number("bar" in b.element.dataset) - Number("bar" in a.element.dataset)),
+  );
+}
 
 /** A barra que contém o primeiro dos cards que ainda existir. */
 function findBar(
@@ -84,16 +113,14 @@ type Confirmation = {
   changes: AllocationChanges;
 };
 
-/** `26.4.2 e 26.4.3`. */
-const sprintList = (codes: string[]) =>
-  codes.length > 1 ? `${codes.slice(0, -1).join(", ")} e ${codes[codes.length - 1]}` : codes[0];
-
 export function GanttView({
   sprints,
   devs,
   teams,
   allocations,
   year,
+  term,
+  filtering,
   history,
   onEditSprint,
   ...actions
@@ -105,6 +132,10 @@ export function GanttView({
   allocations: Allocation[];
   /** Ano do trimestre; `null` = todos. */
   year: number | null;
+  /** Termo da busca, normalizado: abre os trimestres com resultado (#260). */
+  term: string;
+  /** Há busca ou filtro: o trimestre recolhido diz quantos achou. */
+  filtering: boolean;
   history: AllocationHistory;
   onEditSprint: (s: Sprint) => void;
 } & GanttRowActions) {
@@ -123,8 +154,36 @@ export function GanttView({
   // Só o que a pessoa abriu ou fechou; o resto segue o padrão.
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const collapsedByDefault = defaultCollapsed(allQuarters, today);
+  // Termo em que a pessoa fechou o trimestre.
+  const [closedAt, setClosedAt] = useState<ReadonlyMap<string, string>>(new Map());
+  const visibleIds = new Set(devs.map((d) => d.id));
+  const found = new Map(
+    (filtering ? quarters : []).map((q) => {
+      const ids = new Set(q.sprints.map((s) => s.sprint.id));
+      const cards = allocations.filter((a) => ids.has(a.sprint_id) && visibleIds.has(a.dev_id));
+      return [q.key, countResults(cards, actions.matches)];
+    }),
+  );
   const isCollapsed = (key: string) =>
-    toggled.get(key) ?? (year == null && collapsedByDefault.has(key));
+    quarterCollapsed(
+      toggled.get(key) ?? (year == null && collapsedByDefault.has(key)),
+      term,
+      found.get(key) ?? 0,
+      closedAt.get(key),
+    );
+  // Sem busca não há o que lembrar: repetir a mesma busca reabre o trimestre.
+  useEffect(() => {
+    if (!term) setClosedAt((prev) => (prev.size ? new Map() : prev));
+  }, [term]);
+  const setCollapsed = (key: string, collapsed: boolean) => {
+    setToggled((prev) => new Map(prev).set(key, collapsed));
+    setClosedAt((prev) => {
+      const next = new Map(prev);
+      if (collapsed && term) next.set(key, term);
+      else next.delete(key);
+      return next;
+    });
+  };
 
   // A seleção segue os cards, não a barra: o id dela muda quando eles andam.
   const [selection, setSelection] = useState<{ ids: string[]; active: string } | null>(null);
@@ -146,6 +205,52 @@ export function GanttView({
   }, []);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // A grade tem uma só parada de Tab (#269). O atual pode sumir (barra movida,
+  // trimestre recolhido, pessoa oculta): aí a parada vai à primeira barra.
+  const navId = useRef<string | null>(null);
+  const syncTabStop = () => {
+    const items = navItems(scrollRef.current);
+    const stop =
+      items.find((i) => i.id === navId.current) ??
+      items.find((i) => "bar" in i.element.dataset) ??
+      items[0];
+    for (const item of items) item.element.tabIndex = item === stop ? 0 : -1;
+  };
+  useLayoutEffect(syncTabStop);
+  // Ocultar leva junto o botão clicado: o foco vai à parada da grade.
+  const hiding = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!hiding.current || devs.some((d) => d.id === hiding.current)) return;
+    hiding.current = null;
+    if (document.activeElement === document.body) focusGridStop();
+  });
+  const { onHideDev } = actions;
+  const hideDev =
+    onHideDev &&
+    ((id: string) => {
+      hiding.current = id;
+      onHideDev(id);
+    });
+  const makeCurrent = (target: EventTarget) => {
+    const id = (target as Element).closest<HTMLElement>("[data-nav]")?.dataset["nav"];
+    if (!id) return;
+    navId.current = id;
+    syncTabStop();
+  };
+  // Só com o foco num item: fora da grade, as setas continuam rolando a tela.
+  const moveFocus = (e: React.KeyboardEvent) => {
+    // Com um gesto aberto (teclado ou arraste), o foco fica na barra.
+    if (editing || !NAV_KEYS.includes(e.key) || e.defaultPrevented) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const from = (e.target as Element).closest<HTMLElement>("[data-nav]");
+    if (!from) return;
+    e.preventDefault();
+    const items = navItems(scrollRef.current);
+    const next = nextNavItem(items, from.dataset["nav"]!, e.key as NavKey);
+    focusNavItem(items.find((i) => i.id === next)?.element);
+  };
+
   const timeline = useMemo(() => buildTimeline(sprints), [sprints]);
   const weeks = useMemo(() => timeline.sprints.flatMap((s) => sprintWeeks(s.sprint)), [timeline]);
   const columns = useMemo(() => {
@@ -208,7 +313,9 @@ export function GanttView({
   // O destino pode estar num trimestre recolhido.
   const hiddenKey = selected && isCollapsed(selected.quarter.key) ? selected.quarter.key : null;
   useLayoutEffect(() => {
-    if (hiddenKey && refocus.current) setToggled((prev) => new Map(prev).set(hiddenKey, false));
+    if (hiddenKey && refocus.current) setCollapsed(hiddenKey, false);
+    // Só reage ao trimestre escondido; `setCollapsed` muda a cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hiddenKey]);
   useLayoutEffect(() => {
     if (refocus.current && selected && document.activeElement === document.body) focusBar();
@@ -291,6 +398,11 @@ export function GanttView({
         if (editing || !history.canUndo) return;
         take();
         undo();
+        return;
+      }
+      // Com um gesto aberto, o foco fica na barra e a grade não rola para as pontas.
+      if (editing && (e.key === "Home" || e.key === "End")) {
+        take();
         return;
       }
       if (editing?.source !== "teclado" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -438,14 +550,22 @@ export function GanttView({
     <div className="flex h-full min-h-0 flex-col gap-2">
       <GanttLegend categories={categories} />
       <p id="gantt-keys" className="sr-only">
+        Setas, Home e End percorrem a grade.{" "}
         {actions.canEdit ? "M move a demanda e R redimensiona. " : null}D abre os detalhes.
       </p>
       <div className="relative min-h-0 flex-1">
         <div
           ref={scrollRef}
+          id="grade"
           className="h-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
           style={{ scrollPaddingBottom: covered }}
-          onClickCapture={holdForDoubleClick}
+          onClickCapture={(e) => {
+            holdForDoubleClick(e);
+            // Nem todo navegador foca o botão clicado. Clique barrado pelo painel não conta.
+            if (!e.defaultPrevented) makeCurrent(e.target);
+          }}
+          onFocusCapture={(e) => makeCurrent(e.target)}
+          onKeyDown={moveFocus}
           onDoubleClickCapture={swallow}
           // Sem arraste nem troca de foco pelo que está escondido sob o painel.
           onPointerDownCapture={(e) => throughPanel(e) && e.stopPropagation()}
@@ -472,9 +592,8 @@ export function GanttView({
                   teams={teamById}
                   today={today}
                   collapsed={isCollapsed(q.key) && !(typed && touched.length > 0)}
-                  onToggle={() =>
-                    setToggled((prev) => new Map(prev).set(q.key, !isCollapsed(q.key)))
-                  }
+                  found={found.get(q.key) ?? null}
+                  onToggle={() => setCollapsed(q.key, !isCollapsed(q.key))}
                   onEditSprint={onEditSprint}
                   selection={
                     selected && {
@@ -505,6 +624,7 @@ export function GanttView({
                       : null
                   }
                   {...actions}
+                  onHideDev={hideDev}
                   onEditAllocation={(a: Allocation) => {
                     setEditing(null);
                     actions.onEditAllocation(a);

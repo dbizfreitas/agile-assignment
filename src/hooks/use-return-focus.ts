@@ -25,7 +25,7 @@ if (typeof document !== "undefined") {
 // foco devolvido por programa: o Chromium o marca depois de uma tecla (Esc).
 const GIVEN_BACK = "data-focus-given-back";
 
-function giveFocusBack(target: HTMLElement, options?: FocusOptions) {
+export function giveFocusBack(target: HTMLElement, options?: FocusOptions) {
   target.setAttribute(GIVEN_BACK, "");
   target.focus(options);
   target.removeAttribute(GIVEN_BACK);

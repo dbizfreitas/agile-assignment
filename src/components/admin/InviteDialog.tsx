@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Copy, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { generateInviteLink } from "@/integrations/supabase/admin-fns";
 import { adminErrorMessage } from "@/lib/admin-errors";
+import { copyText } from "@/lib/clipboard";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, type AppRole } from "@/lib/admin";
 import type { AppRoute } from "@/components/shell/tabs";
 import { ErrorText } from "@/components/ErrorText";
+import { CopyLinkField } from "./CopyLinkField";
 import { RouteChips } from "./RouteChips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,13 +30,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+const DEFAULT_ROLE: AppRole = "viewer";
 const DEFAULT_ROUTES: AppRoute[] = ["alocacoes"];
 
 export function InviteDialog() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<AppRole>("editor");
+  const [role, setRole] = useState<AppRole>(DEFAULT_ROLE);
   const [routes, setRoutes] = useState<AppRoute[]>(DEFAULT_ROUTES);
   const [link, setLink] = useState<string | null>(null);
 
@@ -82,21 +85,18 @@ export function InviteDialog() {
 
   function reset() {
     setEmail("");
-    setRole("editor");
+    setRole(DEFAULT_ROLE);
     setRoutes(DEFAULT_ROUTES);
     setLink(null);
-  }
-
-  async function copy() {
-    if (!link) return;
-    await navigator.clipboard.writeText(link);
-    toast.success("Link copiado");
   }
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
+        // Fechado no meio da gravação, o link chegaria depois do `reset` e
+        // apareceria no convite da próxima pessoa.
+        if (!o && invite.isPending) return;
         setOpen(o);
         if (!o) reset();
       }}
@@ -111,25 +111,13 @@ export function InviteDialog() {
           <DialogTitle>Convidar pessoa</DialogTitle>
           <DialogDescription>
             O convite vale por 7 dias. O link pode expirar antes, em geral em 24 horas: nesse caso,
-            gere outro em Novo link, na lista de usuários.
+            gere outro em Gerar link, na lista de usuários.
           </DialogDescription>
         </DialogHeader>
 
         {link ? (
           <div className="space-y-3">
-            <Label htmlFor="invite-link">Link de convite</Label>
-            <div className="flex gap-2">
-              <Input id="invite-link" readOnly value={link} className="font-mono text-xs" />
-              <Button
-                type="button"
-                variant="secondary"
-                aria-label="Copiar link de convite"
-                title="Copiar link de convite"
-                onClick={copy}
-              >
-                <Copy className="size-4" />
-              </Button>
-            </div>
+            <CopyLinkField id="invite-link" label="Link de convite" link={link} />
             <Button type="button" variant="ghost" className="w-full" onClick={reset}>
               Convidar outra pessoa
             </Button>
@@ -157,14 +145,15 @@ export function InviteDialog() {
               <Label htmlFor="invite-role">Papel</Label>
               <Select value={role} onValueChange={(v) => setRole(v as AppRole)}>
                 <SelectTrigger id="invite-role">
-                  <SelectValue />
+                  {/* Só o nome: a descrição fica na lista. */}
+                  <SelectValue>{ROLE_LABELS[role]}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {(Object.keys(ROLE_LABELS) as AppRole[]).map((r) => (
                     <SelectItem key={r} value={r}>
                       <span className="flex flex-col">
                         <span>{ROLE_LABELS[r]}</span>
-                        <span className="text-[10px] text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           {ROLE_DESCRIPTIONS[r]}
                         </span>
                       </span>
@@ -174,8 +163,10 @@ export function InviteDialog() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Guias liberadas</Label>
-              <RouteChips label="Guias liberadas" value={routes} onChange={setRoutes} />
+              <span id="invite-routes-label" className="block text-sm font-medium leading-none">
+                Guias liberadas
+              </span>
+              <RouteChips labelledBy="invite-routes-label" value={routes} onChange={setRoutes} />
               {routes.length === 0 ? (
                 <ErrorText className="text-xs">Escolha ao menos uma guia.</ErrorText>
               ) : null}

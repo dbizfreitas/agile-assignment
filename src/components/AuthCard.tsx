@@ -3,9 +3,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { toast } from "sonner";
 import { LayoutGrid } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ErrorText } from "@/components/ErrorText";
+import { authErrorMessage } from "@/lib/auth-errors";
 import {
   AZURE_RETURN_KEY,
   AZURE_STATE_KEY,
@@ -28,9 +29,12 @@ export function AuthCard() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [msBusy, setMsBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const errorId = error ? "login-error" : undefined;
 
   function microsoft() {
     setMsBusy(true);
+    setError(null);
     const state = crypto.randomUUID();
     sessionStorage.setItem(AZURE_STATE_KEY, state);
     sessionStorage.setItem(AZURE_RETURN_KEY, window.location.pathname + window.location.search);
@@ -40,11 +44,12 @@ export function AuthCard() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
+    setError(null);
     try {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Não foi possível entrar");
+      setError(authErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -89,9 +94,14 @@ export function AuthCard() {
             <Input
               id="email"
               type="email"
+              autoComplete="username"
               required
+              aria-describedby={errorId}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setError(null);
+              }}
               placeholder="voce@empresa.com"
             />
           </div>
@@ -100,13 +110,26 @@ export function AuthCard() {
             <Input
               id="password"
               type="password"
+              autoComplete="current-password"
               required
               minLength={6}
+              aria-describedby={errorId}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setError(null);
+              }}
               placeholder="••••••••"
             />
+            <p className="text-xs text-muted-foreground">
+              Esqueceu a senha? Peça um novo link de acesso a um administrador da plataforma.
+            </p>
           </div>
+          {error ? (
+            <ErrorText id={errorId} role="alert">
+              {error}
+            </ErrorText>
+          ) : null}
           <Button type="submit" className="w-full" disabled={busy}>
             Entrar
           </Button>

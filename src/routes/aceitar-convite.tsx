@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { LayoutGrid } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ErrorText } from "@/components/ErrorText";
+import { authErrorMessage } from "@/lib/auth-errors";
 
 export const Route = createFileRoute("/aceitar-convite")({
   ssr: false,
@@ -24,17 +26,20 @@ function AcceptInvite() {
   const { session, loading } = useSession();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const errorId = error ? "invite-error" : undefined;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
+    setError(null);
     try {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
       toast.success("Senha definida. Bem-vindo!");
       await navigate({ to: "/" });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Não foi possível definir a senha");
+      setError(authErrorMessage(err, "Não foi possível definir a senha. Tente de novo."));
     } finally {
       setBusy(false);
     }
@@ -56,6 +61,9 @@ function AcceptInvite() {
           <p className="mt-2 text-sm text-muted-foreground">
             Peça um novo link ao administrador da plataforma.
           </p>
+          <Button className="mt-6 w-full" asChild>
+            <Link to="/">Ir para o login</Link>
+          </Button>
         </div>
       </div>
     );
@@ -78,18 +86,38 @@ function AcceptInvite() {
         </div>
 
         <form onSubmit={submit} className="space-y-4">
+          {/* Sem este campo o gerenciador de senhas não sabe de quem é a senha nova. */}
+          <input
+            type="email"
+            autoComplete="username"
+            value={session.user.email ?? ""}
+            readOnly
+            tabIndex={-1}
+            aria-hidden
+            className="sr-only"
+          />
           <div className="space-y-1.5">
             <Label htmlFor="password">Nova senha</Label>
             <Input
               id="password"
               type="password"
+              autoComplete="new-password"
               required
               minLength={8}
+              aria-describedby={errorId}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setError(null);
+              }}
               placeholder="mínimo de 8 caracteres"
             />
           </div>
+          {error ? (
+            <ErrorText id={errorId} role="alert">
+              {error}
+            </ErrorText>
+          ) : null}
           <Button type="submit" className="w-full" disabled={busy}>
             {busy ? "Salvando..." : "Entrar na plataforma"}
           </Button>

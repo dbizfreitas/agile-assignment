@@ -1,13 +1,12 @@
 /**
  * Visibilidade das pessoas nas Alocações (#124): o usuário pode ocultar um time
- * inteiro ou pessoas avulsas. É preferência de visualização, só do navegador
- * (localStorage, por projeto) — não vai para o banco nem para a URL.
+ * inteiro ou pessoas avulsas. Vive na URL (`ocultos`, #139), para um link
+ * mostrar o mesmo a todos; o navegador guarda uma cópia por projeto, usada só
+ * ao abrir sem parâmetros. Não vai para o banco.
  *
- * Tudo aqui é função pura e imutável; o estado e a persistência ficam em
- * `useBoardVisibility`. IDs que não existem mais (time ou pessoa apagados)
- * simplesmente não casam com nada, então não é preciso limpá-los.
+ * Tudo aqui é função pura e imutável.
  */
-import type { Dev } from "@/lib/board";
+import type { Dev, Team } from "@/lib/board";
 
 export type BoardVisibility = {
   /** IDs dos times ocultos (todas as pessoas do time somem). */
@@ -37,6 +36,36 @@ export function parseVisibility(raw: string | null): BoardVisibility {
   } catch {
     return { ...EMPTY };
   }
+}
+
+const PIECE = /^([tp]):([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+
+export function encodeVisibility(vis: BoardVisibility): string | undefined {
+  const pieces = [...vis.teams.map((id) => `t:${id}`), ...vis.devs.map((id) => `p:${id}`)];
+  return pieces.length > 0 ? pieces.join(",") : undefined;
+}
+
+export function decodeVisibility(raw: string | undefined): BoardVisibility {
+  const vis: BoardVisibility = { teams: [], devs: [] };
+  for (const piece of raw?.split(",") ?? []) {
+    const [, kind, id] = PIECE.exec(piece) ?? [];
+    if (id) vis[kind!.toLowerCase() === "t" ? "teams" : "devs"].push(id);
+  }
+  return vis;
+}
+
+/** Tira times e pessoas que não existem mais, para não contar como ocultos. */
+export function pruneVisibility(
+  vis: BoardVisibility,
+  teams: Pick<Team, "id">[],
+  devs: Pick<Dev, "id">[],
+): BoardVisibility {
+  const teamIds = new Set(teams.map((t) => t.id));
+  const devIds = new Set(devs.map((d) => d.id));
+  return {
+    teams: vis.teams.filter((id) => teamIds.has(id)),
+    devs: vis.devs.filter((id) => devIds.has(id)),
+  };
 }
 
 /** A pessoa some se o time dela ou ela própria estiver oculta. */

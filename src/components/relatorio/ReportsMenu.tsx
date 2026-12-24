@@ -1,5 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { ChartNoAxesColumn, ChevronDown, History, LayoutList, Users } from "lucide-react";
+import {
+  ChartNoAxesColumn,
+  ChevronDown,
+  History,
+  LayoutList,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -7,6 +14,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { REPORTS, type ReportId } from "@/lib/relatorio/switch";
+
+const ICONS: Record<ReportId, LucideIcon> = {
+  demandas: LayoutList,
+  pessoas: Users,
+  relatorio: History,
+};
 
 /** Acesso aos relatórios, no fim da barra das Alocações. */
 export function ReportsMenu() {
@@ -18,21 +32,16 @@ export function ReportsMenu() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem asChild>
-          <Link to="/alocacoes/demandas">
-            <LayoutList /> Por demanda
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link to="/alocacoes/pessoas">
-            <Users /> Por pessoa
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link to="/alocacoes/relatorio">
-            <History /> Mudanças na sprint
-          </Link>
-        </DropdownMenuItem>
+        {REPORTS.map((report) => {
+          const Icon = ICONS[report.id];
+          return (
+            <DropdownMenuItem key={report.id} asChild>
+              <Link to={report.to}>
+                <Icon /> {report.label}
+              </Link>
+            </DropdownMenuItem>
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -369,6 +369,40 @@ export function weekBadge(a: Pick<Allocation, "week_start" | "week_end">): strin
 }
 
 /**
+ * Nome acessível do card do Quadro: o que a cor e os ícones dizem, em texto
+ * (#150, #266, #141). `category` só quando escolhida no card.
+ */
+export function cardName(
+  a: Pick<Allocation, "title" | "tipo" | "status" | "week_start" | "week_end">,
+  category: string | null,
+  dimmed = false,
+): string {
+  const end = a.week_end ?? a.week_start;
+  const parts = [
+    tipoInfo(a.tipo).label,
+    a.title,
+    hasSpecStatus(a.tipo) ? statusInfo(a.status).label : null,
+    category ? `categoria ${category}` : null,
+    a.week_start == null
+      ? null
+      : end === a.week_start
+        ? `semana ${a.week_start}`
+        : `semanas ${a.week_start} a ${end}`,
+  ];
+  return parts.filter(Boolean).join(", ") + (dimmed ? " (fora do filtro)" : "");
+}
+
+/** Descrição acessível do card: o que só o mouse alcança no cartão flutuante. */
+export function cardDescription(a: Pick<Allocation, "tickets" | "notes">): string | null {
+  const keys = a.tickets.map((t) => t.key).filter(Boolean);
+  const parts = [
+    keys.length > 0 ? `Tickets: ${keys.join(", ")}` : null,
+    a.notes ? `Observações: ${a.notes}` : null,
+  ].filter(Boolean);
+  return parts.join(". ") || null;
+}
+
+/**
  * Ordem dos cards na célula (#91): semana inicial (sem semana por último),
  * depois semana final efetiva (a que termina antes vem primeiro) e por fim a
  * ordem manual (`position`).
@@ -416,4 +450,20 @@ export function sameWeeks(
 /** "1 demanda" / "N demandas", usado nos avisos de exclusão dos diálogos. */
 export function demandasPhrase(n: number) {
   return n === 1 ? "1 demanda" : `${n} demandas`;
+}
+
+/** Busca, tipo e status das Alocações, iguais no Gantt e no Quadro. */
+export function matchesBoardFilters(
+  a: Allocation,
+  f: { status?: AllocationStatus | undefined; tipo?: AllocationTipo | undefined; term: string },
+): boolean {
+  // Férias não tem status e nunca some por ele (#142): o SM precisa ver a ausência.
+  if (f.status && hasSpecStatus(a.tipo) && a.status !== f.status) return false;
+  if (f.tipo && a.tipo !== f.tipo) return false;
+  const term = normalizeSearchText(f.term);
+  return (
+    !term ||
+    normalizeSearchText(a.title).includes(term) ||
+    a.tickets.some((t) => normalizeSearchText(t.key).includes(term))
+  );
 }

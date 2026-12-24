@@ -1,13 +1,10 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { HomeRedirect } from "@/components/HomeRedirect";
 
 /**
- * `/` deixou de renderizar Alocações diretamente e passou a redirecionar para
- * `/alocacoes`. Fica como alias: `admin.tsx` ("Voltar para Alocações"),
- * `aceitar-convite.tsx` (pós-convite) e o 404 do `__root.tsx` apontam para `/`
- * e continuam funcionando sem alteração.
+ * `/` não tem tela própria: leva cada pessoa à guia inicial dela. É para onde
+ * apontam o `admin`, o pós-convite, o pós-login e as telas de erro e 404.
  */
 export const Route = createFileRoute("/_shell/")({
-  beforeLoad: () => {
-    throw redirect({ to: "/alocacoes" });
-  },
+  component: HomeRedirect,
 });

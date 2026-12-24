@@ -7,18 +7,23 @@ export function RouteChips({
   onChange,
   disabled = false,
   label,
+  labelledBy,
 }: {
   value: AppRoute[];
   onChange: (next: AppRoute[]) => void;
   disabled?: boolean;
-  label: string;
-}) {
+} & (
+  | { label: string; labelledBy?: never }
+  /** Id do rótulo visível. */
+  | { labelledBy: string; label?: never }
+)) {
   return (
     <ToggleGroup
       type="multiple"
       size="sm"
       className="flex-wrap justify-start"
       aria-label={label}
+      aria-labelledby={labelledBy}
       value={value}
       disabled={disabled}
       onValueChange={(next) => onChange(next as AppRoute[])}

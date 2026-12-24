@@ -1,10 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Dialog,
   DialogBody,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -20,6 +22,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ErrorText } from "@/components/ErrorText";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useDiscardGuard } from "@/hooks/use-discard-guard";
+import { ddmm } from "@/components/gantt/layout";
 import { TIPO_ICON } from "@/components/gantt/category";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Copy, Plus, Trash2, ExternalLink } from "lucide-react";
 import {
   STATUS_LIST,
   TIPO_LIST,
@@ -44,6 +50,7 @@ import {
   type AllocationStatus,
   type AllocationTicket,
   type AllocationTipo,
+  type Dev,
   type Sprint,
 } from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
@@ -69,9 +76,41 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 const NO_WEEK = "none";
 const DEFAULT_CATEGORY = "default";
 
+/** Só as linhas preenchidas, como vão para o banco. */
+const normalizedTickets = (list: AllocationTicket[]) =>
+  list
+    .filter((t) => t.key.trim() || t.url?.trim())
+    .map((t) => ({ key: t.key.trim().toUpperCase(), url: t.url?.trim() || null }));
+
+type FormValues = {
+  title: string;
+  tickets: AllocationTicket[];
+  status: AllocationStatus;
+  tipo: AllocationTipo;
+  notes: string;
+  categoryId: string | null;
+  weekStart: number | null;
+  weekEnd: number | null;
+};
+
+/** Valores como seriam gravados, para saber se há o que descartar (#262). */
+const formKey = (v: FormValues) =>
+  JSON.stringify([
+    v.title.trim(),
+    normalizedTickets(v.tickets),
+    v.status,
+    v.tipo,
+    v.notes.trim(),
+    v.categoryId,
+    v.weekStart,
+    v.weekStart == null ? null : (v.weekEnd ?? v.weekStart),
+  ]);
+
 export function AllocationDialog({
   draft,
   sprint,
+  dev,
+  siblings,
   project,
   onOpenChange,
   onReplicate,
@@ -81,6 +120,9 @@ export function AllocationDialog({
   draft: AllocationDraft | null;
   /** Sprint do draft (#91): dela vêm as semanas oferecidas. `null` sem draft. */
   sprint: Sprint | null;
+  dev: Dev | null;
+  /** Barra de várias sprints (#261): os outros cards dela e as sprints todas. */
+  siblings: { ids: string[]; sprints: Sprint[] } | null;
   /** Obrigatório no insert; o cartão nasce no projeto da tela. */
   project: JiraProjectKey;
   onOpenChange: (open: boolean) => void;
@@ -105,6 +147,17 @@ export function AllocationDialog({
   // que está no banco.
   const categories = useCategoriesQuery(project).data;
   const knownCategory = categories?.find((c) => c.id === categoryId) ?? null;
+  const [applyToBar, setApplyToBar] = useState(false);
+  // Congelados na 1ª gravação com a caixa marcada: gravados os irmãos, uma falha
+  // no card editado faria eles deixarem de casar com o card como foi aberto, e a
+  // nova tentativa partiria a demanda.
+  const [frozen, setFrozen] = useState<typeof siblings>(null);
+  const siblingsSaved = useRef(false);
+  const demand = frozen ?? siblings;
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  // Os valores com que o formulário abriu, já com as semanas cortadas: abrir e
+  // fechar um card de sprint encurtada não é mudança.
+  const [initial, setInitial] = useState("");
   const [confirming, setConfirming] = useState(false);
   const ticketsListRef = useRef<HTMLDivElement>(null);
   const prevTicketsCount = useRef(0);
@@ -124,12 +177,10 @@ export function AllocationDialog({
     // Trocar/fechar o draft nunca deve deixar a confirmação de exclusão aberta.
     setConfirming(false);
     if (!draft) return;
-    setTitle(draft.title ?? "");
-    setTickets(draft.tickets ?? []);
-    setStatus(draft.status ?? "nao_especificada");
-    setTipo(draft.tipo ?? "planejado");
-    setNotes(draft.notes ?? "");
-    setCategoryId(draft.category_id ?? null);
+    setApplyToBar(false);
+    setFrozen(null);
+    siblingsSaved.current = false;
+    setDetailsOpen(!!(draft.tickets?.length || draft.notes || draft.category_id));
     // Sprint editada depois pode ter menos semanas que o card guarda: exibe o
     // valor já cortado (salvar grava o cortado).
     const weeks = sprint
@@ -138,8 +189,25 @@ export function AllocationDialog({
           sprint,
         )
       : { week_start: draft.week_start ?? null, week_end: draft.week_end ?? null };
-    setWeekStart(weeks.week_start);
-    setWeekEnd(weeks.week_start == null ? null : (weeks.week_end ?? weeks.week_start));
+    const values: FormValues = {
+      title: draft.title ?? "",
+      tickets: draft.tickets ?? [],
+      status: draft.status ?? "nao_especificada",
+      tipo: draft.tipo ?? "planejado",
+      notes: draft.notes ?? "",
+      categoryId: draft.category_id ?? null,
+      weekStart: weeks.week_start,
+      weekEnd: weeks.week_start == null ? null : (weeks.week_end ?? weeks.week_start),
+    };
+    setTitle(values.title);
+    setTickets(values.tickets);
+    setStatus(values.status);
+    setTipo(values.tipo);
+    setNotes(values.notes);
+    setCategoryId(values.categoryId);
+    setWeekStart(values.weekStart);
+    setWeekEnd(values.weekEnd);
+    setInitial(formKey(values));
     // Evita que o carregamento inicial dos tickets do draft seja lido como
     // "linha adicionada" pelo efeito de auto-scroll abaixo (abrir uma demanda
     // com vários tickets já deve mostrar do topo, não pular pro último).
@@ -281,9 +349,7 @@ export function AllocationDialog({
       // no Gantt ou o card no Quadro — o diálogo nunca as altera.
       const payload = {
         title: title.trim(),
-        tickets: tickets
-          .filter((t) => t.key.trim() || t.url?.trim())
-          .map((t) => ({ key: t.key.trim().toUpperCase(), url: t.url?.trim() || null })),
+        tickets: normalizedTickets(tickets),
         status,
         tipo,
         notes: notes.trim() || null,
@@ -297,6 +363,19 @@ export function AllocationDialog({
         categoryId != null && !knownCategory && categoryId === draft.category_id;
       const category =
         categories && !untouchedUnknown ? { category_id: knownCategory?.id ?? null } : {};
+      // Primeiro os irmãos da barra (#261): se o card editado falhar depois, ele
+      // ainda está na tela para tentar de novo.
+      if (draft.id && applyToBar && demand && demand.ids.length > 0) {
+        setFrozen(demand);
+        const others = await supabase
+          .from("allocations")
+          .update({ title: payload.title, tipo, ...category })
+          .in("id", demand.ids)
+          .eq("dev_id", draft.dev_id)
+          .eq("jira_project", project);
+        if (others.error) throw others.error;
+        siblingsSaved.current = true;
+      }
       const res = draft.id
         ? await supabase
             .from("allocations")
@@ -315,32 +394,22 @@ export function AllocationDialog({
       qc.invalidateQueries({ queryKey: ["board", "allocations"] });
       onOpenChange(false);
     },
-    onError: (e: Error) => toast.error(boardErrorMessage(e, "allocation")),
+    onError: (e: Error) => {
+      const message = boardErrorMessage(e, "allocation");
+      const others = siblingsSaved.current && demand ? demand.sprints.length - 1 : 0;
+      toast.error(
+        others === 0
+          ? message
+          : `${message} ${others === 1 ? "A outra sprint já foi gravada" : `As outras ${others} sprints já foram gravadas`}: salve de novo para completar.`,
+      );
+      // Os irmãos podem ter sido gravados antes da falha.
+      qc.invalidateQueries({ queryKey: ["board", "allocations"] });
+    },
   });
 
-  // Formulário "sujo" = estado local diverge do draft do banco, usando a
-  // MESMA normalização do payload de `save` (trim, uppercase na key, url
-  // vazia -> null) — sem isso, espaço digitado e apagado marcaria sujo à toa.
-  const normalizedTickets = (list: AllocationTicket[]) =>
-    list
-      .filter((t) => t.key.trim() || t.url?.trim())
-      .map((t) => ({ key: t.key.trim().toUpperCase(), url: t.url?.trim() || null }));
-
-  const isDirty = (() => {
-    if (!draft) return false;
-    if (title.trim() !== (draft.title ?? "").trim()) return true;
-    if (status !== (draft.status ?? "nao_especificada")) return true;
-    if (tipo !== (draft.tipo ?? "planejado")) return true;
-    if ((notes.trim() || null) !== (draft.notes ?? null)) return true;
-    if (categoryId !== (draft.category_id ?? null)) return true;
-    if (weekStart !== (draft.week_start ?? null)) return true;
-    if (weekStart != null && (weekEnd ?? weekStart) !== (draft.week_end ?? draft.week_start))
-      return true;
-    const a = normalizedTickets(tickets);
-    const b = normalizedTickets(draft.tickets ?? []);
-    if (a.length !== b.length) return true;
-    return a.some((t, i) => t.key !== b[i]!.key || t.url !== b[i]!.url);
-  })();
+  const isDirty =
+    !!draft &&
+    formKey({ title, tickets, status, tipo, notes, categoryId, weekStart, weekEnd }) !== initial;
 
   // Link e chave inválidos bloqueiam o Salvar (issues #51 e #52); o erro
   // aparece na própria linha. Só a regra do link existe no banco (CHECK
@@ -367,6 +436,8 @@ export function AllocationDialog({
   // problema REAL (pode estar fora da área visível de `max-h-32`) e foca o
   // campo inválido.
   const revealFirstTicketProblem = () => {
+    // Fechado, o campo nem existe: abre antes de rolar e focar.
+    flushSync(() => setDetailsOpen(true));
     const index = tickets.findIndex(
       (t) => ticketUrlProblem(t.url) !== null || ticketKeyProblem(t) !== null,
     );
@@ -415,15 +486,70 @@ export function AllocationDialog({
     onError: (e: Error) => toast.error(boardErrorMessage(e, "allocation")),
   });
 
+  const busy = save.isPending || remove.isPending;
+  const savedOthers = siblingsSaved.current && demand ? demand.sprints.length - 1 : 0;
+  const guard = useDiscardGuard({
+    dirty: isDirty,
+    onClose: () => onOpenChange(false),
+    description:
+      savedOthers > 0 && sprint
+        ? `${savedOthers === 1 ? "A outra sprint já foi gravada" : `As outras ${savedOthers} sprints já foram gravadas`}. O que falta na ${sprint.code} não foi salvo.`
+        : undefined,
+  });
+  const close = () => {
+    if (!busy) guard.requestClose();
+  };
+
+  const weeksSummary =
+    weekStart == null
+      ? null
+      : (weekEnd ?? weekStart) === weekStart
+        ? `Semana ${weekStart}`
+        : `Semanas ${weekStart}–${weekEnd}`;
+  const ticketCount = normalizedTickets(tickets).length;
+  const detailsSummary = [
+    knownCategory?.name,
+    weeksSummary,
+    ticketCount ? `${ticketCount} ${ticketCount === 1 ? "ticket" : "tickets"}` : null,
+    notes.trim() ? "com observações" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <>
-      <Dialog open={!!draft} onOpenChange={onOpenChange}>
+      <Dialog open={!!draft} onOpenChange={(o) => (o ? onOpenChange(o) : close())}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{draft?.id ? "Editar demanda" : "Nova demanda"}</DialogTitle>
+            {dev && sprint ? (
+              <DialogDescription>
+                {dev.name} · {sprint.code} · {ddmm(sprint.start_date)} a {ddmm(sprint.end_date)}
+              </DialogDescription>
+            ) : null}
           </DialogHeader>
 
           <DialogBody className="space-y-4">
+            {demand && sprint ? (
+              <div className="space-y-2 rounded-md border border-border bg-surface-2 p-3 text-sm">
+                <p>
+                  {applyToBar
+                    ? `Nome, tipo e categoria valem para as ${demand.sprints.length} sprints; o resto, só para a ${sprint.code}.`
+                    : `Esta edição vale só para a ${sprint.code}.`}
+                </p>
+                <div className="flex items-start gap-2">
+                  <Checkbox
+                    id="alloc-apply-bar"
+                    checked={applyToBar}
+                    onCheckedChange={(v) => setApplyToBar(v === true)}
+                    className="mt-0.5"
+                  />
+                  <Label htmlFor="alloc-apply-bar" className="font-normal leading-snug">
+                    Aplicar nome, tipo e categoria às {demand.sprints.length} sprints desta demanda
+                  </Label>
+                </div>
+              </div>
+            ) : null}
             <div className="space-y-1.5">
               <Label htmlFor="title">Demanda</Label>
               <Input
@@ -483,241 +609,276 @@ export function AllocationDialog({
               </div>
             </div>
 
-            {categories ? (
-              <div className="space-y-1.5">
-                <Label htmlFor="alloc-category">Categoria</Label>
-                <Select
-                  value={knownCategory?.id ?? DEFAULT_CATEGORY}
-                  onValueChange={(v) => setCategoryId(v === DEFAULT_CATEGORY ? null : v)}
-                >
-                  <SelectTrigger id="alloc-category">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={DEFAULT_CATEGORY}>
-                      Padrão do tipo ({defaultCategory(tipo, categories).name})
-                    </SelectItem>
-                    {categories.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        <span className="flex items-center gap-2">
-                          <span
-                            className="size-2 rounded-full"
-                            style={{ backgroundColor: c.color }}
-                          />
-                          {c.name}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
-
-            {weeks.length > 0 ? (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="alloc-week-start">Semana inicial</Label>
-                  <Select
-                    value={weekStart == null ? NO_WEEK : String(weekStart)}
-                    onValueChange={onWeekStartChange}
-                  >
-                    <SelectTrigger id="alloc-week-start">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NO_WEEK}>Sem semana</SelectItem>
-                      {weeks.map((w) => (
-                        <SelectItem key={w.number} value={String(w.number)}>
-                          {weekLabel(w)}
+            <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
+              <CollapsibleTrigger className="group flex min-h-8 w-full cursor-pointer flex-wrap items-center gap-x-2 rounded-sm text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <ChevronRight
+                  aria-hidden
+                  className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-90"
+                />
+                Mais detalhes
+                {!detailsOpen && detailsSummary ? (
+                  <span className="font-normal text-muted-foreground">{detailsSummary}</span>
+                ) : null}
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-4 pt-3">
+                {categories ? (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="alloc-category">Categoria</Label>
+                    <Select
+                      value={knownCategory?.id ?? DEFAULT_CATEGORY}
+                      onValueChange={(v) => setCategoryId(v === DEFAULT_CATEGORY ? null : v)}
+                    >
+                      <SelectTrigger id="alloc-category">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={DEFAULT_CATEGORY}>
+                          Padrão do tipo ({defaultCategory(tipo, categories).name})
                         </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="alloc-week-end">Semana final</Label>
-                  {/* Sem inicial não há o que terminar: desabilita. Só lista
-                      semanas >= inicial (final nunca antes da inicial). */}
-                  <Select
-                    value={weekStart == null ? "" : String(weekEnd ?? weekStart)}
-                    onValueChange={(v) => setWeekEnd(Number(v))}
-                    disabled={weekStart == null}
-                  >
-                    <SelectTrigger id="alloc-week-end">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {weeks
-                        .filter((w) => weekStart != null && w.number >= weekStart)
-                        .map((w) => (
-                          <SelectItem key={w.number} value={String(w.number)}>
-                            {weekLabel(w)}
+                        {categories.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            <span className="flex items-center gap-2">
+                              <span
+                                className="size-2 rounded-full"
+                                style={{ backgroundColor: c.color }}
+                              />
+                              {c.name}
+                            </span>
                           </SelectItem>
                         ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            ) : null}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : null}
 
-            <div className="space-y-1.5">
-              <Label>Tickets</Label>
-              <div className="space-y-2">
-                {/* max-h-32 ≈ 3 linhas (h-9 cada + gap-2) — a 4ª em diante rola só
+                {weeks.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="alloc-week-start">Semana inicial</Label>
+                      <Select
+                        value={weekStart == null ? NO_WEEK : String(weekStart)}
+                        onValueChange={onWeekStartChange}
+                      >
+                        <SelectTrigger id="alloc-week-start">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NO_WEEK}>Sem semana</SelectItem>
+                          {weeks.map((w) => (
+                            <SelectItem key={w.number} value={String(w.number)}>
+                              {weekLabel(w)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="alloc-week-end">Semana final</Label>
+                      {/* Sem inicial não há o que terminar: desabilita. Só lista
+                      semanas >= inicial (final nunca antes da inicial). */}
+                      <Select
+                        value={weekStart == null ? "" : String(weekEnd ?? weekStart)}
+                        onValueChange={(v) => setWeekEnd(Number(v))}
+                        disabled={weekStart == null}
+                      >
+                        <SelectTrigger id="alloc-week-end">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {weeks
+                            .filter((w) => weekStart != null && w.number >= weekStart)
+                            .map((w) => (
+                              <SelectItem key={w.number} value={String(w.number)}>
+                                {weekLabel(w)}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="space-y-1.5">
+                  <Label>Tickets</Label>
+                  <div className="space-y-2">
+                    {/* max-h-32 ≈ 3 linhas (h-9 cada + gap-2) — a 4ª em diante rola só
                   aqui dentro, sem esticar o diálogo inteiro. Auto-rola para o
                   fim ao adicionar linha, para a mais nova ficar sempre visível. */}
-                <div ref={ticketsListRef} className="max-h-32 space-y-2 overflow-y-auto pr-1">
-                  {tickets.map((t, i) => {
-                    const linked = ticketKeyMismatch(t);
-                    const typed = t.key.trim().toUpperCase();
-                    const shownUrlProblem = shownUrlProblemAt(t, i);
-                    const keyProblem = ticketKeyProblem(t);
-                    const otherProject = ticketProjectMismatch(t, project);
-                    // Ids das mensagens, ligados aos inputs por aria-describedby
-                    // (issue #70). Sem role="alert": o erro de chave aparece a
-                    // cada tecla e viraria ruído no leitor de tela; o foco no
-                    // input inválido (revealFirstTicketProblem) já faz o leitor
-                    // ler a descrição.
-                    const keyErrId = `${idPrefix}-ticket-${i}-key`;
-                    const projectWarnId = `${idPrefix}-ticket-${i}-project`;
-                    const urlErrId = `${idPrefix}-ticket-${i}-url`;
-                    const linkedWarnId = `${idPrefix}-ticket-${i}-linked`;
-                    const keyDescribedBy =
-                      [keyProblem ? keyErrId : null, otherProject ? projectWarnId : null]
-                        .filter(Boolean)
-                        .join(" ") || undefined;
-                    const urlDescribedBy =
-                      [shownUrlProblem ? urlErrId : null, linked ? linkedWarnId : null]
-                        .filter(Boolean)
-                        .join(" ") || undefined;
-                    return (
-                      <div
-                        key={i}
-                        className="space-y-1"
-                        ref={(el) => {
-                          ticketRowRefs.current[i] = el;
-                        }}
-                      >
-                        <div className="flex gap-2">
-                          <div className="grid flex-1 grid-cols-2 gap-2">
-                            <Input
-                              value={t.key}
-                              onChange={(e) => handleTicketKeyChange(i, e.target.value)}
-                              onPaste={(e) => handleTicketPaste(i, "key", e)}
-                              placeholder="PIM-7862"
-                              aria-label="Chave do ticket"
-                              aria-invalid={keyProblem ? true : undefined}
-                              aria-describedby={keyDescribedBy}
-                              data-field="key"
-                            />
-                            <Input
-                              value={t.url ?? ""}
-                              onChange={(e) => handleTicketUrlChange(i, e.target.value)}
-                              onPaste={(e) => handleTicketPaste(i, "url", e)}
-                              onFocus={() => setFocusedUrlIndex(i)}
-                              onBlur={() => setFocusedUrlIndex(null)}
-                              placeholder="https://..."
-                              aria-label="Link do ticket"
-                              aria-invalid={shownUrlProblem ? true : undefined}
-                              aria-describedby={urlDescribedBy}
-                              data-field="url"
-                            />
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="text-muted-foreground hover:text-destructive-text"
-                            onClick={() => removeTicketRow(i)}
+                    <div ref={ticketsListRef} className="max-h-32 space-y-2 overflow-y-auto pr-1">
+                      {tickets.map((t, i) => {
+                        const linked = ticketKeyMismatch(t);
+                        const typed = t.key.trim().toUpperCase();
+                        const shownUrlProblem = shownUrlProblemAt(t, i);
+                        const keyProblem = ticketKeyProblem(t);
+                        const otherProject = ticketProjectMismatch(t, project);
+                        // Ids das mensagens, ligados aos inputs por aria-describedby
+                        // (issue #70). Sem role="alert": o erro de chave aparece a
+                        // cada tecla e viraria ruído no leitor de tela; o foco no
+                        // input inválido (revealFirstTicketProblem) já faz o leitor
+                        // ler a descrição.
+                        const keyErrId = `${idPrefix}-ticket-${i}-key`;
+                        const projectWarnId = `${idPrefix}-ticket-${i}-project`;
+                        const urlErrId = `${idPrefix}-ticket-${i}-url`;
+                        const linkedWarnId = `${idPrefix}-ticket-${i}-linked`;
+                        const keyDescribedBy =
+                          [keyProblem ? keyErrId : null, otherProject ? projectWarnId : null]
+                            .filter(Boolean)
+                            .join(" ") || undefined;
+                        const urlDescribedBy =
+                          [shownUrlProblem ? urlErrId : null, linked ? linkedWarnId : null]
+                            .filter(Boolean)
+                            .join(" ") || undefined;
+                        return (
+                          <div
+                            key={i}
+                            className="space-y-1"
+                            ref={(el) => {
+                              ticketRowRefs.current[i] = el;
+                            }}
                           >
-                            <Trash2 className="size-4" />
-                          </Button>
-                        </div>
-                        {keyProblem ? (
-                          <ErrorText id={keyErrId}>
-                            "{t.key.trim()}" não é uma chave Jira (ex.: {project}-123). Corrija a
-                            chave ou remova a linha.
-                          </ErrorText>
-                        ) : null}
-                        {otherProject ? (
-                          <p
-                            id={projectWarnId}
-                            className="text-xs text-amber-600 dark:text-amber-400"
-                          >
-                            {normalizeJiraKey(t.key)} é do projeto {otherProject}, não do {project}.
-                          </p>
-                        ) : null}
-                        {shownUrlProblem === "esquema" ? (
-                          <ErrorText id={urlErrId}>
-                            O link precisa começar com http:// ou https://.
-                          </ErrorText>
-                        ) : null}
-                        {shownUrlProblem === "varios" ? (
-                          <ErrorText id={urlErrId}>
-                            <div className="flex flex-wrap items-center gap-x-2">
-                              <span>Há mais de um link neste campo.</span>
+                            <div className="flex gap-2">
+                              <div className="grid flex-1 grid-cols-2 gap-2">
+                                <Input
+                                  value={t.key}
+                                  onChange={(e) => handleTicketKeyChange(i, e.target.value)}
+                                  onPaste={(e) => handleTicketPaste(i, "key", e)}
+                                  placeholder="PIM-7862"
+                                  aria-label="Chave do ticket"
+                                  aria-invalid={keyProblem ? true : undefined}
+                                  aria-describedby={keyDescribedBy}
+                                  data-field="key"
+                                />
+                                <Input
+                                  value={t.url ?? ""}
+                                  onChange={(e) => handleTicketUrlChange(i, e.target.value)}
+                                  onPaste={(e) => handleTicketPaste(i, "url", e)}
+                                  onFocus={() => setFocusedUrlIndex(i)}
+                                  onBlur={() => setFocusedUrlIndex(null)}
+                                  placeholder="https://..."
+                                  aria-label="Link do ticket"
+                                  aria-invalid={shownUrlProblem ? true : undefined}
+                                  aria-describedby={urlDescribedBy}
+                                  data-field="url"
+                                />
+                              </div>
+                              {t.url?.trim() && ticketUrlProblem(t.url) === null ? (
+                                <a
+                                  href={t.url.trim()}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  aria-label={`Abrir ${t.key.trim() || "ticket"}`}
+                                  title={`Abrir ${t.key.trim() || "ticket"}`}
+                                  className="flex size-6 shrink-0 items-center justify-center self-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  <ExternalLink aria-hidden className="size-4" />
+                                </a>
+                              ) : null}
                               <Button
-                                variant="link"
-                                size="sm"
-                                className="h-auto p-0 text-xs"
-                                onClick={() =>
-                                  setTicketAt(i, { key: t.key, url: firstTicketUrl(t.url ?? "") })
+                                variant="ghost"
+                                size="icon"
+                                aria-label={
+                                  typed
+                                    ? `Remover ticket ${typed}`
+                                    : `Remover ticket da linha ${i + 1}`
                                 }
+                                className="text-muted-foreground hover:text-destructive-text"
+                                onClick={() => removeTicketRow(i)}
                               >
-                                Manter só o primeiro
+                                <Trash2 className="size-4" />
                               </Button>
                             </div>
-                          </ErrorText>
-                        ) : null}
-                        {linked ? (
-                          <p
-                            id={linkedWarnId}
-                            className="flex flex-wrap items-center gap-x-2 text-xs text-amber-600 dark:text-amber-400"
-                          >
-                            <span>
-                              O link aponta para {linked}, não para {typed}.
-                            </span>
-                            <Button
-                              variant="link"
-                              size="sm"
-                              className="h-auto p-0 text-xs"
-                              onClick={() => setTicketAt(i, { key: linked, url: t.url })}
-                            >
-                              Usar {linked}
-                            </Button>
-                            {normalizeJiraKey(typed) ? (
-                              <Button
-                                variant="link"
-                                size="sm"
-                                className="h-auto p-0 text-xs"
-                                onClick={() =>
-                                  setTicketAt(i, { key: typed, url: jiraUrlFor(typed) })
-                                }
-                              >
-                                Trocar link para {typed}
-                              </Button>
+                            {keyProblem ? (
+                              <ErrorText id={keyErrId}>
+                                "{t.key.trim()}" não é uma chave Jira (ex.: {project}-123). Corrija
+                                a chave ou remova a linha.
+                              </ErrorText>
                             ) : null}
-                          </p>
-                        ) : null}
-                      </div>
-                    );
-                  })}
+                            {otherProject ? (
+                              <p
+                                id={projectWarnId}
+                                className="text-xs text-amber-600 dark:text-amber-400"
+                              >
+                                {normalizeJiraKey(t.key)} é do projeto {otherProject}, não do{" "}
+                                {project}.
+                              </p>
+                            ) : null}
+                            {shownUrlProblem === "esquema" ? (
+                              <ErrorText id={urlErrId}>
+                                O link precisa começar com http:// ou https://.
+                              </ErrorText>
+                            ) : null}
+                            {shownUrlProblem === "varios" ? (
+                              <ErrorText id={urlErrId}>
+                                <div className="flex flex-wrap items-center gap-x-2">
+                                  <span>Há mais de um link neste campo.</span>
+                                  <Button
+                                    variant="link"
+                                    size="sm"
+                                    className="h-auto p-0 text-xs"
+                                    onClick={() =>
+                                      setTicketAt(i, {
+                                        key: t.key,
+                                        url: firstTicketUrl(t.url ?? ""),
+                                      })
+                                    }
+                                  >
+                                    Manter só o primeiro
+                                  </Button>
+                                </div>
+                              </ErrorText>
+                            ) : null}
+                            {linked ? (
+                              <p
+                                id={linkedWarnId}
+                                className="flex flex-wrap items-center gap-x-2 text-xs text-amber-600 dark:text-amber-400"
+                              >
+                                <span>
+                                  O link aponta para {linked}, não para {typed}.
+                                </span>
+                                <Button
+                                  variant="link"
+                                  size="sm"
+                                  className="h-auto p-0 text-xs"
+                                  onClick={() => setTicketAt(i, { key: linked, url: t.url })}
+                                >
+                                  Usar {linked}
+                                </Button>
+                                {normalizeJiraKey(typed) ? (
+                                  <Button
+                                    variant="link"
+                                    size="sm"
+                                    className="h-auto p-0 text-xs"
+                                    onClick={() =>
+                                      setTicketAt(i, { key: typed, url: jiraUrlFor(typed) })
+                                    }
+                                  >
+                                    Trocar link para {typed}
+                                  </Button>
+                                ) : null}
+                              </p>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <Button variant="outline" size="sm" onClick={addTicketRow}>
+                      <Plus className="size-3.5" /> Ticket
+                    </Button>
+                  </div>
                 </div>
-                <Button variant="outline" size="sm" onClick={addTicketRow}>
-                  <Plus className="size-3.5" /> Ticket
-                </Button>
-              </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="nt">Observações</Label>
-              <Textarea
-                id="nt"
-                rows={3}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Contexto, dependências, riscos..."
-              />
-            </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="nt">Observações</Label>
+                  <Textarea
+                    id="nt"
+                    rows={3}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Contexto, dependências, riscos..."
+                  />
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
           </DialogBody>
 
           <DialogFooter className="sm:justify-between">
@@ -767,7 +928,7 @@ export function AllocationDialog({
                   ) : null}
                 </Tooltip>
               ) : null}
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
+              <Button variant="outline" onClick={close} disabled={busy}>
                 Cancelar
               </Button>
               <Tooltip>
@@ -798,6 +959,8 @@ export function AllocationDialog({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {guard.dialog}
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>

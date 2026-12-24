@@ -1,16 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
+import { JiraError } from "@/components/JiraError";
+import { jiraErrorInfo } from "@/lib/jira-errors";
 import { Button } from "@/components/ui/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getJiraIssues, getJiraSprint, getJiraSprints } from "@/integrations/jira/server-fns";
 import {
+  commitmentLabelFor,
   computeContabilizados,
   getCountedCommitment,
   isDoneInSprint,
   isRejected,
   sprintDoneBound,
 } from "@/lib/compromisso/calc";
+import { keepAvailable, restorableAssignees, assigneeName } from "@/lib/compromisso/filters";
 import { computeCommitmentSummary } from "@/lib/compromisso/summary";
 import type { IssueResponse, SprintResponse } from "@/lib/compromisso/types";
 import { useShell } from "@/components/shell/shell-context";
@@ -38,6 +42,10 @@ export function CompromissoView() {
   const [statusSel, setStatusSel] = useState<Set<string>>(new Set());
   const [assigneeSel, setAssigneeSel] = useState<Set<string>>(new Set());
   const [showRejected, setShowRejected] = useState(false);
+  const [restoredAssignee, setRestoredAssignee] = useState(false);
+  // Depois que a pessoa mexe nos filtros, o aviso de restauração não volta.
+  const touchedFilters = useRef(false);
+  const touchedAssignee = useRef(false);
   const [lastUpdate, setLastUpdate] = useState<number | null>(null);
   const [, setTick] = useState(0);
 
@@ -53,6 +61,9 @@ export function CompromissoView() {
     setStatusSel(new Set());
     setAssigneeSel(new Set());
     setShowRejected(false);
+    setRestoredAssignee(false);
+    touchedFilters.current = false;
+    touchedAssignee.current = false;
   }, [project]);
 
   useEffect(() => {
@@ -91,7 +102,11 @@ export function CompromissoView() {
   }, []);
 
   const sprintData = sprintQ.data;
-  const issues = useMemo(() => issuesQ.data ?? [], [issuesQ.data]);
+  // Traduzido aqui, uma vez: chips, tabela, resumo e gráfico leem o mesmo nome.
+  const issues = useMemo(
+    () => (issuesQ.data ?? []).map((i) => ({ ...i, assignee: assigneeName(i.assignee) })),
+    [issuesQ.data],
+  );
 
   // `issues` (tudo) só serve para reconhecer cabeçalhos; o que entra na conta é
   // `counted`.
@@ -114,20 +129,56 @@ export function CompromissoView() {
   // Filtro de responsável persiste por projeto (não por sprint) — quem você
   // costuma filtrar tende a se repetir sprint a sprint.
   useEffect(() => {
-    if (!project || assigneeSel.size > 0 || assigneeOptions.length === 0) return;
+    if (!project || assigneeOptions.length === 0) return;
     try {
       const saved: string[] = JSON.parse(
         localStorage.getItem(`compromissoAssignee:${project}`) ?? "[]",
       );
-      const restored = saved.filter((a) => assigneeOptions.includes(a));
-      if (restored.length) setAssigneeSel(new Set(restored));
+      const restored = restorableAssignees(
+        assigneeSel,
+        saved,
+        assigneeOptions,
+        touchedAssignee.current,
+      );
+      if (restored.length) {
+        setAssigneeSel(new Set(restored));
+        setRestoredAssignee(!touchedFilters.current);
+      }
     } catch {
       // ignore
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project, assigneeOptions.join("|")]);
 
+  // Nenhum filtro fica ativo sem chip para desligar (outra sprint, rejeitadas
+  // ocultas). Só com os itens carregados, e sem gravar: o salvo continua lá.
+  useEffect(() => {
+    if (!issuesQ.data) return;
+    setStatusSel((prev) => keepAvailable(prev, statusOptions));
+    setAssigneeSel((prev) => keepAvailable(prev, assigneeOptions));
+  }, [issuesQ.data, statusOptions, assigneeOptions]);
+
+  function markTouched() {
+    touchedFilters.current = true;
+    setRestoredAssignee(false);
+  }
+
+  function clearFilters() {
+    markTouched();
+    setStatusSel(new Set());
+    // Sem responsável selecionado, o salvo não faz parte do que está sendo limpo.
+    if (assigneeSel.size === 0) return;
+    touchedAssignee.current = true;
+    setAssigneeSel(new Set());
+    try {
+      localStorage.removeItem(`compromissoAssignee:${project}`);
+    } catch {
+      // ignore
+    }
+  }
+
   function toggleStatus(s: string) {
+    markTouched();
     setStatusSel((prev) => {
       const next = new Set(prev);
       if (next.has(s)) next.delete(s);
@@ -137,6 +188,8 @@ export function CompromissoView() {
   }
 
   function toggleAssignee(a: string) {
+    markTouched();
+    touchedAssignee.current = true;
     setAssigneeSel((prev) => {
       const next = new Set(prev);
       if (next.has(a)) next.delete(a);
@@ -148,18 +201,6 @@ export function CompromissoView() {
       }
       return next;
     });
-  }
-
-  // Ao ocultar, um filtro que só as rejeitadas atendiam ficaria ativo sem chip
-  // para desligar. Não grava no localStorage: o filtro salvo continua lá.
-  function toggleRejected() {
-    if (showRejected) {
-      const kept = issues.filter((i) => !isRejected(i.status));
-      const assignees = new Set(kept.map((i) => i.assignee));
-      setStatusSel((prev) => new Set([...prev].filter((s) => !isRejected(s))));
-      setAssigneeSel((prev) => new Set([...prev].filter((a) => assignees.has(a))));
-    }
-    setShowRejected(!showRejected);
   }
 
   const vis = useMemo(() => {
@@ -214,7 +255,15 @@ export function CompromissoView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sprintData?.state, sprintId]);
 
+  const queries = [sprintsQ, sprintQ, issuesQ];
+  const failed = queries.filter((q) => q.isError);
   const loadError = issuesQ.error ?? sprintQ.error ?? sprintsQ.error;
+  const retrying = failed.some((q) => q.isFetching);
+  const retry = () => failed.forEach((q) => void q.refetch());
+  // Falha só na atualização não apaga o que já está na tela.
+  const hasData = sprintData != null && issuesQ.data != null;
+  const dataAt = Math.min(sprintQ.dataUpdatedAt, issuesQ.dataUpdatedAt);
+  const loading = sprintsQ.isLoading || issuesQ.isLoading || sprintQ.isLoading;
 
   return (
     // `min-h-0 flex-1` em vez de `h-screen`: quem ocupa a viewport é a casca.
@@ -239,12 +288,26 @@ export function CompromissoView() {
 
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
         <main className="flex-1 space-y-4 p-4">
-          {loadError ? (
-            <ErrorText className="justify-center py-20 text-sm">
-              {loadError instanceof Error ? loadError.message : "Erro ao carregar dados do Jira."}
+          {loadError && hasData ? (
+            <ErrorText role="status" className="flex-wrap items-center text-sm">
+              <span className="mr-2">
+                Não foi possível atualizar: {jiraErrorInfo(loadError).title}.{" "}
+                {jiraErrorInfo(loadError).hint} Os dados são de{" "}
+                {new Date(dataAt).toLocaleTimeString("pt-BR", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+                .
+              </span>
+              <Button size="sm" variant="outline" onClick={retry} disabled={retrying}>
+                Tentar novamente
+              </Button>
             </ErrorText>
-          ) : issuesQ.isLoading || sprintQ.isLoading ? (
+          ) : null}
+          {loading ? (
             <p className="py-20 text-center text-sm text-muted-foreground">Carregando sprint…</p>
+          ) : loadError && !hasData ? (
+            <JiraError error={loadError} onRetry={retry} retrying={retrying} />
           ) : !sprintData ? (
             <p className="py-20 text-center text-sm text-muted-foreground">
               Selecione uma sprint na barra lateral.
@@ -258,11 +321,14 @@ export function CompromissoView() {
               doneSP={doneSP}
               rejectedCount={rejectedCount}
               showRejected={showRejected}
-              onToggleRejected={toggleRejected}
+              onToggleRejected={() => setShowRejected((v) => !v)}
               viewMode={viewMode}
               singleStatus={singleStatus}
               showReviewer={showReviewer}
-              filtered={statusSel.size > 0 || assigneeSel.size > 0}
+              statusSel={statusSel}
+              assigneeSel={assigneeSel}
+              restoredAssignee={restoredAssignee}
+              onClearFilters={clearFilters}
             />
           )}
         </main>
@@ -283,7 +349,10 @@ function CompromissoContent({
   viewMode,
   singleStatus,
   showReviewer,
-  filtered,
+  statusSel,
+  assigneeSel,
+  restoredAssignee,
+  onClearFilters,
 }: {
   sprintData: SprintResponse;
   issues: IssueResponse[];
@@ -296,8 +365,13 @@ function CompromissoContent({
   viewMode: ViewMode;
   singleStatus: boolean;
   showReviewer: boolean;
-  filtered: boolean;
+  statusSel: Set<string>;
+  assigneeSel: Set<string>;
+  restoredAssignee: boolean;
+  onClearFilters: () => void;
 }) {
+  const activeFilters = statusSel.size + assigneeSel.size;
+  const filtered = activeFilters > 0;
   const summary = computeCommitmentSummary(commitment, sprintData, Date.now());
   const hasCommitment = commitment.length > 0;
   // Há compromisso no Jira, mas nada sobrou depois de tirar as rejeitadas.
@@ -305,9 +379,44 @@ function CompromissoContent({
 
   return (
     <>
-      <SprintBar sprint={sprintData} hideGoal={hasCommitment} />
+      {filtered ? (
+        <div className="space-y-0.5 text-sm">
+          <div className="flex flex-wrap items-center gap-x-2">
+            <span className="font-medium">
+              {activeFilters} {activeFilters === 1 ? "filtro ativo" : "filtros ativos"}
+            </span>
+            <span aria-hidden>·</span>
+            <Button
+              variant="link"
+              className="h-auto p-0 text-foreground underline"
+              onClick={onClearFilters}
+            >
+              Limpar
+            </Button>
+          </div>
+          <p className="text-muted-foreground">
+            {[
+              statusSel.size > 0 ? `Status: ${[...statusSel].join(", ")}` : null,
+              assigneeSel.size > 0 ? `Responsável: ${[...assigneeSel].join(", ")}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          {restoredAssignee && assigneeSel.size > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              Responsável restaurado da última visita.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      <SprintBar sprint={sprintData} withHeadline={hasCommitment} />
       {hasCommitment ? (
-        <CommitmentHeadline summary={summary} goal={sprintData.goal} filtered={filtered} />
+        <CommitmentHeadline
+          summary={summary}
+          goal={sprintData.goal}
+          filtered={filtered}
+          label={commitmentLabelFor(sprintData)}
+        />
       ) : null}
       {rejectedCount > 0 ? (
         <Button size="sm" variant="outline" onClick={onToggleRejected}>
@@ -332,7 +441,16 @@ function CompromissoContent({
         allRejected={allRejected}
         filtered={filtered}
       />
-      <IssuesTable vis={vis} all={issues} singleStatus={singleStatus} showReviewer={showReviewer} />
+      <IssuesTable
+        allRejectedHidden={!showRejected && issues.length > 0 && rejectedCount === issues.length}
+        vis={vis}
+        all={issues}
+        singleStatus={singleStatus}
+        showReviewer={showReviewer}
+        viewMode={viewMode}
+        filtered={filtered}
+        onClearFilters={onClearFilters}
+      />
       <SPSummaryCard vis={vis} all={issues} viewMode={viewMode} />
       <ChartsRow vis={vis} all={issues} sprintData={sprintData} />
     </>

@@ -6,7 +6,14 @@ import { jiraGet } from "./client.server";
 import { getCache, setCache, withCacheCoalescing } from "./cache.server";
 import { withConcurrencyGate } from "./concurrency-gate.server";
 import { ALLOWED_PROJECTS, JIRA_BASE } from "./config.server";
-import type { CycleTimeIssue, CycleTimeMode, CycleTimeResponse } from "@/lib/cycle-time/types";
+import {
+  CYCLE_TIME_MAX_ITEMS,
+  CYCLE_TIME_MAX_PAGES,
+  CYCLE_TIME_PAGE_ITEMS,
+  type CycleTimeIssue,
+  type CycleTimeMode,
+  type CycleTimeResponse,
+} from "@/lib/cycle-time/types";
 
 // ── Bases compartilhadas para os Sets de exclusão ────────────────────────────
 // Acrescentar um status terminal: editar apenas DONE_REJECTED.
@@ -92,30 +99,25 @@ interface JiraProjectStatusesEntry {
   statuses?: Array<{ name?: string }>;
 }
 
-// Guarda contra loop infinito — mesma razão de MAX_PAGES em projects.server.ts
-// e sprints.server.ts. O laço do original é `while (true)`; aqui ganha teto
-// porque o modo full é o único caminho sem o corte de 200 itens.
-const MAX_PAGES = 200;
-
 async function fetchCycleTimeIssues(
   project: string,
   jqlExclude: string,
-  fullLoad: boolean,
-): Promise<CycleTimeIssueRaw[]> {
-  // ORDER BY created ASC (não updated DESC): fora do modo full, o corte de 200
-  // itens abaixo precisa sobrar justamente pros itens mais ANTIGOS ainda
-  // abertos — que são os "mais parados" que esta tela existe pra destacar.
-  // Ordenar por updated DESC faria o corte descartar exatamente esses.
+  mode: CycleTimeMode,
+): Promise<{ issues: CycleTimeIssueRaw[]; truncated: boolean }> {
+  // ORDER BY created ASC (não updated DESC): se um limite cortar, sobram
+  // os itens mais ANTIGOS ainda abertos, que são os "mais parados".
   const jql = `project = "${project}" AND status NOT IN (${jqlExclude}) ORDER BY created ASC`;
   const out: CycleTimeIssueRaw[] = [];
   let nextToken: string | undefined;
 
-  for (let pageNum = 0; pageNum < MAX_PAGES; pageNum++) {
+  const maxPages = CYCLE_TIME_MAX_PAGES[mode];
+  const maxItems = CYCLE_TIME_MAX_ITEMS[mode];
+  for (let pageNum = 0; pageNum < maxPages && out.length < maxItems; pageNum++) {
     const params: Record<string, string> = {
       jql,
       fields: "summary,status,issuetype,assignee,created,fixVersions",
       expand: "changelog",
-      maxResults: "100",
+      maxResults: String(CYCLE_TIME_PAGE_ITEMS),
     };
     if (nextToken) params["nextPageToken"] = nextToken;
 
@@ -127,14 +129,14 @@ async function fetchCycleTimeIssues(
     // menor que maxResults ainda pode vir seguida de mais páginas sob carga
     // (mesma causa documentada em issues.server.ts/computePageStarts).
     if (!nextToken) break;
-    if (!fullLoad && out.length >= 200) break;
-    if (pageNum === MAX_PAGES - 1) {
-      console.error(
-        `[jira/cycle-time] fetchCycleTimeIssues("${project}") atingiu o limite de ${MAX_PAGES} páginas — resultado pode estar incompleto.`,
-      );
-    }
   }
-  return out;
+  const truncated = nextToken !== undefined;
+  if (truncated) {
+    console.error(
+      `[jira/cycle-time] fetchCycleTimeIssues("${project}", ${mode}) parou no limite de busca (${out.length} itens) — resultado incompleto.`,
+    );
+  }
+  return { issues: out, truncated };
 }
 
 // Alimenta a ordem das colunas. `project` já passou pela validação contra
@@ -177,6 +179,7 @@ function buildCtPayload(
   issues: CycleTimeIssueRaw[],
   projectStatuses: string[],
   excludeStatuses: Set<string>,
+  truncated: boolean,
 ): CycleTimeResponse {
   // `now` capturado UMA vez por payload, não por issue: senão duas issues no
   // mesmo estado sairiam com totais ligeiramente diferentes só pela ordem em
@@ -190,7 +193,8 @@ function buildCtPayload(
     const name = i.fields?.status?.name;
     return name != null && !excludeStatuses.has(name.toLowerCase().trim());
   });
-  if (!candidates.length) return { statuses: projectStatuses, issues: [] };
+  const meta = { statuses: projectStatuses, generated_at: now.toISOString(), truncated };
+  if (!candidates.length) return { ...meta, issues: [] };
 
   const output: CycleTimeIssue[] = candidates.flatMap((iss) => {
     try {
@@ -247,7 +251,11 @@ function buildCtPayload(
       const filteredDays: Record<string, number> = Object.fromEntries(
         Object.entries(statusSeconds)
           .filter(([st]) => !excludeStatuses.has(st.toLowerCase().trim()))
-          .map(([st, seconds]): [string, number] => [st, Math.round((seconds / 86400) * 10) / 10]),
+          // Centésimo de dia: com uma casa, até 1h12 viraria zero ("<1h").
+          .map(([st, seconds]): [string, number] => [
+            st,
+            Math.round((seconds / 86400) * 100) / 100,
+          ]),
       );
 
       const versionNames = (f.fixVersions ?? []).map((v) => v.name ?? "").filter(Boolean);
@@ -263,7 +271,8 @@ function buildCtPayload(
           current_status: f.status?.name ?? "—",
           fix_versions: fixVersions,
           status_days: filteredDays,
-          total_days: Math.round(Object.values(filteredDays).reduce((s, v) => s + v, 0) * 10) / 10,
+          total_days:
+            Math.round(Object.values(filteredDays).reduce((s, v) => s + v, 0) * 100) / 100,
         },
       ];
     } catch (err) {
@@ -275,7 +284,7 @@ function buildCtPayload(
   });
 
   output.sort((a, b) => b.total_days - a.total_days);
-  return { statuses: projectStatuses, issues: output };
+  return { ...meta, issues: output };
 }
 
 // Limitação herdada, registrada e não corrigida aqui: o Jira devolve inline
@@ -317,13 +326,13 @@ export async function fetchCycleTime(
   return withCacheCoalescing(cacheKey, async () => {
     // withConcurrencyGate envolve o par inteiro, igual ao original: o limite
     // global também vale entre chaves diferentes.
-    const [projectStatuses, rawIssues] = await withConcurrencyGate(() =>
+    const [projectStatuses, raw] = await withConcurrencyGate(() =>
       Promise.all([
         fetchProjectStatuses(key, excludeStatuses),
-        fetchCycleTimeIssues(key, jqlExclude, full),
+        fetchCycleTimeIssues(key, jqlExclude, mode),
       ]),
     );
-    const built = buildCtPayload(rawIssues, projectStatuses, excludeStatuses);
+    const built = buildCtPayload(raw.issues, projectStatuses, excludeStatuses, raw.truncated);
     setCache(cacheKey, built);
     return built;
   });

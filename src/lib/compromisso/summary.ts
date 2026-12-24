@@ -57,8 +57,8 @@ export function computeCommitmentSummary(
   };
 }
 
-// Divisão da visão "Concluídos": `vis` já traz só o que foi atendido. A filha
-// só sai dos extras quando o SP dela foi contado no pai entre os atendidos.
+// Divisão da visão "Concluídos": `vis` já traz só o que foi atendido. O item só
+// sai dos extras quando o SP dele já foi contado num ancestral atendido.
 export function splitDone(
   vis: IssueResponse[],
   all: IssueResponse[],
@@ -70,12 +70,18 @@ export function splitDone(
   // Item sem SP fica fora das duas listas (contagem e consulta no Jira).
   const attended = commitment.filter((i) => visKeys.has(i.key) && (i.sp ?? 0) > 0);
   const attendedKeys = new Set(attended.map((i) => i.key));
+  const parentOf = new Map(all.map((i) => [i.key, i.parent]));
+  const hasAttendedAncestor = (item: IssueResponse) => {
+    // `seen` encerra a subida se o Jira devolver um ciclo entre pais.
+    const seen = new Set([item.key]);
+    for (let k = item.parent; k && !seen.has(k); k = parentOf.get(k)) {
+      if (attendedKeys.has(k)) return true;
+      seen.add(k);
+    }
+    return false;
+  };
   const extra = vis.filter(
-    (i) =>
-      !commitKeys.has(i.key) &&
-      !attendedKeys.has(i.parent ?? "") &&
-      !isHeader(i) &&
-      (i.sp ?? 0) > 0,
+    (i) => !commitKeys.has(i.key) && !hasAttendedAncestor(i) && !isHeader(i) && (i.sp ?? 0) > 0,
   );
   return { attended, extra };
 }

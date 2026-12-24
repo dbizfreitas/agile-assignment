@@ -9,6 +9,8 @@
 // - Objeto de erro do postgrest-js 2.x, que NÃO lança: captura o TypeError e
 //   devolve `{ message: "TypeError: Failed to fetch", code: "" }`. Não é
 //   instância de Error, então só dá para reconhecer pela forma.
+export const OFFLINE_MESSAGE = "Sem conexão com o servidor. Verifique a internet e tente de novo.";
+
 const NETWORK_MESSAGE = /fetch|network|load failed/i;
 const WRAPPED_PREFIX = /^(TypeError|FetchError): /;
 

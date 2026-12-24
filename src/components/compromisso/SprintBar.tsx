@@ -1,19 +1,22 @@
 import { Badge } from "@/components/ui/badge";
+import { sprintDateLabel } from "@/lib/compromisso/calc";
 import { sprintProgress } from "@/lib/compromisso/summary";
 import type { SprintResponse } from "@/lib/compromisso/types";
 
-export function SprintBar({ sprint, hideGoal }: { sprint: SprintResponse; hideGoal: boolean }) {
-  const start = sprint.startDate ? sprint.startDate.slice(0, 10) : "?";
-  const end = (sprint.completeDate ?? sprint.endDate ?? "").slice(0, 10) || "?";
-
+export function SprintBar({
+  sprint,
+  withHeadline,
+}: {
+  sprint: SprintResponse;
+  /** O destaque do compromisso está na tela e já traz a meta e a barra de tempo. */
+  withHeadline: boolean;
+}) {
   const time = sprintProgress(sprint, Date.now());
-  const progress = time && {
-    pct: time.pct,
-    label:
-      sprint.state === "active"
-        ? `${time.pct}% · ${time.remainingDays}d restante${time.remainingDays !== 1 ? "s" : ""}`
-        : `${time.pct}% · Encerrada`,
-  };
+  const active = sprint.state === "active";
+  const remaining =
+    time && active
+      ? `${time.remainingDays} dia${time.remainingDays !== 1 ? "s" : ""} restante${time.remainingDays !== 1 ? "s" : ""}`
+      : null;
 
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-2.5">
@@ -22,20 +25,27 @@ export function SprintBar({ sprint, hideGoal }: { sprint: SprintResponse; hideGo
         {sprint.state === "active" ? "Ativa" : "Encerrada"}
       </Badge>
       <span className="text-xs text-muted-foreground">
-        {start} → {end}
+        {sprintDateLabel(sprint.startDate)} a{" "}
+        {sprintDateLabel(sprint.completeDate ?? sprint.endDate)}
       </span>
-      {progress ? (
+      {withHeadline ? (
+        remaining ? (
+          <span className="text-xs text-muted-foreground">{remaining}</span>
+        ) : null
+      ) : time ? (
         <div
           className="flex min-w-32 items-center gap-2"
-          title={`${progress.pct}% do tempo da sprint decorrido`}
+          title={`${time.pct}% do tempo da sprint decorrido`}
         >
           <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-primary" style={{ width: `${progress.pct}%` }} />
+            <div className="h-full rounded-full bg-primary" style={{ width: `${time.pct}%` }} />
           </div>
-          <span className="text-xs text-muted-foreground">{progress.label}</span>
+          <span className="text-xs text-muted-foreground">
+            {time.pct}% · {remaining ?? "Encerrada"}
+          </span>
         </div>
       ) : null}
-      {sprint.goal && !hideGoal ? (
+      {sprint.goal && !withHeadline ? (
         <span
           className="ml-auto max-w-lg truncate text-xs text-muted-foreground"
           title={sprint.goal}

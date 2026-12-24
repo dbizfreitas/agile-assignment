@@ -1,13 +1,16 @@
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorText } from "@/components/ErrorText";
+import { JiraError } from "@/components/JiraError";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getJiraCycleTime } from "@/integrations/jira/server-fns";
 import { CYCLE_TIME_CONFIG, buildColumns, mergeStatusVariants } from "@/lib/cycle-time/calc";
+import { updatedLabel } from "@/lib/cycle-time/overview";
 import type { CycleTimeIssue, CycleTimeMode, CycleTimeResponse } from "@/lib/cycle-time/types";
+import { jiraErrorInfo } from "@/lib/jira-errors";
 import type { JiraProjectKey } from "@/lib/projects";
 import { ls, save } from "@/lib/local-storage";
 import { useShell } from "@/components/shell/shell-context";
@@ -83,13 +86,16 @@ export function CycleTimeView() {
       qc.setQueryData(["jira", "cycle-time", project, "standard"], novoStd);
       qc.setQueryData(["jira", "cycle-time", project, "full"], novoFull);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Erro ao recalcular o cycle time");
+      // A tabela que já está na tela continua.
+      const { title, hint } = jiraErrorInfo(e);
+      toast.error(title, { description: hint });
     } finally {
       setRecalculando(false);
     }
   }
 
   const carregando = stdQ.isFetching || fullQ.isFetching || recalculando;
+  const geradoEm = (subView === "full" ? fullQ : stdQ).data?.generated_at;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
@@ -107,13 +113,10 @@ export function CycleTimeView() {
               <TabsTrigger value="full">Histórico Completo</TabsTrigger>
             </TabsList>
 
-            <Button
-              size="sm"
-              variant="secondary"
-              className="ml-auto"
-              onClick={handleRecalcular}
-              disabled={carregando}
-            >
+            <span className="ml-auto text-xs text-muted-foreground">
+              {geradoEm ? updatedLabel(geradoEm) : null}
+            </span>
+            <Button size="sm" variant="secondary" onClick={handleRecalcular} disabled={carregando}>
               <RefreshCw className={`size-4 ${carregando ? "animate-spin" : ""}`} /> Recalcular
             </Button>
           </div>
@@ -121,8 +124,7 @@ export function CycleTimeView() {
           <TabsContent value="status" className={PANE_CLASS}>
             <CycleTimePane
               project={project}
-              isLoading={stdQ.isLoading}
-              error={stdQ.error}
+              query={stdQ}
               issues={std.issues}
               columns={std.columns}
               mode="standard"
@@ -134,8 +136,7 @@ export function CycleTimeView() {
           <TabsContent value="full" className={PANE_CLASS}>
             <CycleTimePane
               project={project}
-              isLoading={fullQ.isLoading}
-              error={fullQ.error}
+              query={fullQ}
               issues={full.issues}
               columns={full.columns}
               mode="full"
@@ -151,8 +152,7 @@ export function CycleTimeView() {
 
 function CycleTimePane({
   project,
-  isLoading,
-  error,
+  query,
   issues,
   columns,
   mode,
@@ -162,35 +162,43 @@ function CycleTimePane({
   // Não anulável: a casca garante. O ramo "Selecione um projeto." que existia
   // aqui era defesa contra um estado que não existe mais.
   project: JiraProjectKey;
-  isLoading: boolean;
-  error: Error | null;
+  query: UseQueryResult<CycleTimeResponse>;
   issues: CycleTimeIssue[];
   columns: string[];
   mode: CycleTimeMode;
   title: string;
   subtitle: string | null;
 }) {
-  if (error) {
-    // error.message já vem traduzido pelo handler de getJiraCycleTime.
-    return <ErrorText className="justify-center py-20 text-sm">{error.message}</ErrorText>;
-  }
-  if (isLoading) {
+  const { data, error, isFetching, refetch } = query;
+  if (!data) {
+    if (error) {
+      return <JiraError error={error} onRetry={() => void refetch()} retrying={isFetching} />;
+    }
     return (
       <p className="py-20 text-center text-sm text-muted-foreground">Calculando cycle time…</p>
     );
   }
-  const cfg = CYCLE_TIME_CONFIG[mode];
   // key={project}: trocar de projeto descarta ordenação e página da tabela em
   // vez de carregá-las para dados de outro projeto.
   return (
-    <CycleTimeTable
-      key={project}
-      title={title}
-      subtitle={subtitle}
-      issues={issues}
-      columns={columns}
-      fmt={cfg.fmt}
-      pageSize={cfg.pageSize}
-    />
+    <>
+      {error ? (
+        <ErrorText role="status" className="flex-wrap items-center pt-2 text-sm">
+          <span className="mr-2">Não foi possível atualizar. A tabela é a anterior.</span>
+          <Button size="sm" variant="outline" onClick={() => void refetch()} disabled={isFetching}>
+            Tentar novamente
+          </Button>
+        </ErrorText>
+      ) : null}
+      <CycleTimeTable
+        key={project}
+        title={title}
+        subtitle={subtitle}
+        issues={issues}
+        columns={columns}
+        mode={mode}
+        truncated={data.truncated}
+      />
+    </>
   );
 }

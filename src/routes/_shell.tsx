@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useMatches } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthorizedSession } from "@/hooks/use-authorized-session";
 import { AuthCard } from "@/components/AuthCard";
@@ -12,7 +12,7 @@ import { JIRA_PROJECTS, isJiraProjectKey, type JiraProjectKey } from "@/lib/proj
 import { ls, save } from "@/lib/local-storage";
 import type { ProjectOption } from "@/components/ProjectSelect";
 import { AppShell } from "@/components/shell/AppShell";
-import { TABS } from "@/components/shell/tabs";
+import { ADMIN_ROUTE_ID, shellBlock } from "@/components/shell/tabs";
 import { ShellProvider } from "@/components/shell/shell-context";
 
 /**
@@ -32,8 +32,8 @@ const LS_PROJECT = "lastProject";
  *
  * Degradação registrada na spec/plano: o projeto NÃO fica na URL
  * (`?project=`) porque `validateSearch` numa rota de layout se mostrou hostil
- * — o esquema de busca vazou para rotas fora da casca (`admin.tsx`,
- * `aceitar-convite.tsx`, `__root.tsx`), exigindo `search` em `<Link to="/">`
+ * — o esquema de busca vazou para rotas fora da casca (`aceitar-convite.tsx`,
+ * `__root.tsx`), exigindo `search` em `<Link to="/">`
  * em todo o app. `localStorage["lastProject"]` continua sendo a única fonte —
  * é a mesma chave, só sem o espelho na URL.
  *
@@ -56,11 +56,19 @@ export const Route = createFileRoute("/_shell")({
 });
 
 function Shell() {
-  const { session, loading, canEdit, isAdmin, canView, routes, accessFailed, retryAccess } =
-    useAuthorizedSession();
+  const {
+    session,
+    loading,
+    canEdit,
+    isAdmin,
+    canView,
+    routes,
+    roleFailed,
+    accessFailed,
+    retryAccess,
+  } = useAuthorizedSession();
   const [project, setProject] = useState<JiraProjectKey | null>(() => resolveProject());
-  const pathname = useLocation({ select: (l) => l.pathname });
-  const activeTab = TABS.find((t) => pathname.startsWith(t.to));
+  const routeId = useMatches({ select: (m) => m[m.length - 1]?.routeId });
 
   /**
    * As CHAVES vêm de `JIRA_PROJECTS`; só o RÓTULO vem do Jira. Não existe
@@ -106,7 +114,26 @@ function Shell() {
 
   if (!session) return <AuthCard />;
 
-  if (accessFailed) return <AccessCheckFailed onRetry={retryAccess} />;
+  // `/admin` depende só do papel: administrador sem nenhuma guia abre, e falha
+  // ao ler as guias não o barra.
+  const adminPage = routeId === ADMIN_ROUTE_ID;
+  const block = shellBlock(routeId, { isAdmin, routes });
+
+  if (adminPage ? roleFailed : accessFailed) return <AccessCheckFailed onRetry={retryAccess} />;
+
+  if (block === "admin") {
+    return (
+      <AccessDenied
+        title="Acesso restrito"
+        description="Esta área é exclusiva para administradores da plataforma."
+        action={
+          <Button className="w-full" asChild>
+            <Link to="/">Voltar para o início</Link>
+          </Button>
+        }
+      />
+    );
+  }
 
   if (!canView) {
     return (
@@ -136,7 +163,7 @@ function Shell() {
   const email = session.user.email ?? "";
 
   return (
-    <ShellProvider value={{ email, canEdit, isAdmin, project, routes }}>
+    <ShellProvider value={{ userId: session.user.id, email, canEdit, isAdmin, project, routes }}>
       <AppShell
         email={email}
         isAdmin={isAdmin}
@@ -145,7 +172,7 @@ function Shell() {
         routes={routes}
         onProjectChange={handleProjectChange}
       >
-        {activeTab && !routes.has(activeTab.id) ? (
+        {block === "guia" ? (
           <div className="flex flex-1 items-center justify-center p-8">
             <p className="max-w-sm text-center text-sm text-muted-foreground">
               Você não tem acesso a esta guia. Peça a um administrador para liberar.
