@@ -125,25 +125,45 @@ function fmtDays2(d: number | undefined): string {
   return remDays === 0 ? `${years}a` : `${years}a ${remDays}d`;
 }
 
-export type SpeedTier = "rápido" | "médio" | "lento";
+export interface DurationStats {
+  p50: number;
+  p85: number;
+  count: number;
+}
 
-/** Limiares de UMA CÉLULA — tempo parado num único status. */
-export function speedTier(d: number): SpeedTier {
-  return d <= 1 ? "rápido" : d <= 3 ? "médio" : "lento";
+/** Percentil com interpolação linear; `p` de 0 a 1. Lista vazia devolve `NaN`. */
+export function percentile(sortedAsc: number[], p: number): number {
+  if (sortedAsc.length === 0) return NaN;
+  const pos = (sortedAsc.length - 1) * p;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  // `pos` nunca sai do intervalo de índices: os dois existem.
+  return sortedAsc[lo]! + (sortedAsc[hi]! - sortedAsc[lo]!) * (pos - lo);
+}
+
+/** Com menos itens que isto o P85 é praticamente o maior valor: não diz nada. */
+const MIN_SAMPLE = 5;
+
+export function durationStats(values: number[]): DurationStats | null {
+  // Zero é "não passou por aqui" — entraria puxando os percentis para baixo.
+  const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
+  if (sorted.length < MIN_SAMPLE) return null;
+  return {
+    p50: percentile(sorted, 0.5),
+    p85: percentile(sorted, 0.85),
+    count: sorted.length,
+  };
 }
 
 /**
- * Limiares do CICLO INTEIRO — diferentes dos da célula, de propósito: um é
- * tempo num status, o outro é o ciclo todo. (Também são diferentes dos de
- * DaysInStatus em IssuesTable, que mede "dias no status atual" — outra
- * grandeza.)
- *
- * Divergência deliberada do original: lá a COR do total usava estes limiares
- * mas o RÓTULO usava os da célula, então uma issue de 5 dias saía amarela
- * descrita como "lento". Cor e rótulo passam a concordar.
+ * Pisos em dias: numa coluna em que quase tudo leva minutos, passar do P85
+ * ainda não é problema. Célula é tempo num status; total é o ciclo inteiro.
  */
-export function totalTier(d: number): SpeedTier {
-  return d <= 3 ? "rápido" : d <= 7 ? "médio" : "lento";
+export const CELL_MIN_DAYS = 1;
+export const TOTAL_MIN_DAYS = 3;
+
+export function isOutlier(days: number, stats: DurationStats | null, minDays: number): boolean {
+  return stats !== null && days > stats.p85 && days > minDays;
 }
 
 /**

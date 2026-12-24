@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, ExternalLink } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ExternalLink, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -11,21 +11,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  CELL_MIN_DAYS,
+  TOTAL_MIN_DAYS,
+  durationStats,
+  isOutlier,
   sortIssues,
-  speedTier,
-  totalTier,
   type CycleTimeFixedCol,
   type CycleTimeSort,
-  type SpeedTier,
+  type DurationStats,
 } from "@/lib/cycle-time/calc";
 import type { CycleTimeIssue } from "@/lib/cycle-time/types";
 
-// Limiares do original, tokens do destino — legíveis nos dois temas.
-const TIER_CLASS: Record<SpeedTier, string> = {
-  rápido: "text-green-600 dark:text-green-400",
-  médio: "text-amber-600 dark:text-amber-400",
-  lento: "text-red-600 dark:text-red-400",
-};
+const OUTLIER_CLASS =
+  "inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-950 dark:text-amber-200";
 
 export function CycleTimeTable({
   title,
@@ -49,6 +47,14 @@ export function CycleTimeTable({
   // Ordena a lista INTEIRA e fatia depois, nunca o contrário: paginar antes de
   // ordenar faria a ordenação valer só para a página visível.
   const sorted = useMemo(() => sortIssues(issues, sort), [issues, sort]);
+
+  // Sobre `issues`, nunca `rows`: o "padrão" não pode mudar de página para página.
+  const columnStats = useMemo(
+    () =>
+      new Map(columns.map((st) => [st, durationStats(issues.map((i) => i.status_days[st] ?? 0))])),
+    [issues, columns],
+  );
+  const totalStats = useMemo(() => durationStats(issues.map((i) => i.total_days)), [issues]);
 
   const total = sorted.length;
   const paginated = pageSize != null && total > pageSize;
@@ -101,6 +107,15 @@ export function CycleTimeTable({
             onPrev={() => setPage(Math.max(0, safePage - 1))}
             onNext={() => setPage(Math.min(pages - 1, safePage + 1))}
           />
+        ) : null}
+        {issues.length > 0 ? (
+          <p className="flex flex-wrap items-center gap-2 py-2 text-[11px] text-muted-foreground">
+            <span className={`${OUTLIER_CLASS} font-semibold`} aria-hidden="true">
+              <TrendingUp className="size-3" />
+              3d
+            </span>
+            Acima do padrão: mais demorado que 85% dos itens da mesma coluna.
+          </p>
         ) : null}
         <Table>
           <TableHeader>
@@ -200,7 +215,8 @@ export function CycleTimeTable({
                         key={st}
                         days={d}
                         fmt={fmt}
-                        tier={speedTier(d)}
+                        stats={columnStats.get(st) ?? null}
+                        minDays={CELL_MIN_DAYS}
                         prefix=""
                         bold={false}
                       />
@@ -209,7 +225,8 @@ export function CycleTimeTable({
                   <DurationCell
                     days={row.total_days}
                     fmt={fmt}
-                    tier={totalTier(row.total_days)}
+                    stats={totalStats}
+                    minDays={TOTAL_MIN_DAYS}
                     prefix="Total: "
                     bold
                   />
@@ -292,26 +309,38 @@ function PaginationBar({
 function DurationCell({
   days,
   fmt,
-  tier,
+  stats,
+  minDays,
   prefix,
   bold,
 }: {
   days: number;
   fmt: (d: number | undefined) => string;
-  tier: SpeedTier;
+  stats: DurationStats | null;
+  minDays: number;
   prefix: string;
   bold: boolean;
 }) {
   const text = fmt(days);
-  // title + aria-label com duração e rótulo de velocidade: é o que dá leitura
-  // acessível a uma matriz de números coloridos.
+  const outlier = isOutlier(days, stats, minDays);
+  // O percentil interpolado tem mais casas que o dado, e `fmt` chegaria a
+  // escrever "2d 24h": arredonda para 1 casa, a precisão do servidor.
+  const ref = (d: number) => fmt(Math.round(d * 10) / 10);
+  const detail = stats ? ` · mediana ${ref(stats.p50)} · P85 ${ref(stats.p85)}` : "";
   return (
     <TableCell
-      className={`text-center ${bold ? "font-bold" : "font-semibold"} ${TIER_CLASS[tier]}`}
-      title={`${prefix}${text} — ${tier}`}
-      aria-label={`${tier}: ${text}`}
+      className={`text-center text-foreground ${bold ? "font-bold" : "font-semibold"}`}
+      title={`${prefix}${text}${detail}${outlier ? " · acima do padrão" : ""}`}
+      aria-label={`${text}${outlier ? ", acima do padrão" : ""}`}
     >
-      {text}
+      {outlier ? (
+        <span className={OUTLIER_CLASS}>
+          <TrendingUp className="size-3" aria-hidden="true" />
+          {text}
+        </span>
+      ) : (
+        text
+      )}
     </TableCell>
   );
 }
