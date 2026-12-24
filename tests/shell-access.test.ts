@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { brandTag, shellBlock, tabForRouteId, type AppRoute } from "@/components/shell/tabs";
+import { shellBlock, shellHeading, tabForRouteId, type AppRoute } from "@/components/shell/tabs";
 
 const routes = (...r: AppRoute[]) => new Set<AppRoute>(r);
 
@@ -35,9 +35,26 @@ describe("shellBlock", () => {
   });
 });
 
-test("a marca só cede o h1 quando o relatório é exibido", () => {
+describe("shellHeading", () => {
   const liberada = { isAdmin: false, routes: routes("alocacoes") };
-  expect(brandTag("/_shell/alocacoes_/pessoas", liberada)).toBe("p");
-  expect(brandTag("/_shell/alocacoes_/pessoas", { isAdmin: false, routes: routes() })).toBe("h1");
-  expect(brandTag("/_shell/alocacoes", liberada)).toBe("h1");
+
+  test("nas guias, o nome da guia", () => {
+    expect(shellHeading("/_shell/alocacoes", liberada)).toBe("Alocações");
+    const access = { isAdmin: false, routes: routes("compromisso") };
+    expect(shellHeading("/_shell/compromisso", access)).toBe("Compromisso");
+  });
+
+  test("relatório liberado e Usuários já têm título na tela", () => {
+    expect(shellHeading("/_shell/alocacoes_/pessoas", liberada)).toBeNull();
+    expect(shellHeading("/_shell/admin", { isAdmin: true, routes: routes() })).toBeNull();
+  });
+
+  test("relatório barrado fica com o nome da guia", () => {
+    const access = { isAdmin: false, routes: routes() };
+    expect(shellHeading("/_shell/alocacoes_/pessoas", access)).toBe("Alocações");
+  });
+
+  test("no resto, Início", () => {
+    expect(shellHeading("/_shell/", liberada)).toBe("Início");
+  });
 });

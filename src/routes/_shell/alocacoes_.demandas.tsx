@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { DemandasView } from "@/components/relatorio/DemandasView";
 import { useShell } from "@/components/shell/shell-context";
 import { parseDemandSearch, type DemandSearch } from "@/lib/relatorio/demand-search";
+import { pageMeta } from "@/lib/page-meta";
 
 const DESCRIPTION = "Quanto da alocação do time foi para cada demanda, por período.";
 
@@ -10,16 +11,7 @@ const DESCRIPTION = "Quanto da alocação do time foi para cada demanda, por per
 export const Route = createFileRoute("/_shell/alocacoes_/demandas")({
   ssr: false,
   validateSearch: parseDemandSearch,
-  head: () => ({
-    meta: [
-      { title: "Relatório por demanda — Sprint Board" },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Relatório por demanda — Sprint Board" },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: pageMeta({ name: "Relatório por demanda", description: DESCRIPTION }) }),
   component: DemandasPage,
 });
 

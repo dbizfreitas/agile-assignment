@@ -7,19 +7,16 @@ import { ErrorText } from "@/components/ErrorText";
 import { Button } from "@/components/ui/button";
 import { authErrorMessage, ssoErrorMessage } from "@/lib/auth-errors";
 import { SSO_ERRORS } from "@/integrations/azure/sso-errors";
+import { pageMeta } from "@/lib/page-meta";
 
 export const Route = createFileRoute("/auth/callback")({
   ssr: false,
   head: () => ({
-    meta: [
-      { title: "Entrando — Sprint Board" },
-      { name: "description", content: "Concluindo o login com Microsoft." },
-      { property: "og:title", content: "Entrando — Sprint Board" },
-      { property: "og:description", content: "Concluindo o login com Microsoft." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-      { name: "robots", content: "noindex" },
-    ],
+    meta: pageMeta({
+      name: "Entrando",
+      description: "Concluindo o login com Microsoft.",
+      noindex: true,
+    }),
   }),
   component: AuthCallback,
 });
@@ -82,8 +79,9 @@ function AuthCallback() {
   }, [navigate]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="text-center">
+        <h1 className="sr-only">Entrar com Microsoft</h1>
         {error ? (
           <>
             <ErrorText role="alert" className="justify-center text-sm">
@@ -97,6 +95,6 @@ function AuthCallback() {
           <p className="text-sm text-muted-foreground">Concluindo login com Microsoft...</p>
         )}
       </div>
-    </div>
+    </main>
   );
 }

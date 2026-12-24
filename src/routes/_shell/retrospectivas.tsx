@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useShell } from "@/components/shell/shell-context";
 import { RouletteView } from "@/components/retrospectivas/RouletteView";
+import { pageMeta } from "@/lib/page-meta";
 
 // A guia fica escondida da nav e do acesso direto por URL para quem não tem
 // a rota `retrospectivas` — checagem central em `_shell.tsx`, que bloqueia o
@@ -20,14 +21,11 @@ import { RouletteView } from "@/components/retrospectivas/RouletteView";
 export const Route = createFileRoute("/_shell/retrospectivas")({
   ssr: false,
   head: () => ({
-    meta: [
-      { title: "Retrospectivas — Roleta de sorteio do time" },
-      {
-        name: "description",
-        content:
-          "Sorteia quem conduz a próxima retro do time do projeto, com estado que sobrevive ao refresh.",
-      },
-    ],
+    meta: pageMeta({
+      name: "Retrospectivas",
+      description:
+        "Sorteia quem conduz a próxima retro do time do projeto, com estado que sobrevive ao refresh.",
+    }),
   }),
   component: RetrospectivasPage,
 });
