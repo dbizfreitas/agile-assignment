@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Check, CircleCheck, CircleDashed, ListFilter } from "lucide-react";
-import { TIPO_ICON } from "@/components/gantt/category";
+import { TipoIcon } from "@/components/board/BoardCard";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -44,19 +44,16 @@ export function BoardFilters({
           <FilterChip active={!tipo} onClick={() => onFiltersChange({ tipo: undefined })}>
             Todos
           </FilterChip>
-          {TIPO_LIST.map((t) => {
-            const Icon = TIPO_ICON[t.value];
-            return (
-              <FilterChip
-                key={t.value}
-                active={tipo === t.value}
-                onClick={() => onFiltersChange({ tipo: t.value })}
-              >
-                <Icon aria-hidden className="size-3.5 shrink-0" />
-                {t.label}
-              </FilterChip>
-            );
-          })}
+          {TIPO_LIST.map((t) => (
+            <FilterChip
+              key={t.value}
+              active={tipo === t.value}
+              onClick={() => onFiltersChange({ tipo: t.value })}
+            >
+              <TipoIcon tipo={t.value} />
+              {t.label}
+            </FilterChip>
+          ))}
         </FilterGroup>
         <FilterGroup label="Status">
           <FilterChip active={!status} onClick={() => onFiltersChange({ status: undefined })}>
