@@ -10,9 +10,6 @@ import { ClipboardList, Dices, LayoutGrid, Timer, type LucideIcon } from "lucide
  * Compromisso → Cycle Time → Retrospectivas → Alocação. "Alocações" é a QUARTA
  * guia e agora mora em `/alocacoes`, como as outras três — `/` só encaminha a
  * pessoa para a guia inicial dela (ver `homeTab`).
- *
- * `id` existe para a marcação ARIA: cada guia recebe `id={"tab-" + id}` e o
- * `role="tabpanel"` aponta para o `id` da guia ativa via `aria-labelledby`.
  */
 export type TabDef = {
   id: string;
@@ -64,14 +61,16 @@ export function shellBlock(
 }
 
 /**
- * Cada relatório tem o próprio `h1` (`ReportHeader`), e a marca cede o dela.
- * Com a guia barrada o relatório não aparece, e a página ficaria sem `h1`.
+ * Título principal que a casca escreve só para leitor de tela: a guia destacada
+ * já o mostra. `null` onde a tela traz o seu (Usuários e relatório liberado).
  */
-export function brandTag(
+export function shellHeading(
   routeId: string | undefined,
   access: { isAdmin: boolean; routes: ReadonlySet<AppRoute> },
-): "h1" | "p" {
-  return routeId?.startsWith("/_shell/alocacoes_/") && shellBlock(routeId, access) === null
-    ? "p"
-    : "h1";
+): string | null {
+  if (routeId === ADMIN_ROUTE_ID) return null;
+  const tab = tabForRouteId(routeId);
+  if (!tab) return "Início";
+  const report = routeId?.startsWith("/_shell/alocacoes_/");
+  return report && shellBlock(routeId, access) === null ? null : tab.label;
 }

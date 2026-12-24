@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { sanitizeTickets, type Allocation, type Dev, type Sprint, type Team } from "@/lib/board";
 import type { AllocationCategory } from "@/lib/categories";
 import type { JiraProjectKey } from "@/lib/projects";
+import { readRows } from "@/lib/supabase-read";
 
 /** Teto de linhas por resposta do PostgREST. */
 export const PAGE_SIZE = 1000;
@@ -26,12 +27,9 @@ export function useTeamsQuery(project: JiraProjectKey) {
   return useQuery({
     queryKey: ["board", "teams", project],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("teams")
-        .select("*")
-        .eq("jira_project", project)
-        .order("position");
-      if (error) throw error;
+      const data = await readRows(
+        supabase.from("teams").select("*").eq("jira_project", project).order("position"),
+      );
       return data as Team[];
     },
   });
@@ -41,13 +39,14 @@ export function useDevsQuery(project: JiraProjectKey) {
   return useQuery({
     queryKey: ["board", "devs", project],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("devs")
-        .select("*")
-        .eq("jira_project", project)
-        .order("position")
-        .order("name");
-      if (error) throw error;
+      const data = await readRows(
+        supabase
+          .from("devs")
+          .select("*")
+          .eq("jira_project", project)
+          .order("position")
+          .order("name"),
+      );
       return data as Dev[];
     },
   });
@@ -57,13 +56,14 @@ export function useSprintsQuery(project: JiraProjectKey) {
   return useQuery({
     queryKey: ["board", "sprints", project],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("sprints")
-        .select("*")
-        .eq("jira_project", project)
-        .order("start_date")
-        .order("position");
-      if (error) throw error;
+      const data = await readRows(
+        supabase
+          .from("sprints")
+          .select("*")
+          .eq("jira_project", project)
+          .order("start_date")
+          .order("position"),
+      );
       return data as Sprint[];
     },
   });
@@ -73,13 +73,14 @@ export function useCategoriesQuery(project: JiraProjectKey) {
   return useQuery({
     queryKey: ["board", "categories", project],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("allocation_categories")
-        .select("*")
-        .eq("jira_project", project)
-        .order("position")
-        .order("name");
-      if (error) throw error;
+      const data = await readRows(
+        supabase
+          .from("allocation_categories")
+          .select("*")
+          .eq("jira_project", project)
+          .order("position")
+          .order("name"),
+      );
       return data as AllocationCategory[];
     },
   });
@@ -93,16 +94,16 @@ export function useAllocationsQuery(project: JiraProjectKey) {
       // O desempate impede que um card se repita ou suma entre páginas; `created_at`
       // vem antes porque card novo nasce com `position` 0 e empata com os outros.
       const fetchPage = async (from: number) => {
-        const { data, error } = await supabase
-          .from("allocations")
-          .select("*")
-          .eq("jira_project", project)
-          .order("position")
-          .order("created_at")
-          .order("id")
-          .range(from, from + PAGE_SIZE - 1);
-        if (error) throw error;
-        return data;
+        return readRows(
+          supabase
+            .from("allocations")
+            .select("*")
+            .eq("jira_project", project)
+            .order("position")
+            .order("created_at")
+            .order("id")
+            .range(from, from + PAGE_SIZE - 1),
+        );
       };
       const rows = await fetchPage(0);
       while (rows.length > 0 && rows.length % PAGE_SIZE === 0) {

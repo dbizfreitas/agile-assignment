@@ -37,10 +37,17 @@ export interface ButtonProps
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, type, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
+    // Sem `type`, um botão dentro de um `<form>` o envia: só envia quem pede (#278).
+    const resolved = type ?? (asChild ? undefined : "button");
     return (
-      <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
+      <Comp
+        className={cn(buttonVariants({ variant, size, className }))}
+        ref={ref}
+        {...(resolved ? { type: resolved } : {})}
+        {...props}
+      />
     );
   },
 );

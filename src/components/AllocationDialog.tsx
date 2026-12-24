@@ -529,434 +529,443 @@ export function AllocationDialog({
             ) : null}
           </DialogHeader>
 
-          <DialogBody className="space-y-4">
-            {demand && sprint ? (
-              <div className="space-y-2 rounded-md border border-border bg-surface-2 p-3 text-sm">
-                <p>
-                  {applyToBar
-                    ? `Nome, tipo e categoria valem para as ${demand.sprints.length} sprints; o resto, só para a ${sprint.code}.`
-                    : `Esta edição vale só para a ${sprint.code}.`}
-                </p>
-                <div className="flex items-start gap-2">
-                  <Checkbox
-                    id="alloc-apply-bar"
-                    checked={applyToBar}
-                    onCheckedChange={(v) => setApplyToBar(v === true)}
-                    className="mt-0.5"
-                  />
-                  <Label htmlFor="alloc-apply-bar" className="font-normal leading-snug">
-                    Aplicar nome, tipo e categoria às {demand.sprints.length} sprints desta demanda
-                  </Label>
+          {/* `contents`: o corpo segue sendo o que rola (#257). */}
+          <form
+            noValidate
+            className="contents"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (save.isPending) return;
+              if (saveBlockReason) {
+                if (!title.trim()) titleRef.current?.focus();
+                else revealFirstTicketProblem();
+                return;
+              }
+              save.mutate();
+            }}
+          >
+            <DialogBody className="space-y-4">
+              {demand && sprint ? (
+                <div className="space-y-2 rounded-md border border-border bg-surface-2 p-3 text-sm">
+                  <p>
+                    {applyToBar
+                      ? `Nome, tipo e categoria valem para as ${demand.sprints.length} sprints; o resto, só para a ${sprint.code}.`
+                      : `Esta edição vale só para a ${sprint.code}.`}
+                  </p>
+                  <div className="flex items-start gap-2">
+                    <Checkbox
+                      id="alloc-apply-bar"
+                      checked={applyToBar}
+                      onCheckedChange={(v) => setApplyToBar(v === true)}
+                      className="mt-0.5"
+                    />
+                    <Label htmlFor="alloc-apply-bar" className="font-normal leading-snug">
+                      Aplicar nome, tipo e categoria às {demand.sprints.length} sprints desta
+                      demanda
+                    </Label>
+                  </div>
                 </div>
+              ) : null}
+              <div className="space-y-1.5">
+                <Label htmlFor="title">Demanda</Label>
+                <Input
+                  id="title"
+                  ref={titleRef}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Ex.: Cadastro massivo de medidores"
+                  autoFocus
+                />
               </div>
-            ) : null}
-            <div className="space-y-1.5">
-              <Label htmlFor="title">Demanda</Label>
-              <Input
-                id="title"
-                ref={titleRef}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Ex.: Cadastro massivo de medidores"
-                autoFocus
-              />
-            </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="alloc-status">Status</Label>
-                {/* Férias ignora o status: desabilita sem resetar, para restaurar o valor ao trocar de tipo. */}
-                <Select
-                  value={status}
-                  onValueChange={(v) => setStatus(v as AllocationStatus)}
-                  disabled={!hasSpecStatus(tipo)}
-                >
-                  <SelectTrigger id="alloc-status">
-                    <SelectValue>{hasSpecStatus(tipo) ? undefined : "Não se aplica"}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {STATUS_LIST.map((s) => (
-                      <SelectItem key={s.value} value={s.value}>
-                        <span className="flex items-center gap-2">
-                          <span className={`size-2 rounded-full ${s.dot}`} />
-                          {s.label}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="alloc-tipo">Tipo</Label>
-                <Select value={tipo} onValueChange={(v) => setTipo(v as AllocationTipo)}>
-                  <SelectTrigger id="alloc-tipo">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TIPO_LIST.map((t) => {
-                      const Icon = TIPO_ICON[t.value];
-                      return (
-                        <SelectItem key={t.value} value={t.value}>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="alloc-status">Status</Label>
+                  {/* Férias ignora o status: desabilita sem resetar, para restaurar o valor ao trocar de tipo. */}
+                  <Select
+                    value={status}
+                    onValueChange={(v) => setStatus(v as AllocationStatus)}
+                    disabled={!hasSpecStatus(tipo)}
+                  >
+                    <SelectTrigger id="alloc-status">
+                      <SelectValue>{hasSpecStatus(tipo) ? undefined : "Não se aplica"}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STATUS_LIST.map((s) => (
+                        <SelectItem key={s.value} value={s.value}>
                           <span className="flex items-center gap-2">
-                            <Icon aria-hidden className="size-3.5" />
-                            {t.label}
+                            <span className={`size-2 rounded-full ${s.dot}`} />
+                            {s.label}
                           </span>
                         </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
-              <CollapsibleTrigger className="group flex min-h-8 w-full cursor-pointer flex-wrap items-center gap-x-2 rounded-sm text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <ChevronRight
-                  aria-hidden
-                  className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-90"
-                />
-                Mais detalhes
-                {!detailsOpen && detailsSummary ? (
-                  <span className="font-normal text-muted-foreground">{detailsSummary}</span>
-                ) : null}
-              </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-4 pt-3">
-                {categories ? (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="alloc-category">Categoria</Label>
-                    <Select
-                      value={knownCategory?.id ?? DEFAULT_CATEGORY}
-                      onValueChange={(v) => setCategoryId(v === DEFAULT_CATEGORY ? null : v)}
-                    >
-                      <SelectTrigger id="alloc-category">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={DEFAULT_CATEGORY}>
-                          Padrão do tipo ({defaultCategory(tipo, categories).name})
-                        </SelectItem>
-                        {categories.map((c) => (
-                          <SelectItem key={c.id} value={c.id}>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="alloc-tipo">Tipo</Label>
+                  <Select value={tipo} onValueChange={(v) => setTipo(v as AllocationTipo)}>
+                    <SelectTrigger id="alloc-tipo">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TIPO_LIST.map((t) => {
+                        const Icon = TIPO_ICON[t.value];
+                        return (
+                          <SelectItem key={t.value} value={t.value}>
                             <span className="flex items-center gap-2">
-                              <span
-                                className="size-2 rounded-full"
-                                style={{ backgroundColor: c.color }}
-                              />
-                              {c.name}
+                              <Icon aria-hidden className="size-3.5" />
+                              {t.label}
                             </span>
                           </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : null}
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
 
-                {weeks.length > 0 ? (
-                  <div className="grid grid-cols-2 gap-3">
+              <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
+                <CollapsibleTrigger className="group flex min-h-8 w-full cursor-pointer flex-wrap items-center gap-x-2 rounded-sm text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <ChevronRight
+                    aria-hidden
+                    className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-90"
+                  />
+                  Mais detalhes
+                  {!detailsOpen && detailsSummary ? (
+                    <span className="font-normal text-muted-foreground">{detailsSummary}</span>
+                  ) : null}
+                </CollapsibleTrigger>
+                <CollapsibleContent className="space-y-4 pt-3">
+                  {categories ? (
                     <div className="space-y-1.5">
-                      <Label htmlFor="alloc-week-start">Semana inicial</Label>
+                      <Label htmlFor="alloc-category">Categoria</Label>
                       <Select
-                        value={weekStart == null ? NO_WEEK : String(weekStart)}
-                        onValueChange={onWeekStartChange}
+                        value={knownCategory?.id ?? DEFAULT_CATEGORY}
+                        onValueChange={(v) => setCategoryId(v === DEFAULT_CATEGORY ? null : v)}
                       >
-                        <SelectTrigger id="alloc-week-start">
+                        <SelectTrigger id="alloc-category">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value={NO_WEEK}>Sem semana</SelectItem>
-                          {weeks.map((w) => (
-                            <SelectItem key={w.number} value={String(w.number)}>
-                              {weekLabel(w)}
+                          <SelectItem value={DEFAULT_CATEGORY}>
+                            Padrão do tipo ({defaultCategory(tipo, categories).name})
+                          </SelectItem>
+                          {categories.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              <span className="flex items-center gap-2">
+                                <span
+                                  className="size-2 rounded-full"
+                                  style={{ backgroundColor: c.color }}
+                                />
+                                {c.name}
+                              </span>
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="alloc-week-end">Semana final</Label>
-                      {/* Sem inicial não há o que terminar: desabilita. Só lista
-                      semanas >= inicial (final nunca antes da inicial). */}
-                      <Select
-                        value={weekStart == null ? "" : String(weekEnd ?? weekStart)}
-                        onValueChange={(v) => setWeekEnd(Number(v))}
-                        disabled={weekStart == null}
-                      >
-                        <SelectTrigger id="alloc-week-end">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {weeks
-                            .filter((w) => weekStart != null && w.number >= weekStart)
-                            .map((w) => (
+                  ) : null}
+
+                  {weeks.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="alloc-week-start">Semana inicial</Label>
+                        <Select
+                          value={weekStart == null ? NO_WEEK : String(weekStart)}
+                          onValueChange={onWeekStartChange}
+                        >
+                          <SelectTrigger id="alloc-week-start">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={NO_WEEK}>Sem semana</SelectItem>
+                            {weeks.map((w) => (
                               <SelectItem key={w.number} value={String(w.number)}>
                                 {weekLabel(w)}
                               </SelectItem>
                             ))}
-                        </SelectContent>
-                      </Select>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="alloc-week-end">Semana final</Label>
+                        {/* Sem inicial não há o que terminar: desabilita. Só lista
+                      semanas >= inicial (final nunca antes da inicial). */}
+                        <Select
+                          value={weekStart == null ? "" : String(weekEnd ?? weekStart)}
+                          onValueChange={(v) => setWeekEnd(Number(v))}
+                          disabled={weekStart == null}
+                        >
+                          <SelectTrigger id="alloc-week-end">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {weeks
+                              .filter((w) => weekStart != null && w.number >= weekStart)
+                              .map((w) => (
+                                <SelectItem key={w.number} value={String(w.number)}>
+                                  {weekLabel(w)}
+                                </SelectItem>
+                              ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
                     </div>
-                  </div>
-                ) : null}
+                  ) : null}
 
-                <div className="space-y-1.5">
-                  <Label>Tickets</Label>
-                  <div className="space-y-2">
-                    {/* max-h-32 ≈ 3 linhas (h-9 cada + gap-2) — a 4ª em diante rola só
+                  <div className="space-y-1.5">
+                    <Label>Tickets</Label>
+                    <div className="space-y-2">
+                      {/* max-h-32 ≈ 3 linhas (h-9 cada + gap-2) — a 4ª em diante rola só
                   aqui dentro, sem esticar o diálogo inteiro. Auto-rola para o
                   fim ao adicionar linha, para a mais nova ficar sempre visível. */}
-                    <div ref={ticketsListRef} className="max-h-32 space-y-2 overflow-y-auto pr-1">
-                      {tickets.map((t, i) => {
-                        const linked = ticketKeyMismatch(t);
-                        const typed = t.key.trim().toUpperCase();
-                        const shownUrlProblem = shownUrlProblemAt(t, i);
-                        const keyProblem = ticketKeyProblem(t);
-                        const otherProject = ticketProjectMismatch(t, project);
-                        // Ids das mensagens, ligados aos inputs por aria-describedby
-                        // (issue #70). Sem role="alert": o erro de chave aparece a
-                        // cada tecla e viraria ruído no leitor de tela; o foco no
-                        // input inválido (revealFirstTicketProblem) já faz o leitor
-                        // ler a descrição.
-                        const keyErrId = `${idPrefix}-ticket-${i}-key`;
-                        const projectWarnId = `${idPrefix}-ticket-${i}-project`;
-                        const urlErrId = `${idPrefix}-ticket-${i}-url`;
-                        const linkedWarnId = `${idPrefix}-ticket-${i}-linked`;
-                        const keyDescribedBy =
-                          [keyProblem ? keyErrId : null, otherProject ? projectWarnId : null]
-                            .filter(Boolean)
-                            .join(" ") || undefined;
-                        const urlDescribedBy =
-                          [shownUrlProblem ? urlErrId : null, linked ? linkedWarnId : null]
-                            .filter(Boolean)
-                            .join(" ") || undefined;
-                        return (
-                          <div
-                            key={i}
-                            className="space-y-1"
-                            ref={(el) => {
-                              ticketRowRefs.current[i] = el;
-                            }}
-                          >
-                            <div className="flex gap-2">
-                              <div className="grid flex-1 grid-cols-2 gap-2">
-                                <Input
-                                  value={t.key}
-                                  onChange={(e) => handleTicketKeyChange(i, e.target.value)}
-                                  onPaste={(e) => handleTicketPaste(i, "key", e)}
-                                  placeholder="PIM-7862"
-                                  aria-label="Chave do ticket"
-                                  aria-invalid={keyProblem ? true : undefined}
-                                  aria-describedby={keyDescribedBy}
-                                  data-field="key"
-                                />
-                                <Input
-                                  value={t.url ?? ""}
-                                  onChange={(e) => handleTicketUrlChange(i, e.target.value)}
-                                  onPaste={(e) => handleTicketPaste(i, "url", e)}
-                                  onFocus={() => setFocusedUrlIndex(i)}
-                                  onBlur={() => setFocusedUrlIndex(null)}
-                                  placeholder="https://..."
-                                  aria-label="Link do ticket"
-                                  aria-invalid={shownUrlProblem ? true : undefined}
-                                  aria-describedby={urlDescribedBy}
-                                  data-field="url"
-                                />
-                              </div>
-                              {t.url?.trim() && ticketUrlProblem(t.url) === null ? (
-                                <a
-                                  href={t.url.trim()}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  aria-label={`Abrir ${t.key.trim() || "ticket"}`}
-                                  title={`Abrir ${t.key.trim() || "ticket"}`}
-                                  className="flex size-6 shrink-0 items-center justify-center self-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                  <ExternalLink aria-hidden className="size-4" />
-                                </a>
-                              ) : null}
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={
-                                  typed
-                                    ? `Remover ticket ${typed}`
-                                    : `Remover ticket da linha ${i + 1}`
-                                }
-                                className="text-muted-foreground hover:text-destructive-text"
-                                onClick={() => removeTicketRow(i)}
-                              >
-                                <Trash2 className="size-4" />
-                              </Button>
-                            </div>
-                            {keyProblem ? (
-                              <ErrorText id={keyErrId}>
-                                "{t.key.trim()}" não é uma chave Jira (ex.: {project}-123). Corrija
-                                a chave ou remova a linha.
-                              </ErrorText>
-                            ) : null}
-                            {otherProject ? (
-                              <p
-                                id={projectWarnId}
-                                className="text-xs text-amber-600 dark:text-amber-400"
-                              >
-                                {normalizeJiraKey(t.key)} é do projeto {otherProject}, não do{" "}
-                                {project}.
-                              </p>
-                            ) : null}
-                            {shownUrlProblem === "esquema" ? (
-                              <ErrorText id={urlErrId}>
-                                O link precisa começar com http:// ou https://.
-                              </ErrorText>
-                            ) : null}
-                            {shownUrlProblem === "varios" ? (
-                              <ErrorText id={urlErrId}>
-                                <div className="flex flex-wrap items-center gap-x-2">
-                                  <span>Há mais de um link neste campo.</span>
-                                  <Button
-                                    variant="link"
-                                    size="sm"
-                                    className="h-auto p-0 text-xs"
-                                    onClick={() =>
-                                      setTicketAt(i, {
-                                        key: t.key,
-                                        url: firstTicketUrl(t.url ?? ""),
-                                      })
-                                    }
-                                  >
-                                    Manter só o primeiro
-                                  </Button>
+                      <div ref={ticketsListRef} className="max-h-32 space-y-2 overflow-y-auto pr-1">
+                        {tickets.map((t, i) => {
+                          const linked = ticketKeyMismatch(t);
+                          const typed = t.key.trim().toUpperCase();
+                          const shownUrlProblem = shownUrlProblemAt(t, i);
+                          const keyProblem = ticketKeyProblem(t);
+                          const otherProject = ticketProjectMismatch(t, project);
+                          // Ids das mensagens, ligados aos inputs por aria-describedby
+                          // (issue #70). Sem role="alert": o erro de chave aparece a
+                          // cada tecla e viraria ruído no leitor de tela; o foco no
+                          // input inválido (revealFirstTicketProblem) já faz o leitor
+                          // ler a descrição.
+                          const keyErrId = `${idPrefix}-ticket-${i}-key`;
+                          const projectWarnId = `${idPrefix}-ticket-${i}-project`;
+                          const urlErrId = `${idPrefix}-ticket-${i}-url`;
+                          const linkedWarnId = `${idPrefix}-ticket-${i}-linked`;
+                          const keyDescribedBy =
+                            [keyProblem ? keyErrId : null, otherProject ? projectWarnId : null]
+                              .filter(Boolean)
+                              .join(" ") || undefined;
+                          const urlDescribedBy =
+                            [shownUrlProblem ? urlErrId : null, linked ? linkedWarnId : null]
+                              .filter(Boolean)
+                              .join(" ") || undefined;
+                          return (
+                            <div
+                              key={i}
+                              className="space-y-1"
+                              ref={(el) => {
+                                ticketRowRefs.current[i] = el;
+                              }}
+                            >
+                              <div className="flex gap-2">
+                                <div className="grid flex-1 grid-cols-2 gap-2">
+                                  <Input
+                                    value={t.key}
+                                    onChange={(e) => handleTicketKeyChange(i, e.target.value)}
+                                    onPaste={(e) => handleTicketPaste(i, "key", e)}
+                                    placeholder="PIM-7862"
+                                    aria-label="Chave do ticket"
+                                    aria-invalid={keyProblem ? true : undefined}
+                                    aria-describedby={keyDescribedBy}
+                                    data-field="key"
+                                  />
+                                  <Input
+                                    value={t.url ?? ""}
+                                    onChange={(e) => handleTicketUrlChange(i, e.target.value)}
+                                    onPaste={(e) => handleTicketPaste(i, "url", e)}
+                                    onFocus={() => setFocusedUrlIndex(i)}
+                                    onBlur={() => setFocusedUrlIndex(null)}
+                                    placeholder="https://..."
+                                    aria-label="Link do ticket"
+                                    aria-invalid={shownUrlProblem ? true : undefined}
+                                    aria-describedby={urlDescribedBy}
+                                    data-field="url"
+                                  />
                                 </div>
-                              </ErrorText>
-                            ) : null}
-                            {linked ? (
-                              <p
-                                id={linkedWarnId}
-                                className="flex flex-wrap items-center gap-x-2 text-xs text-amber-600 dark:text-amber-400"
-                              >
-                                <span>
-                                  O link aponta para {linked}, não para {typed}.
-                                </span>
+                                {t.url?.trim() && ticketUrlProblem(t.url) === null ? (
+                                  <a
+                                    href={t.url.trim()}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    aria-label={`Abrir ${t.key.trim() || "ticket"}`}
+                                    title={`Abrir ${t.key.trim() || "ticket"}`}
+                                    className="flex size-6 shrink-0 items-center justify-center self-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  >
+                                    <ExternalLink aria-hidden className="size-4" />
+                                  </a>
+                                ) : null}
                                 <Button
-                                  variant="link"
-                                  size="sm"
-                                  className="h-auto p-0 text-xs"
-                                  onClick={() => setTicketAt(i, { key: linked, url: t.url })}
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={
+                                    typed
+                                      ? `Remover ticket ${typed}`
+                                      : `Remover ticket da linha ${i + 1}`
+                                  }
+                                  className="text-muted-foreground hover:text-destructive-text"
+                                  onClick={() => removeTicketRow(i)}
                                 >
-                                  Usar {linked}
+                                  <Trash2 className="size-4" />
                                 </Button>
-                                {normalizeJiraKey(typed) ? (
+                              </div>
+                              {keyProblem ? (
+                                <ErrorText id={keyErrId}>
+                                  "{t.key.trim()}" não é uma chave Jira (ex.: {project}-123).
+                                  Corrija a chave ou remova a linha.
+                                </ErrorText>
+                              ) : null}
+                              {otherProject ? (
+                                <p
+                                  id={projectWarnId}
+                                  className="text-xs text-amber-600 dark:text-amber-400"
+                                >
+                                  {normalizeJiraKey(t.key)} é do projeto {otherProject}, não do{" "}
+                                  {project}.
+                                </p>
+                              ) : null}
+                              {shownUrlProblem === "esquema" ? (
+                                <ErrorText id={urlErrId}>
+                                  O link precisa começar com http:// ou https://.
+                                </ErrorText>
+                              ) : null}
+                              {shownUrlProblem === "varios" ? (
+                                <ErrorText id={urlErrId}>
+                                  <div className="flex flex-wrap items-center gap-x-2">
+                                    <span>Há mais de um link neste campo.</span>
+                                    <Button
+                                      variant="link"
+                                      size="sm"
+                                      className="h-auto p-0 text-xs"
+                                      onClick={() =>
+                                        setTicketAt(i, {
+                                          key: t.key,
+                                          url: firstTicketUrl(t.url ?? ""),
+                                        })
+                                      }
+                                    >
+                                      Manter só o primeiro
+                                    </Button>
+                                  </div>
+                                </ErrorText>
+                              ) : null}
+                              {linked ? (
+                                <p
+                                  id={linkedWarnId}
+                                  className="flex flex-wrap items-center gap-x-2 text-xs text-amber-600 dark:text-amber-400"
+                                >
+                                  <span>
+                                    O link aponta para {linked}, não para {typed}.
+                                  </span>
                                   <Button
                                     variant="link"
                                     size="sm"
                                     className="h-auto p-0 text-xs"
-                                    onClick={() =>
-                                      setTicketAt(i, { key: typed, url: jiraUrlFor(typed) })
-                                    }
+                                    onClick={() => setTicketAt(i, { key: linked, url: t.url })}
                                   >
-                                    Trocar link para {typed}
+                                    Usar {linked}
                                   </Button>
-                                ) : null}
-                              </p>
-                            ) : null}
-                          </div>
-                        );
-                      })}
+                                  {normalizeJiraKey(typed) ? (
+                                    <Button
+                                      variant="link"
+                                      size="sm"
+                                      className="h-auto p-0 text-xs"
+                                      onClick={() =>
+                                        setTicketAt(i, { key: typed, url: jiraUrlFor(typed) })
+                                      }
+                                    >
+                                      Trocar link para {typed}
+                                    </Button>
+                                  ) : null}
+                                </p>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <Button variant="outline" size="sm" onClick={addTicketRow}>
+                        <Plus className="size-3.5" /> Ticket
+                      </Button>
                     </div>
-                    <Button variant="outline" size="sm" onClick={addTicketRow}>
-                      <Plus className="size-3.5" /> Ticket
-                    </Button>
                   </div>
-                </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="nt">Observações</Label>
-                  <Textarea
-                    id="nt"
-                    rows={3}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Contexto, dependências, riscos..."
-                  />
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          </DialogBody>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="nt">Observações</Label>
+                    <Textarea
+                      id="nt"
+                      rows={3}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Contexto, dependências, riscos..."
+                    />
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
+            </DialogBody>
 
-          <DialogFooter className="sm:justify-between">
-            {draft?.id ? (
-              <Button
-                variant="ghost"
-                className="text-destructive-text hover:text-destructive-text"
-                onClick={() => setConfirming(true)}
-              >
-                <Trash2 className="size-4" /> Excluir
-              </Button>
-            ) : (
-              <span />
-            )}
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {draft?.id && onReplicate ? (
-                // Salvar fecha o diálogo (`save.onSuccess` chama `onOpenChange(false)`,
-                // pré-existente) — então "editar, salvar, replicar" exige reabrir o
-                // card depois de salvar; não há "salvar e o botão liberar no mesmo
-                // diálogo". Atrito aceito: a issue já descarta "salvar e replicar
-                // num gesto" de propósito.
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    {/* aria-disabled (não `disabled`): um botão `disabled` sai da
+            <DialogFooter className="sm:justify-between">
+              {draft?.id ? (
+                <Button
+                  variant="ghost"
+                  className="text-destructive-text hover:text-destructive-text"
+                  onClick={() => setConfirming(true)}
+                >
+                  <Trash2 className="size-4" /> Excluir
+                </Button>
+              ) : (
+                <span />
+              )}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {draft?.id && onReplicate ? (
+                  // Salvar fecha o diálogo (`save.onSuccess` chama `onOpenChange(false)`,
+                  // pré-existente) — então "editar, salvar, replicar" exige reabrir o
+                  // card depois de salvar; não há "salvar e o botão liberar no mesmo
+                  // diálogo". Atrito aceito: a issue já descarta "salvar e replicar
+                  // num gesto" de propósito.
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      {/* aria-disabled (não `disabled`): um botão `disabled` sai da
                       árvore de foco e não recebe hover/tab, então o motivo do
                       bloqueio — que a issue exige "visível" — ficaria
                       inalcançável por teclado. Com aria-disabled o botão
                       continua focável e tooltip-able; o clique é barrado no
                       próprio handler. */}
+                      <Button
+                        variant="outline"
+                        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                        aria-label="Replicar na próxima sprint"
+                        aria-disabled={isDirty || !!replicateBlockReason || isReplicating}
+                        onClick={() => {
+                          if (isDirty || replicateBlockReason || isReplicating) return;
+                          onReplicate();
+                        }}
+                      >
+                        <Copy className="size-4" /> Replicar
+                      </Button>
+                    </TooltipTrigger>
+                    {isDirty || replicateBlockReason ? (
+                      <TooltipContent>
+                        {isDirty ? "Salve as alterações antes de replicar." : replicateBlockReason}
+                      </TooltipContent>
+                    ) : null}
+                  </Tooltip>
+                ) : null}
+                <Button variant="outline" onClick={close} disabled={busy}>
+                  Cancelar
+                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    {/* aria-disabled (não `disabled`), como no Replicar: o botão
+                    segue focável e o motivo do bloqueio aparece por hover e por
+                    teclado (issue #70). Enviar bloqueado, por clique ou Enter, leva
+                    a pessoa ao campo que precisa de correção. */}
                     <Button
-                      variant="outline"
+                      type="submit"
                       className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-                      aria-label="Replicar na próxima sprint"
-                      aria-disabled={isDirty || !!replicateBlockReason || isReplicating}
-                      onClick={() => {
-                        if (isDirty || replicateBlockReason || isReplicating) return;
-                        onReplicate();
-                      }}
+                      aria-disabled={!!saveBlockReason || save.isPending}
                     >
-                      <Copy className="size-4" /> Replicar
+                      Salvar
                     </Button>
                   </TooltipTrigger>
-                  {isDirty || replicateBlockReason ? (
-                    <TooltipContent>
-                      {isDirty ? "Salve as alterações antes de replicar." : replicateBlockReason}
-                    </TooltipContent>
-                  ) : null}
+                  {saveBlockReason ? <TooltipContent>{saveBlockReason}</TooltipContent> : null}
                 </Tooltip>
-              ) : null}
-              <Button variant="outline" onClick={close} disabled={busy}>
-                Cancelar
-              </Button>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  {/* aria-disabled (não `disabled`), como no Replicar: o botão
-                    segue focável e o motivo do bloqueio aparece por hover e por
-                    teclado (issue #70). O clique barrado leva a pessoa ao campo
-                    que precisa de correção. */}
-                  <Button
-                    className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-                    aria-disabled={!!saveBlockReason || save.isPending}
-                    onClick={() => {
-                      if (save.isPending) return;
-                      if (saveBlockReason) {
-                        if (!title.trim()) titleRef.current?.focus();
-                        else revealFirstTicketProblem();
-                        return;
-                      }
-                      save.mutate();
-                    }}
-                  >
-                    Salvar
-                  </Button>
-                </TooltipTrigger>
-                {saveBlockReason ? <TooltipContent>{saveBlockReason}</TooltipContent> : null}
-              </Tooltip>
-            </div>
-          </DialogFooter>
+              </div>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
@@ -975,7 +984,7 @@ export function AllocationDialog({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              disabled={remove.isPending}
+              pending={remove.isPending}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={(event) => {
                 // Sem isto o Radix fecha o diálogo no clique, e uma falha na

@@ -1,14 +1,18 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
-import { isNetworkError } from "@/lib/network-errors";
+import { queryRetryDelay, shouldRetryQuery } from "@/lib/query-retry";
 import { routeTree } from "./routeTree.gen";
 
 export const getRouter = () => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
-        retry: (failureCount, error) => isNetworkError(error) && failureCount < 2,
-        retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 10_000),
+        retry: shouldRetryQuery,
+        retryDelay: queryRetryDelay,
+        // No padrão, sem rede a consulta fica pausada e o erro nunca aparece (#301).
+        networkMode: "always",
+        // `always` desligaria a releitura na volta da conexão.
+        refetchOnReconnect: true,
       },
     },
   });

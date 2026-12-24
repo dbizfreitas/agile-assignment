@@ -64,7 +64,9 @@ function Items({ items }: { items: TimelineItem[] }) {
                 ))}
               </ul>
             ) : null}
-            <p className="text-xs text-muted-foreground">{item.actor ?? "fora da aplicação"}</p>
+            <p className="text-xs text-muted-foreground">
+              {item.actor ?? "alteração feita direto no banco"}
+            </p>
           </div>
         </li>
       ))}

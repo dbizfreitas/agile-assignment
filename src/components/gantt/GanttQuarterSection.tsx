@@ -131,11 +131,12 @@ export function GanttQuarterSection({
                 {...actions}
               />
             ))}
+            {/* z-[1] e depois das linhas no DOM: sobre a hachura, sob as barras (z-[2]). */}
             {position == null ? null : (
               <span
                 aria-hidden
                 style={{ left: todayLeft(position, weeks) }}
-                className="pointer-events-none absolute inset-y-0 z-[5] w-0.5 -translate-x-1/2 bg-primary"
+                className="pointer-events-none absolute inset-y-0 z-[1] w-0.5 -translate-x-1/2 bg-primary"
               />
             )}
           </div>

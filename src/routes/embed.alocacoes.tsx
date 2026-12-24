@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuthorizedSession } from "@/hooks/use-authorized-session";
 import { parseBoardSearch, type BoardSearch } from "@/lib/board-search";
 import { JIRA_PROJECTS, isJiraProjectKey, type JiraProjectKey } from "@/lib/projects";
+import { pageMeta } from "@/lib/page-meta";
 
 const DESCRIPTION =
   "Alocações em tela cheia, sem cabeçalho nem guias — para incorporar em iframe ou painel.";
@@ -50,15 +51,7 @@ export const Route = createFileRoute("/embed/alocacoes")({
     };
   },
   head: () => ({
-    meta: [
-      { title: "Alocações (embed) — Sprint Board" },
-      { name: "description", content: DESCRIPTION },
-      { name: "robots", content: "noindex" },
-      { property: "og:title", content: "Alocações (embed) — Sprint Board" },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
+    meta: pageMeta({ name: "Alocações (embed)", description: DESCRIPTION, noindex: true }),
   }),
   component: EmbedAlocacoes,
 });
@@ -75,9 +68,10 @@ function EmbedAlocacoes() {
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-background">
+      <main className="flex h-screen items-center justify-center bg-background">
+        <h1 className="sr-only">Alocações</h1>
         <p className="text-sm text-muted-foreground">Carregando...</p>
-      </div>
+      </main>
     );
   }
 
@@ -117,9 +111,10 @@ function EmbedAlocacoes() {
 
   if (!project) {
     return (
-      <div className="flex h-screen items-center justify-center bg-background px-4">
+      <main className="flex h-screen items-center justify-center bg-background px-4">
+        <h1 className="sr-only">Alocações</h1>
         <p className="text-sm text-muted-foreground">Nenhum projeto configurado.</p>
-      </div>
+      </main>
     );
   }
 
@@ -127,6 +122,8 @@ function EmbedAlocacoes() {
   // painel dentro da casca — sem barra de rolagem dupla.
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-background">
+      {/* O `<main>` é o do próprio quadro. */}
+      <h1 className="sr-only">Alocações</h1>
       {/* `key={project}`: mesmo motivo da aba /alocacoes — remonta o board e
           reseta diálogos/drag ao trocar de projeto via `?project=`. */}
       <BoardGrid

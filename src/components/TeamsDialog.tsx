@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -25,7 +25,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
-import { TEAM_COLORS, type Dev, type Team } from "@/lib/board";
+import { TEAM_COLORS, pessoasPhrase, type Dev, type Team } from "@/lib/board";
 import { LoadError } from "@/components/LoadError";
 import { useDevsQuery, useTeamsQuery } from "@/hooks/use-board-queries";
 import type { JiraProjectKey } from "@/lib/projects";
@@ -59,7 +59,7 @@ export function TeamsDialog({
     return map;
   }, [devsQ.data]);
 
-  // As pessoas também contam: sem elas, a lista diria "0 pessoa(s)" e a exclusão
+  // As pessoas também contam: sem elas, a lista diria "0 pessoas" e a exclusão
   // trataria o time como vazio (#254).
   const queries = [teamsQ, devsQ];
   const failed = queries.some((q) => q.isError && !q.data);
@@ -93,6 +93,8 @@ export function TeamsDialog({
     setDraftColor(TEAM_COLORS[0]!);
   }, [open]);
 
+  const nameRef = useRef<HTMLInputElement>(null);
+
   function openForm(id: string, name: string, color: string) {
     setEditing(id);
     setDraftName(name);
@@ -102,7 +104,7 @@ export function TeamsDialog({
 
   function startEdit(team: Team) {
     // Outra linha em edição perderia o que foi digitado.
-    guard.requestClose(() => openForm(team.id, team.name, team.color));
+    guard.requestClose(() => openForm(team.id, team.name, team.color), nameRef);
   }
 
   // Pré-seleciona o destino no momento de abrir a confirmação, não via
@@ -231,19 +233,12 @@ export function TeamsDialog({
   // contagem de pessoas e existência de outro time no projeto.
   const removingCount = removing ? (counts.get(removing.id) ?? 0) : 0;
   const otherTeams = removing ? teams.filter((t) => t.id !== removing.id) : [];
-  // Frase completa (artigo + número + substantivo), não o "pessoa(s)" da
-  // linha da lista: no diálogo de exclusão o texto é uma frase de verdade
-  // ("Mover a 1 pessoa", "... e tem 1 pessoa"), e uma marca de plural entre
-  // parênteses destoa de uma confirmação destrutiva. `n` sempre é > 0 nos
-  // dois lugares que chamam isto — o caso "sem pessoas" tem sua própria
-  // frase, sem contagem.
-  const pessoasPhrase = (n: number) => (n === 1 ? "1 pessoa" : `${n} pessoas`);
   // `startRemove` garante que `moveTo` fica "" sempre que `otherTeams` está
   // vazio (não há Select pra preenchê-lo nesse caso), então checar
   // `otherTeams.length === 0` aqui seria redundante com `!moveTo` — a
   // simplificação abaixo depende desse invariante (achado do code review do
   // PR #33).
-  const removeDisabled = remove.isPending || !removing || (removingCount > 0 && !moveTo);
+  const removeDisabled = !removing || (removingCount > 0 && !moveTo);
 
   const busy = save.isPending || reorder.isPending || remove.isPending;
   const guard = useDiscardGuard({
@@ -256,7 +251,16 @@ export function TeamsDialog({
 
   function renderForm(key: string) {
     return (
-      <div key={key} className="space-y-3 rounded-lg border border-dashed border-grid-line p-3">
+      <form
+        key={key}
+        noValidate
+        className="space-y-3 rounded-lg border border-dashed border-grid-line p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!draftName.trim() || save.isPending) return;
+          save.mutate();
+        }}
+      >
         <div className="space-y-1.5">
           <Label htmlFor="team-name">Nome do time</Label>
           <Input
@@ -264,6 +268,7 @@ export function TeamsDialog({
             value={draftName}
             onChange={(e) => setDraftName(e.target.value)}
             placeholder="Ex.: PIM"
+            ref={nameRef}
             autoFocus
           />
         </div>
@@ -277,15 +282,11 @@ export function TeamsDialog({
           >
             Cancelar
           </Button>
-          <Button
-            size="sm"
-            onClick={() => save.mutate()}
-            disabled={!draftName.trim() || save.isPending}
-          >
+          <Button type="submit" size="sm" disabled={!draftName.trim() || save.isPending}>
             Salvar
           </Button>
         </div>
-      </div>
+      </form>
     );
   }
 
@@ -323,7 +324,7 @@ export function TeamsDialog({
                     />
                     <span className="flex-1 truncate text-sm">{t.name}</span>
                     <span className="text-xs text-muted-foreground">
-                      {counts.get(t.id) ?? 0} pessoa(s)
+                      {pessoasPhrase(counts.get(t.id) ?? 0)}
                     </span>
                     <Button
                       variant="ghost"
@@ -347,6 +348,7 @@ export function TeamsDialog({
                       variant="ghost"
                       size="icon"
                       aria-label={`Editar ${t.name}`}
+                      disabled={save.isPending}
                       onClick={() => startEdit(t)}
                     >
                       <Pencil className="size-4" />
@@ -435,6 +437,7 @@ export function TeamsDialog({
             <AlertDialogFooter>
               <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
               <AlertDialogAction
+                pending={remove.isPending}
                 disabled={removeDisabled}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 onClick={(event) => {

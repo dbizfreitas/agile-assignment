@@ -8,10 +8,10 @@ export function HomeRedirect() {
   if (tab) return <Navigate to={tab.to} replace />;
 
   return (
-    <div className="flex flex-1 items-center justify-center p-8">
+    <main className="flex flex-1 items-center justify-center p-8">
       <p className="max-w-sm text-center text-sm text-muted-foreground">
         Nenhuma guia foi liberada para você. Peça a um administrador.
       </p>
-    </div>
+    </main>
   );
 }

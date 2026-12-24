@@ -6,7 +6,7 @@ import { SkipLink } from "@/components/SkipLink";
 import { ProjectSelect, type ProjectOption } from "@/components/ProjectSelect";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { supabase } from "@/integrations/supabase/client";
-import { ADMIN_ROUTE_ID, TABS, brandTag, tabForRouteId, type AppRoute } from "./tabs";
+import { ADMIN_ROUTE_ID, TABS, shellHeading, tabForRouteId, type AppRoute } from "./tabs";
 
 const TAB_BASE =
   "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors";
@@ -29,14 +29,14 @@ export function AppShell({
   onProjectChange: (key: string) => void;
   children: ReactNode;
 }) {
-  // Guia destacada e `aria-labelledby` do tabpanel saem da rota casada: o
-  // `activeProps` do Link não reconhece `/Compromisso`.
+  // A guia destacada sai da rota casada: o `activeProps` do Link não reconhece
+  // `/Compromisso`.
   const routeId = useMatches({ select: (m) => m[m.length - 1]?.routeId });
   const activeTab = tabForRouteId(routeId);
   const visibleTabs = TABS.filter((t) => routes.has(t.id));
   // Usuários não é de um projeto.
   const adminPage = routeId === ADMIN_ROUTE_ID;
-  const Brand = brandTag(routeId, { isAdmin, routes });
+  const heading = shellHeading(routeId, { isAdmin, routes });
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background">
@@ -50,8 +50,9 @@ export function AppShell({
             <LayoutGrid className="size-4" />
           </span>
           {/* "Sprint Board" é o nome do PRODUTO e continua aqui: Alocações é
-              uma das quatro coisas que ele faz, não o todo. */}
-          <Brand className="mr-auto text-base font-semibold leading-tight">Sprint Board</Brand>
+              uma das quatro coisas que ele faz, não o todo. Nunca é título: o
+              `h1` é o da tela. */}
+          <p className="mr-auto text-base font-semibold leading-tight">Sprint Board</p>
 
           {adminPage ? null : (
             <ProjectSelect value={project} options={options} onChange={onProjectChange} />
@@ -74,14 +75,11 @@ export function AppShell({
           </Button>
         </div>
 
-        {/* Marcação do jira-live (`static/index.html` 116-120). Desvio de
-            acessibilidade registrado na spec: são links reais, que respondem a
-            Tab + Enter e alimentam o histórico; ficam SEM navegação por setas
-            de propósito, porque meia implementação de roving tabindex seria
-            pior que nenhuma. */}
+        {/* Navegação comum (#283), e não abas: são links reais, que respondem a
+            Tab + Enter e alimentam o histórico, sem as setas que `tablist`
+            prometeria. A guia atual é a marcada com `aria-current`. */}
         {visibleTabs.length > 0 ? (
           <nav
-            role="tablist"
             aria-label="Navegação principal"
             className="flex flex-wrap items-center gap-1 border-t border-border px-4 py-1.5"
           >
@@ -91,11 +89,8 @@ export function AppShell({
               return (
                 <Link
                   key={tab.id}
-                  id={`tab-${tab.id}`}
-                  role="tab"
                   to={tab.to}
                   {...(active ? { "aria-current": "page" } : {})}
-                  aria-selected={active}
                   className={`${TAB_BASE} ${
                     active
                       ? "bg-primary/15 text-foreground"
@@ -116,11 +111,10 @@ export function AppShell({
       <div
         id="conteudo"
         tabIndex={-1}
-        // `/admin` não é uma das guias: sem guia ativa não há painel de guia.
-        {...(activeTab ? { role: "tabpanel", "aria-labelledby": `tab-${activeTab.id}` } : {})}
         // O anel vai num `::after` por cima: o fundo dos filhos cobriria o do próprio painel.
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:z-50 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
       >
+        {heading ? <h1 className="sr-only">{heading}</h1> : null}
         {children}
       </div>
     </div>

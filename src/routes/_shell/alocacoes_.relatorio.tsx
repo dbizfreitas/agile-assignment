@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { RelatorioView } from "@/components/relatorio/RelatorioView";
 import { useShell } from "@/components/shell/shell-context";
 import { parseReportSearch, type ReportSearch } from "@/lib/relatorio/search";
+import { pageMeta } from "@/lib/page-meta";
 
 const DESCRIPTION = "Planejamento inicial ao lado da situação atual de cada sprint.";
 
@@ -10,16 +11,7 @@ const DESCRIPTION = "Planejamento inicial ao lado da situação atual de cada sp
 export const Route = createFileRoute("/_shell/alocacoes_/relatorio")({
   ssr: false,
   validateSearch: parseReportSearch,
-  head: () => ({
-    meta: [
-      { title: "Relatório de mudanças — Sprint Board" },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Relatório de mudanças — Sprint Board" },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: pageMeta({ name: "Mudanças na sprint", description: DESCRIPTION }) }),
   component: RelatorioPage,
 });
 

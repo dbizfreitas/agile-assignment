@@ -88,7 +88,7 @@ export function BoardToolbar({
         <div
           role="group"
           aria-label="Visão"
-          className="inline-flex h-9 items-center gap-0.5 rounded-md border border-border bg-surface p-0.5"
+          className="inline-flex h-9 items-center gap-0.5 rounded-md border border-input bg-surface p-0.5"
         >
           {(["gantt", "quadro"] as const).map((v) => (
             <button
@@ -209,7 +209,7 @@ export function BoardToolbar({
                   onClick={() => {
                     if (!focus) onToggleTeam(t.id, teamDevs);
                   }}
-                  className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs font-medium ${
+                  className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-input bg-surface px-2.5 text-xs font-medium ${
                     focus ? "cursor-not-allowed text-muted-foreground" : "hover:bg-secondary"
                   } ${teamHidden ? "text-muted-foreground line-through" : ""}`}
                 >

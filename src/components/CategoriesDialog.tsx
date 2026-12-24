@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
@@ -70,6 +70,8 @@ export function CategoriesDialog({
     setDraftColor(CATEGORY_COLORS[0]!);
   }, [open]);
 
+  const nameRef = useRef<HTMLInputElement>(null);
+
   function openForm(id: string, name: string, color: string) {
     setEditing(id);
     setDraftName(name);
@@ -79,7 +81,7 @@ export function CategoriesDialog({
 
   function startEdit(category: AllocationCategory) {
     // Outra linha em edição perderia o que foi digitado.
-    guard.requestClose(() => openForm(category.id, category.name, category.color));
+    guard.requestClose(() => openForm(category.id, category.name, category.color), nameRef);
   }
 
   function startNew() {
@@ -154,13 +156,23 @@ export function CategoriesDialog({
 
   function renderForm(key: string) {
     return (
-      <div key={key} className="space-y-3 rounded-lg border border-dashed border-grid-line p-3">
+      <form
+        key={key}
+        noValidate
+        className="space-y-3 rounded-lg border border-dashed border-grid-line p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!draftName.trim() || save.isPending) return;
+          save.mutate();
+        }}
+      >
         <Input
           value={draftName}
           onChange={(e) => setDraftName(e.target.value)}
           placeholder="Nome da categoria"
           aria-label="Nome da categoria"
           maxLength={40}
+          ref={nameRef}
           autoFocus
         />
         <TeamColorSwatches value={draftColor} onChange={setDraftColor} colors={CATEGORY_COLORS} />
@@ -173,15 +185,11 @@ export function CategoriesDialog({
           >
             Cancelar
           </Button>
-          <Button
-            size="sm"
-            onClick={() => save.mutate()}
-            disabled={!draftName.trim() || save.isPending}
-          >
+          <Button type="submit" size="sm" disabled={!draftName.trim() || save.isPending}>
             Salvar
           </Button>
         </div>
-      </div>
+      </form>
     );
   }
 
@@ -245,6 +253,7 @@ export function CategoriesDialog({
                       variant="ghost"
                       size="icon"
                       aria-label={`Editar ${c.name}`}
+                      disabled={save.isPending}
                       onClick={() => startEdit(c)}
                     >
                       <Pencil className="size-4" />
@@ -312,7 +321,7 @@ export function CategoriesDialog({
             <AlertDialogFooter>
               <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
               <AlertDialogAction
-                disabled={remove.isPending}
+                pending={remove.isPending}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 onClick={(event) => {
                   // Sem isto o Radix fecha o diálogo antes de a exclusão responder.

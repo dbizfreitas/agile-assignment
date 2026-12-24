@@ -15,6 +15,7 @@ import {
   type CycleTimeResponse,
   type CycleTimeSprint,
 } from "@/lib/cycle-time/types";
+import { UNASSIGNED } from "@/lib/compromisso/filters";
 
 // ── Bases compartilhadas para os Sets de exclusão ────────────────────────────
 // Acrescentar um status terminal: editar apenas DONE_REJECTED.
@@ -29,6 +30,7 @@ const DONE_REJECTED = [
   "rejected",
   "cancelada",
   "cancelado",
+  "cancelled",
 ];
 
 const PRE_WORKFLOW = [
@@ -41,8 +43,8 @@ const PRE_WORKFLOW = [
   "in discover",
 ];
 
-// Modo full: só terminais + cancelled (permissivo — exibe todo o fluxo).
-const EXCLUDE_FULL = new Set([...DONE_REJECTED, "cancelled"]);
+// Modo full: só terminais (permissivo — exibe todo o fluxo).
+const EXCLUDE_FULL = new Set(DONE_REJECTED);
 
 // Modo standard: terminais + pré-workflow + os intermediários que a esteira de
 // produção não considera "em andamento".
@@ -277,7 +279,7 @@ function buildCtPayload(
           url: `${JIRA_BASE}/browse/${iss.key}`,
           summary: f.summary ?? "",
           type: f.issuetype?.name ?? "—",
-          assignee: f.assignee?.displayName ?? "—",
+          assignee: f.assignee?.displayName ?? UNASSIGNED,
           current_status: f.status?.name ?? "—",
           fix_versions: fixVersions,
           sprints: parseSprints(f[SPRINT_FLD]),

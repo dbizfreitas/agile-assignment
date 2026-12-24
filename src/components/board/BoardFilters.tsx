@@ -115,7 +115,7 @@ function FilterChip({
       className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
         active
           ? "border-primary bg-primary/15 text-foreground"
-          : "border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+          : "border-input text-muted-foreground hover:bg-accent hover:text-foreground"
       }`}
     >
       {active ? <Check aria-hidden className="size-3.5 shrink-0" /> : null}

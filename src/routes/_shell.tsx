@@ -106,9 +106,10 @@ function Shell() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
+      <main className="flex min-h-screen items-center justify-center bg-background">
+        <h1 className="sr-only">Sprint Board</h1>
         <p className="text-sm text-muted-foreground">Carregando...</p>
-      </div>
+      </main>
     );
   }
 
@@ -154,9 +155,10 @@ function Shell() {
   // não têm o que mostrar é pior que uma frase.
   if (!project) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      <main className="flex min-h-screen items-center justify-center bg-background px-4">
+        <h1 className="sr-only">Sprint Board</h1>
         <p className="text-sm text-muted-foreground">Nenhum projeto configurado.</p>
-      </div>
+      </main>
     );
   }
 
@@ -173,11 +175,11 @@ function Shell() {
         onProjectChange={handleProjectChange}
       >
         {block === "guia" ? (
-          <div className="flex flex-1 items-center justify-center p-8">
+          <main className="flex flex-1 items-center justify-center p-8">
             <p className="max-w-sm text-center text-sm text-muted-foreground">
               Você não tem acesso a esta guia. Peça a um administrador para liberar.
             </p>
-          </div>
+          </main>
         ) : (
           <Outlet />
         )}

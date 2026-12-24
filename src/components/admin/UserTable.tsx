@@ -25,6 +25,8 @@ import { ErrorText } from "@/components/ErrorText";
 import { LoadError } from "@/components/LoadError";
 import { copyText } from "@/lib/clipboard";
 import { filterUsers, type UserFilters } from "@/lib/user-filter";
+import { neighborIds } from "@/lib/removal-focus";
+import { useFocusFallback } from "@/hooks/use-return-focus";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -109,6 +111,8 @@ export function UserTable({
     queryKey: ["platform-users"],
     queryFn: () => listPlatformUsers(),
   });
+  // A vigia mora aqui porque a linha excluída some (#296).
+  const focusFallback = useFocusFallback();
 
   if (usersQ.isLoading) {
     return (
@@ -127,6 +131,16 @@ export function UserTable({
   // Sempre da lista inteira: filtrar não muda quantos administradores existem.
   const adminCount = users.filter((u) => u.role === "admin").length;
   const visible = filterUsers(users, filters);
+
+  // A linha, e não o botão de excluir dela: um Enter repetido abriria outra exclusão.
+  const focusNeighbor = (removedId: string) =>
+    focusFallback.watch([
+      ...neighborIds(
+        visible.map((u) => u.id),
+        removedId,
+      ).map((id) => `[data-user-row="${CSS.escape(id)}"]`),
+      "[data-focus-fallback]",
+    ]);
 
   const controls = (
     <div className="flex flex-wrap items-center gap-2">
@@ -180,6 +194,7 @@ export function UserTable({
               isSelf={u.id === currentUserId}
               adminCount={adminCount}
               onManualCopy={onManualCopy}
+              onRemoved={focusNeighbor}
             />
           ))}
         </TableBody>
@@ -238,11 +253,13 @@ function UserRow({
   isSelf,
   adminCount,
   onManualCopy,
+  onRemoved,
 }: {
   user: PlatformUser;
   isSelf: boolean;
   adminCount: number;
   onManualCopy: (email: string, link: string) => void;
+  onRemoved: (userId: string) => void;
 }) {
   const qc = useQueryClient();
   const roleKey = [ACCESS_KEY, u.id, "role"];
@@ -412,6 +429,7 @@ function UserRow({
         `${user.email}: ${user.pendingInvite ? "convite cancelado" : "usuário excluído"}`,
       );
       setConfirmOpen(false);
+      onRemoved(user.id);
     },
     onError: (error) => toast.error(adminErrorMessage(error)),
     onSettled: invalidateAccess,
@@ -424,7 +442,11 @@ function UserRow({
     : pendingRoleBlock(u.role, null, roleWritePending);
 
   return (
-    <TableRow>
+    <TableRow
+      data-user-row={u.id}
+      tabIndex={-1}
+      className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+    >
       <TableCell className="font-medium">
         {u.email}
         {isSelf ? <span className="ml-2 text-xs text-muted-foreground">(você)</span> : null}
@@ -565,10 +587,11 @@ function UserRow({
             <AlertDialogFooter>
               <AlertDialogCancel disabled={setRole.isPending}>Cancelar</AlertDialogCancel>
               <AlertDialogAction
+                pending={setRole.isPending}
                 disabled={
-                  setRole.isPending ||
-                  (roleChange !== null &&
-                    pendingRoleBlock(roleChange.from, roleChange.to, roleWritePending) !== null)
+                  !setRole.isPending &&
+                  roleChange !== null &&
+                  pendingRoleBlock(roleChange.from, roleChange.to, roleWritePending) !== null
                 }
                 className={
                   roleCopy?.destructive
@@ -618,7 +641,8 @@ function UserRow({
                 {u.pendingInvite ? "Manter convite" : "Cancelar"}
               </AlertDialogCancel>
               <AlertDialogAction
-                disabled={removeUser.isPending || removeBlock !== null}
+                pending={removeUser.isPending}
+                disabled={removeBlock !== null}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 onClick={(event) => {
                   // Sem isto o Radix fecha o diálogo no clique, e uma falha na

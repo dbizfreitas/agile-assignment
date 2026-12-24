@@ -4,11 +4,13 @@ import {
   cardName,
   currentSprint,
   normalizeSearchText,
+  pessoasPhrase,
   recentSprints,
   sanitizeTickets,
 } from "@/lib/board";
 import type { Sprint } from "@/lib/board";
 import { parseBoardSearch } from "@/lib/board-search";
+import { boardErrorMessage } from "@/lib/board-errors";
 
 const sprint = (code: string, start_date: string, end_date: string) =>
   ({ id: code, code, start_date, end_date }) as Sprint;
@@ -105,5 +107,20 @@ describe("cardDescription", () => {
     expect(cardDescription({ tickets: [ticket("")], notes: "x" })).toBe("Observações: x");
     expect(cardDescription({ tickets: [ticket("PIM-1")], notes: null })).toBe("Tickets: PIM-1");
     expect(cardDescription({ tickets: [], notes: "" })).toBeNull();
+  });
+});
+
+describe("vocabulário do time (#279)", () => {
+  test.each([
+    [0, "0 pessoas"],
+    [1, "1 pessoa"],
+    [3, "3 pessoas"],
+  ])("pessoasPhrase(%d)", (n, phrase) => {
+    expect(pessoasPhrase(n)).toBe(phrase);
+  });
+
+  test("o erro de trimestre fala em trimestre", () => {
+    const error = { code: "23514", message: "violates check constraint sprints_quarter_format" };
+    expect(boardErrorMessage(error)).toBe("Trimestre inválido. Use Q1, Q2, Q3 ou Q4.");
   });
 });

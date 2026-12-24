@@ -96,6 +96,7 @@ export function SprintRow({
     <>
       {canEdit ? (
         <button
+          type="button"
           data-sprint={sprint.id}
           onClick={onEditSprint}
           style={spanStyle}
@@ -269,6 +270,7 @@ export function SprintRow({
             {/* :focus-visible em vez de focus-within: foco por clique (ex.: após replicar) não deve manter o botão visível */}
             {canEdit && available ? (
               <button
+                type="button"
                 onClick={() => onAdd(d.id)}
                 aria-label={`Adicionar demanda para ${d.name} em ${sprint.code}`}
                 className="pointer-events-none absolute inset-x-1.5 top-full z-10 mt-0 flex items-center justify-center gap-1 rounded-md border border-dashed border-grid-line bg-surface/90 py-1 text-xs text-muted-foreground opacity-0 shadow-card backdrop-blur-sm transition-opacity hover:border-primary hover:text-foreground hover:underline focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/cell:pointer-events-auto group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:pointer-events-auto group-has-[:focus-visible]/cell:opacity-100"

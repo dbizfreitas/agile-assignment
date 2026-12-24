@@ -295,138 +295,153 @@ export function DevDialog({
             <DialogTitle>{dev ? "Editar pessoa" : "Nova pessoa"}</DialogTitle>
           </DialogHeader>
 
-          <DialogBody className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="dname">Nome</Label>
-              <Input
-                id="dname"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Daniel A."
-                autoFocus
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="dteam">Time</Label>
-              <Select value={teamId} onValueChange={setTeamId}>
-                <SelectTrigger id="dteam">
-                  <SelectValue placeholder="Selecione um time" />
-                </SelectTrigger>
-                <SelectContent>
-                  {teams.map((t) => (
-                    <TeamSelectOption key={t.id} team={t} />
-                  ))}
-                  <SelectItem value={NEW_TEAM}>+ Criar novo time</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {dev && teamId === dev.team_id ? (
+          {/* `contents`: o corpo segue sendo o que rola (#257). */}
+          <form
+            noValidate
+            className="contents"
+            onSubmit={(e) => {
+              e.preventDefault();
+              // `!open`: tecla repetida enquanto o diálogo sai criaria um registro.
+              if (!open || !canSave || save.isPending) return;
+              requestSave();
+            }}
+          >
+            <DialogBody className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="dorder">Posição no time</Label>
-                <Select value={String(orderIndex)} onValueChange={(v) => setOrderIndex(Number(v))}>
-                  <SelectTrigger id="dorder">
-                    <SelectValue />
+                <Label htmlFor="dname">Nome</Label>
+                <Input
+                  id="dname"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Daniel A."
+                  autoFocus
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="dteam">Time</Label>
+                <Select value={teamId} onValueChange={setTeamId}>
+                  <SelectTrigger id="dteam">
+                    <SelectValue placeholder="Selecione um time" />
                   </SelectTrigger>
                   <SelectContent>
-                    {teamMembers(devs, dev.team_id).map((m, i) => (
-                      <SelectItem key={m.id} value={String(i)}>
-                        {`${i + 1}º`}
-                        {i !== originalIndex ? ` · lugar de ${m.name}` : ""}
-                      </SelectItem>
+                    {teams.map((t) => (
+                      <TeamSelectOption key={t.id} team={t} />
                     ))}
+                    <SelectItem value={NEW_TEAM}>+ Criar novo time</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+
+              {dev && teamId === dev.team_id ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="dorder">Posição no time</Label>
+                  <Select
+                    value={String(orderIndex)}
+                    onValueChange={(v) => setOrderIndex(Number(v))}
+                  >
+                    <SelectTrigger id="dorder">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {teamMembers(devs, dev.team_id).map((m, i) => (
+                        <SelectItem key={m.id} value={String(i)}>
+                          {`${i + 1}º`}
+                          {i !== originalIndex ? ` · lugar de ${m.name}` : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Ordem das pessoas do time no Gantt e no Quadro.
+                  </p>
+                </div>
+              ) : dev ? (
                 <p className="text-xs text-muted-foreground">
-                  Ordem das pessoas do time no Gantt e no Quadro.
+                  A posição no novo time pode ser ajustada depois de salvar.
                 </p>
-              </div>
-            ) : dev ? (
-              <p className="text-xs text-muted-foreground">
-                A posição no novo time pode ser ajustada depois de salvar.
-              </p>
-            ) : null}
+              ) : null}
 
-            {teamId === NEW_TEAM ? (
-              <div className="space-y-4 rounded-lg border border-dashed border-grid-line p-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="tname">Nome do time</Label>
-                  <Input
-                    id="tname"
-                    value={newTeamName}
-                    onChange={(e) => setNewTeamName(e.target.value)}
-                    placeholder="Ex.: PIM"
-                  />
+              {teamId === NEW_TEAM ? (
+                <div className="space-y-4 rounded-lg border border-dashed border-grid-line p-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="tname">Nome do time</Label>
+                    <Input
+                      id="tname"
+                      value={newTeamName}
+                      onChange={(e) => setNewTeamName(e.target.value)}
+                      placeholder="Ex.: PIM"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label id="tcolor-label">Cor do time</Label>
+                    <TeamColorSwatches
+                      value={newTeamColor}
+                      onChange={setNewTeamColor}
+                      labelledBy="tcolor-label"
+                    />
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label id="tcolor-label">Cor do time</Label>
-                  <TeamColorSwatches
-                    value={newTeamColor}
-                    onChange={setNewTeamColor}
-                    labelledBy="tcolor-label"
-                  />
-                </div>
-              </div>
-            ) : null}
+              ) : null}
 
-            <div className="space-y-1.5">
-              <Label>Disponibilidade</Label>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="dfrom" className="text-xs font-normal text-muted-foreground">
-                    A partir de (opcional)
-                  </Label>
-                  <Input
-                    id="dfrom"
-                    type="date"
-                    value={availableFrom}
-                    onChange={(e) => setAvailableFrom(e.target.value)}
-                  />
+              <div className="space-y-1.5">
+                <Label>Disponibilidade</Label>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="dfrom" className="text-xs font-normal text-muted-foreground">
+                      A partir de (opcional)
+                    </Label>
+                    <Input
+                      id="dfrom"
+                      type="date"
+                      value={availableFrom}
+                      onChange={(e) => setAvailableFrom(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="dto" className="text-xs font-normal text-muted-foreground">
+                      Até (opcional)
+                    </Label>
+                    <Input
+                      id="dto"
+                      type="date"
+                      value={availableTo}
+                      onChange={(e) => setAvailableTo(e.target.value)}
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="dto" className="text-xs font-normal text-muted-foreground">
-                    Até (opcional)
-                  </Label>
-                  <Input
-                    id="dto"
-                    type="date"
-                    value={availableTo}
-                    onChange={(e) => setAvailableTo(e.target.value)}
-                  />
-                </div>
+                {windowInverted ? (
+                  <ErrorText>A data de fim não pode ser anterior à de início.</ErrorText>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Em branco, a pessoa fica disponível em todas as sprints. A sprint precisa caber
+                    inteira na janela para ficar habilitada.
+                  </p>
+                )}
               </div>
-              {windowInverted ? (
-                <ErrorText>A data de fim não pode ser anterior à de início.</ErrorText>
+            </DialogBody>
+
+            <DialogFooter className="sm:justify-between">
+              {dev ? (
+                <Button
+                  variant="ghost"
+                  className="text-destructive-text hover:text-destructive-text"
+                  onClick={() => setConfirming(true)}
+                >
+                  <Trash2 className="size-4" /> Remover
+                </Button>
               ) : (
-                <p className="text-xs text-muted-foreground">
-                  Em branco, a pessoa fica disponível em todas as sprints. A sprint precisa caber
-                  inteira na janela para ficar habilitada.
-                </p>
+                <span />
               )}
-            </div>
-          </DialogBody>
-
-          <DialogFooter className="sm:justify-between">
-            {dev ? (
-              <Button
-                variant="ghost"
-                className="text-destructive-text hover:text-destructive-text"
-                onClick={() => setConfirming(true)}
-              >
-                <Trash2 className="size-4" /> Remover
-              </Button>
-            ) : (
-              <span />
-            )}
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={close} disabled={busy}>
-                Cancelar
-              </Button>
-              <Button onClick={requestSave} disabled={!canSave || save.isPending}>
-                Salvar
-              </Button>
-            </div>
-          </DialogFooter>
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={close} disabled={busy}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={!canSave || save.isPending}>
+                  Salvar
+                </Button>
+              </div>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
@@ -461,7 +476,7 @@ export function DevDialog({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              disabled={remove.isPending}
+              pending={remove.isPending}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={(event) => {
                 // Sem isto o Radix fecha o diálogo no clique, e uma falha na
