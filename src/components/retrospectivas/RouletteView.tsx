@@ -106,7 +106,7 @@ export function RouletteView() {
               altura mínima cabe o nome em duas linhas, para nada saltar. */}
               <div
                 aria-live="polite"
-                className="flex min-h-[17rem] w-full items-center justify-center"
+                className="flex min-h-[18rem] w-full items-center justify-center"
               >
                 {roulette.spinning ? (
                   <p className="text-2xl text-muted-foreground">Sorteando…</p>

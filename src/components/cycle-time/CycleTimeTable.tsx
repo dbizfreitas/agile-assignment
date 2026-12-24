@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FocusEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -191,7 +191,7 @@ export function CycleTimeTable({
               Acima do padrão: mais demorado que 85% dos itens da mesma coluna.
             </p>
             {agedCount > 0 ? (
-              <Button variant="outline" size="sm" aria-pressed={showAged} onClick={toggleAged}>
+              <Button variant="outline" size="sm" onClick={toggleAged}>
                 {agedCount} {agedCount === 1 ? "item" : "itens"} há mais de {AGED_DAYS} dias, fora
                 da conta · {showAged ? "Ocultar" : "Mostrar"}
               </Button>
@@ -224,6 +224,7 @@ export function CycleTimeTable({
             <Table
               ref={tableRef}
               containerClassName="absolute inset-0"
+              onFocus={revealFocused}
               // `border-collapse` deixaria as bordas para trás nas células fixas.
               className="border-separate border-spacing-0 [&_td]:border-b [&_th]:border-b"
             >
@@ -354,6 +355,25 @@ export function CycleTimeTable({
       </CardContent>
     </Card>
   );
+}
+
+/**
+ * Tira de baixo de "Chave" e "Total" o que recebe foco pelo teclado. O
+ * `scroll-padding` não basta: o Chromium não rola o que já aparece em parte, e
+ * focar uma célula fixa levaria a rolagem para a ponta.
+ */
+function revealFocused(e: FocusEvent<HTMLTableElement>) {
+  const cell = e.target.closest<HTMLTableCellElement>("th, td");
+  const head = e.currentTarget.tHead?.rows[0]?.cells;
+  const scroller = e.currentTarget.parentElement;
+  if (!cell || !head || !scroller || !e.target.matches(":focus-visible")) return;
+  const [key, total] = [head[1]!, head[head.length - 1]!];
+  if (cell.cellIndex === key.cellIndex || cell.cellIndex === total.cellIndex) return;
+  const target = e.target.getBoundingClientRect();
+  const before = key.getBoundingClientRect().right - target.left;
+  const after = target.right - total.getBoundingClientRect().left;
+  if (before > 0) scroller.scrollLeft -= before;
+  else if (after > 0) scroller.scrollLeft += after;
 }
 
 function HowItWorks() {

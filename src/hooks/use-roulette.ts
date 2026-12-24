@@ -254,10 +254,12 @@ export function useRoulette(
       },
       (error) => {
         finish(run);
+        // A resposta pode ter se perdido depois de o banco gravar o sorteio.
+        void qc.invalidateQueries({ queryKey: stateKey(run.project) });
         toast.error(rouletteErrorMessage(error));
       },
     );
-  }, [available, finish, project, spinMutation, stateQ.data, stopTimer]);
+  }, [available, finish, project, qc, spinMutation, stateQ.data, stopTimer]);
 
   const reset = useCallback(() => {
     if (spinning) return;
