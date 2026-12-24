@@ -35,3 +35,12 @@ export function findOwnDev(
   }
   return null;
 }
+
+/**
+ * "Minhas alocações" só está pressionado no recorte da própria pessoa; num
+ * recorte alheio (link compartilhado), o clique leva às dela.
+ */
+export function mineToggle(focusId: string | undefined, meId: string | undefined) {
+  const pressed = !!focusId && focusId === meId;
+  return { pressed, pessoa: pressed ? undefined : meId };
+}

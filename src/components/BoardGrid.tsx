@@ -61,7 +61,7 @@ import {
   useTeamsQuery,
 } from "@/hooks/use-board-queries";
 import { useSession } from "@/hooks/use-session";
-import { findOwnDev } from "@/lib/own-dev";
+import { findOwnDev, mineToggle } from "@/lib/own-dev";
 import {
   decodeVisibility,
   encodeVisibility,
@@ -257,10 +257,10 @@ export function BoardGrid({
   // `jira_project: project` é redundante em runtime — o trigger
   // `allocations_set_project` recalcula a coluna a partir de `dev_id` antes
   // do insert — mas a coluna é NOT NULL sem default, então o tipo `Insert`
-  // gerado pelo Supabase exige o campo. Mesmo padrão de AllocationDialog
-  // (linha ~160), que envia `jira_project` pelo mesmo motivo. `position` vai
-  // para o final da célula de destino — maior posição já usada ali, mais 1
-  // (ou 0 se a célula estiver vazia).
+  // gerado pelo Supabase exige o campo. Mesmo padrão de AllocationDialog,
+  // que envia `jira_project` pelo mesmo motivo. `position` vai para o final da
+  // célula de destino — maior posição já usada ali, mais 1 (ou 0 se a célula
+  // estiver vazia).
   const replicate = useMutation({
     mutationFn: async (allocation: Allocation) => {
       const blockReason = replicaBlockReason(allocation, sprints, devsQ.data ?? []);
@@ -391,6 +391,7 @@ export function BoardGrid({
       name: session?.user.user_metadata["full_name"] as string | undefined,
       email: session?.user.email,
     });
+  const mine = mineToggle(focus?.id, me?.id);
   const pickMe = (id: string) => {
     setPickedMe(id);
     storedMe?.set(id);
@@ -672,10 +673,11 @@ export function BoardGrid({
     // O botão some junto com o aviso.
     searchRef.current?.focus();
   };
+  // No fluxo, acima da grade: flutuando, cobria o conteúdo dela.
   const noResults =
     found === 0 ? (
-      <div className="pointer-events-none absolute inset-x-0 top-28 z-[45] flex justify-center px-4">
-        <div className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-lg border border-border bg-popover px-4 py-3 text-sm text-popover-foreground shadow-md">
+      <div className="flex shrink-0 justify-center">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-popover px-4 py-2 text-sm text-popover-foreground shadow-md">
           <p>{resultsLabel(0)}</p>
           <Button size="sm" variant="outline" onClick={clearSearch}>
             {term ? "Limpar busca" : "Limpar filtros"}
@@ -715,7 +717,8 @@ export function BoardGrid({
           me={me}
           focus={focus}
           mineRef={mineRef}
-          onToggleMine={() => changeAndRefocus({ pessoa: focus ? undefined : me?.id })}
+          minePressed={mine.pressed}
+          onToggleMine={() => changeAndRefocus({ pessoa: mine.pessoa })}
           whoAmI={whoAmI}
           canEdit={canEdit}
           onManageTeams={() => setTeamsDialog(true)}
@@ -762,7 +765,7 @@ export function BoardGrid({
             >
               Mostrar todas
             </button>
-            {focus.id === me?.id ? (
+            {mine.pressed ? (
               <DropdownMenu>
                 <DropdownMenuTrigger className="text-muted-foreground underline underline-offset-2 hover:decoration-2">
                   Não sou eu
@@ -839,42 +842,44 @@ export function BoardGrid({
                 </button>
               </p>
             ) : (
-              <div className="relative h-full min-h-0">
+              <div className="flex h-full min-h-0 flex-col gap-2">
                 {noResults}
-                <GanttView
-                  sprints={sprints}
-                  devs={visibleDevs}
-                  teams={teams}
-                  allocations={allocations}
-                  year={yearFilter}
-                  history={history}
-                  categories={categories}
-                  matches={matches}
-                  term={term}
-                  filtering={found != null}
-                  canEdit={canEdit}
-                  onEditAllocation={(a) => {
-                    if (canEdit) setDraft(toDraft(a));
-                  }}
-                  onAddAllocation={(v) => {
-                    if (canEdit) setDraft(v);
-                  }}
-                  onEditSprint={(s) => {
-                    if (canEdit) setSprintDialog({ open: true, sprint: s });
-                  }}
-                  onEditDev={(d) => {
-                    if (canEdit) setDevDialog({ open: true, dev: d });
-                  }}
-                  onHideDev={focus ? undefined : onHideDev}
-                />
+                <div className="min-h-0 flex-1">
+                  <GanttView
+                    sprints={sprints}
+                    devs={visibleDevs}
+                    teams={teams}
+                    allocations={allocations}
+                    year={yearFilter}
+                    history={history}
+                    categories={categories}
+                    matches={matches}
+                    term={term}
+                    filtering={found != null}
+                    canEdit={canEdit}
+                    onEditAllocation={(a) => {
+                      if (canEdit) setDraft(toDraft(a));
+                    }}
+                    onAddAllocation={(v) => {
+                      if (canEdit) setDraft(v);
+                    }}
+                    onEditSprint={(s) => {
+                      if (canEdit) setSprintDialog({ open: true, sprint: s });
+                    }}
+                    onEditDev={(d) => {
+                      if (canEdit) setDevDialog({ open: true, dev: d });
+                    }}
+                    onHideDev={focus ? undefined : onHideDev}
+                  />
+                </div>
               </div>
             )
           ) : (
-            <div className="relative h-full min-h-0">
+            <div className="flex h-full min-h-0 flex-col gap-2">
               {noResults}
               <div
                 ref={boardRef}
-                className="h-full w-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
+                className="min-h-0 w-full flex-1 overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
               >
                 <div
                   className="grid w-full"

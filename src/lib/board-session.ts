@@ -65,8 +65,9 @@ export function hiddenToRestore({
 
 /**
  * Com o que o quadro abre. URL com qualquer chave vale como veio (link
- * compartilhado). Vazia: a sessão do mesmo projeto; senão, só a visão da sessão
- * e a ocultação do navegador.
+ * compartilhado). Vazia: os filtros da sessão do mesmo projeto; sem filtro
+ * nela, só a visão da sessão e a ocultação do navegador, que é vazia para quem
+ * reexibiu todos.
  */
 export function initialBoardSearch({
   url,
@@ -81,6 +82,9 @@ export function initialBoardSearch({
 }): BoardSearch {
   if (!isEmptySearch(url)) return url;
   const saved = parseSession(session);
-  if (saved?.project === project) return saved.search;
+  if (saved?.project === project) {
+    const { visao: _, ...filters } = saved.search;
+    if (!isEmptySearch(filters)) return saved.search;
+  }
   return parseBoardSearch({ visao: saved?.search.visao, ocultos: hiddenParam(hidden) });
 }

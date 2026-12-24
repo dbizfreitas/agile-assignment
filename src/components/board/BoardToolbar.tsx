@@ -38,6 +38,7 @@ export function BoardToolbar({
   me,
   focus,
   mineRef,
+  minePressed,
   onToggleMine,
   whoAmI,
   canEdit,
@@ -65,6 +66,8 @@ export function BoardToolbar({
   me: Dev | null;
   focus: Dev | null;
   mineRef: Ref<HTMLButtonElement>;
+  /** Só no recorte da própria pessoa. */
+  minePressed: boolean;
   onToggleMine: () => void;
   /** Menu "Quem é você?" (#148), quando a conta não casa com uma pessoa. */
   whoAmI: ReactNode;
@@ -146,12 +149,12 @@ export function BoardToolbar({
 
         <BoardFilters tipo={tipo} status={status} onFiltersChange={onFiltersChange} />
 
-        {me || focus ? (
+        {me ? (
           <Button
             ref={mineRef}
             size="sm"
-            variant={focus ? "default" : "secondary"}
-            aria-pressed={!!focus}
+            variant={minePressed ? "default" : "secondary"}
+            aria-pressed={minePressed}
             onClick={onToggleMine}
           >
             <UserRound className="size-4" /> Minhas alocações
@@ -196,7 +199,13 @@ export function BoardToolbar({
                   aria-pressed={!teamHidden}
                   // Com uma pessoa só na tela, ocultar time não teria efeito visível.
                   aria-disabled={focus ? true : undefined}
-                  title={focus ? "Desligue Minhas alocações para ocultar times" : undefined}
+                  title={
+                    focus
+                      ? minePressed
+                        ? "Desligue Minhas alocações para ocultar times"
+                        : "Mostre todas as pessoas para ocultar times"
+                      : undefined
+                  }
                   onClick={() => {
                     if (!focus) onToggleTeam(t.id, teamDevs);
                   }}

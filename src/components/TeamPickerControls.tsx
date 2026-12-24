@@ -34,16 +34,20 @@ export function TeamColorSwatches({
   value,
   onChange,
   colors = TEAM_COLORS,
+  labelledBy,
 }: {
   value: string;
   onChange: (color: string) => void;
   colors?: readonly string[];
+  /** Id do rótulo visível; sem ele o grupo se chama "Cor". */
+  labelledBy?: string;
 }) {
   return (
     <RadioGroup.Root
       value={value}
       onValueChange={onChange}
-      aria-label="Cor"
+      aria-label={labelledBy ? undefined : "Cor"}
+      aria-labelledby={labelledBy}
       className="flex flex-wrap gap-2"
     >
       {colors.map((c) => (

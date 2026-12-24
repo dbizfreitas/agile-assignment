@@ -1,7 +1,7 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Copy, Loader2 } from "lucide-react";
 import { STATUS_ICON, TIPO_ICON } from "@/components/gantt/category";
-import { TicketSummary } from "@/components/TicketLinks";
+import { MoreTickets, TicketSummary } from "@/components/TicketLinks";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { giveFocusBack, isFocusGivenBack } from "@/hooks/use-return-focus";
@@ -66,6 +66,9 @@ export function BoardCard({
   /** Acabou de ser movido (#132). */
   highlighted: boolean;
 }) {
+  // O cartão flutuante não abre por cima da lista de tickets.
+  const [hovered, setHovered] = useState(false);
+  const [ticketsOpen, setTicketsOpen] = useState(false);
   const chipClass = chipClassFor(allocation);
   const washClass = washClassFor(allocation);
   const accentClass = accentClassFor(allocation);
@@ -97,7 +100,7 @@ export function BoardCard({
     </span>
   );
   return (
-    <HoverCard openDelay={300}>
+    <HoverCard openDelay={300} open={hovered && !ticketsOpen} onOpenChange={setHovered}>
       <HoverCardTrigger asChild>
         {/* group/chip: escopo próprio de hover, para não conflitar com
             group/cell (o "+ demanda" da célula) nem acender o ícone de outro
@@ -108,6 +111,11 @@ export function BoardCard({
           data-card
           draggable={canEdit && !busy}
           onDragStart={(e) => {
+            // O link do ticket é arrastável por natureza e o evento sobe até aqui.
+            if (!canEdit || busy) {
+              e.preventDefault();
+              return;
+            }
             e.dataTransfer.setData("text/allocation", allocation.id);
             dnd.start(allocation);
           }}
@@ -238,7 +246,21 @@ export function BoardCard({
             )
           ) : allocation.tickets.length > 0 ? (
             <div className="mt-1 text-xs [&_a]:min-h-6">
-              <TicketSummary tickets={allocation.tickets} stopPropagation />
+              <TicketSummary
+                tickets={allocation.tickets}
+                stopPropagation
+                // Quem edita vê os demais no diálogo; o leitor não tem outro caminho.
+                more={
+                  !canEdit && allocation.tickets.length > 1 ? (
+                    <MoreTickets
+                      tickets={allocation.tickets}
+                      title={allocation.title}
+                      open={ticketsOpen}
+                      onOpenChange={setTicketsOpen}
+                    />
+                  ) : undefined
+                }
+              />
             </div>
           ) : null}
           {description ? (

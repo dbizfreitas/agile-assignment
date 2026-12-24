@@ -56,6 +56,22 @@ describe("initialBoardSearch (#263)", () => {
     });
   });
 
+  test("sessão vazia do mesmo projeto não vence os ocultos salvos", () => {
+    const empty = serializeBoardSession("PIM", {});
+    expect(initialBoardSearch({ ...base, session: empty, hidden })).toEqual({ ocultos: `t:${T}` });
+    const onlyView = serializeBoardSession("PIM", { visao: "quadro" });
+    expect(initialBoardSearch({ ...base, session: onlyView, hidden })).toEqual({
+      visao: "quadro",
+      ocultos: `t:${T}`,
+    });
+  });
+
+  test("depois de exibir todas, a sessão vazia não traz ocultos de volta", () => {
+    const empty = serializeBoardSession("PIM", {});
+    const none = JSON.stringify({ teams: [], devs: [] });
+    expect(initialBoardSearch({ ...base, session: empty, hidden: none })).toEqual({});
+  });
+
   test("sessão de outro projeto devolve só visao e os ocultos do projeto", () => {
     expect(initialBoardSearch({ ...base, session, project: "OUTRO" })).toEqual({
       visao: "quadro",

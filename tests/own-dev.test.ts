@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Dev } from "@/lib/board";
-import { findOwnDev } from "@/lib/own-dev";
+import { findOwnDev, mineToggle } from "@/lib/own-dev";
 
 const devs = (...names: string[]) => names.map((name, i) => ({ id: String(i), name }) as Dev);
 const found = (list: Dev[], who: { name?: string; email?: string }) =>
@@ -36,5 +36,19 @@ describe("findOwnDev (#148)", () => {
   test("nada parecido devolve null", () => {
     expect(found(devs("Bruno", "Ana Souza"), { name: "Ana Prado" })).toBeNull();
     expect(found(devs("Ana Prado"), {})).toBeNull();
+  });
+});
+
+describe("mineToggle: o botão Minhas alocações", () => {
+  test("recorte próprio: pressionado, e o clique desliga", () => {
+    expect(mineToggle("eu", "eu")).toEqual({ pressed: true, pessoa: undefined });
+  });
+
+  test("recorte de outra pessoa: solto, e o clique leva às próprias", () => {
+    expect(mineToggle("ana", "eu")).toEqual({ pressed: false, pessoa: "eu" });
+  });
+
+  test("sem recorte: solto, e o clique liga", () => {
+    expect(mineToggle(undefined, "eu")).toEqual({ pressed: false, pessoa: "eu" });
   });
 });

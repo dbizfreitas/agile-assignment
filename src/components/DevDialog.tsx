@@ -359,8 +359,12 @@ export function DevDialog({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Cor do time</Label>
-                  <TeamColorSwatches value={newTeamColor} onChange={setNewTeamColor} />
+                  <Label id="tcolor-label">Cor do time</Label>
+                  <TeamColorSwatches
+                    value={newTeamColor}
+                    onChange={setNewTeamColor}
+                    labelledBy="tcolor-label"
+                  />
                 </div>
               </div>
             ) : null}
