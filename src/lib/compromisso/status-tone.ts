@@ -29,7 +29,7 @@ export const TONE_BADGE: Record<StatusTone, string> = {
   teste: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
   concluido: "border-green-500/30 bg-green-500/10 text-green-800 dark:text-green-400",
   andamento: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-400",
-  aberto: "border-border bg-muted text-muted-foreground",
+  aberto: "border-border bg-muted text-slate-600 dark:text-muted-foreground",
 };
 
 export const TONE_BAR: Record<StatusTone, string> = {

@@ -310,7 +310,7 @@ function CompromissoContent({
         <CommitmentHeadline summary={summary} goal={sprintData.goal} filtered={filtered} />
       ) : null}
       {rejectedCount > 0 ? (
-        <Button size="sm" variant="outline" aria-pressed={showRejected} onClick={onToggleRejected}>
+        <Button size="sm" variant="outline" onClick={onToggleRejected}>
           {showRejected
             ? `Contando ${rejectedCount} rejeitada${rejectedCount !== 1 ? "s" : ""} · Ocultar`
             : `${rejectedCount} rejeitada${rejectedCount !== 1 ? "s" : ""} fora da conta · Mostrar`}

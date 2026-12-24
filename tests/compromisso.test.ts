@@ -115,6 +115,15 @@ describe("computeCommitmentSummary", () => {
     expect(s.pct).toBe(99);
   });
 
+  test("100% do SP com item aberto não é concluído", () => {
+    const bug = (key: string) => issue(key, { type: "Bug" });
+    const open = [done("A", 5), bug("B"), bug("C")];
+    const s = computeCommitmentSummary(open, sprint, MID);
+    expect([s.pct, s.doneItems, s.totalItems, s.risk]).toEqual([100, 1, 3, "no-ritmo"]);
+    const all = [done("A", 5), done("B", null), done("C", null)];
+    expect(computeCommitmentSummary(all, sprint, MID).risk).toBe("concluido");
+  });
+
   test("sprint encerrada ou sem datas não tem risco", () => {
     expect(
       computeCommitmentSummary([done("A", 3)], { ...sprint, state: "closed" }, MID).risk,

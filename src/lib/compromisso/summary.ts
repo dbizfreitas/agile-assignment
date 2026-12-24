@@ -33,7 +33,7 @@ export function computeCommitmentSummary(
   const doneSP = sumSP(done);
 
   const [part, whole] = totalSP > 0 ? [doneSP, totalSP] : [done.length, commitment.length];
-  // 100% só quando não falta nada: 199 de 200 não pode arredondar para concluído.
+  // 199 de 200 não pode arredondar para 100%.
   const pct =
     whole === 0 ? 0 : part === whole ? 100 : Math.min(99, Math.round((part / whole) * 100));
 
@@ -41,7 +41,9 @@ export function computeCommitmentSummary(
   let risk: CommitmentRisk | null = null;
   if (sprint.state === "active" && timePct != null) {
     const gap = timePct - pct;
-    risk = pct === 100 ? "concluido" : gap <= 10 ? "no-ritmo" : gap <= 25 ? "atencao" : "atrasado";
+    // O pct é por SP e chega a 100 com item sem SP ainda aberto: o selo conta itens.
+    const allDone = commitment.length > 0 && done.length === commitment.length;
+    risk = allDone ? "concluido" : gap <= 10 ? "no-ritmo" : gap <= 25 ? "atencao" : "atrasado";
   }
 
   return {
