@@ -203,6 +203,8 @@ export function SprintRow({
         return (
           <div
             key={key}
+            // Para o atalho `N` (#149).
+            data-new-demand={key}
             onPointerDown={() => {
               pressedCell.current = document.querySelector(OPEN_LAYER) ? null : key;
             }}
@@ -276,6 +278,7 @@ export function SprintRow({
               {canEdit && available ? (
                 <button
                   type="button"
+                  data-new-demand={key}
                   onClick={() => onAdd(d.id)}
                   aria-label={`Adicionar demanda para ${d.name} em ${sprint.code}`}
                   // Na faixa de baixo, com o espaço reservado pelo `pb-7` (#147).

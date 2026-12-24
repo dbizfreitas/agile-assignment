@@ -195,14 +195,20 @@ export function GanttView({
   const select = (bar: GanttBar, active = bar.segments[0]!.allocation.id) =>
     setSelection({ ids: bar.segments.map((s) => s.allocation.id), active });
 
+  const hasSelection = selection != null;
   useEffect(() => {
+    if (!hasSelection) return;
     const onKeyDown = (e: KeyboardEvent) => {
       // Esc já consumido por um diálogo, menu ou tooltip não limpa a seleção.
-      if (e.key === "Escape" && !e.defaultPrevented) setSelection(null);
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      setSelection(null);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    // Em `document`: antes dos atalhos do board (`window`), que senão limpariam
+    // os filtros com o mesmo Esc (#149).
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [hasSelection]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
