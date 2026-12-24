@@ -16,7 +16,12 @@ export function AccessCheckFailed({ onRetry }: { onRetry: () => void }) {
             <Button className="w-full" onClick={onRetry}>
               Tentar de novo
             </Button>
-            <Button variant="outline" className="w-full" onClick={() => supabase.auth.signOut()}>
+            {/* "local" encerra a sessão mesmo sem conexão; o padrão a manteria sem avisar. */}
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => supabase.auth.signOut({ scope: "local" })}
+            >
               Sair
             </Button>
           </div>
