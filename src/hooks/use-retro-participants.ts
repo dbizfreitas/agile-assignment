@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { JiraProjectKey } from "@/lib/projects";
+import { readRows } from "@/lib/supabase-read";
 
 export type RetroParticipant = {
   id: string;
@@ -20,14 +21,13 @@ export function useRetroParticipants(project: JiraProjectKey) {
     queryKey: ["retro-participants", project],
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<RetroParticipant[]> => {
-      const { data, error } = await supabase
-        .from("retro_participants")
-        .select("id, name, email, color, sort_order")
-        .eq("jira_project", project)
-        .order("sort_order")
-        // Só as tentativas do React Query: somadas às do cliente, o erro levava ~25 s (#207).
-        .retry(false);
-      if (error) throw error;
+      const data = await readRows(
+        supabase
+          .from("retro_participants")
+          .select("id, name, email, color, sort_order")
+          .eq("jira_project", project)
+          .order("sort_order"),
+      );
       return data.map((p) => ({
         id: p.id,
         name: p.name,

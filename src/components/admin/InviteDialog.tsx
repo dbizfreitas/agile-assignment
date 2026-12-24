@@ -102,7 +102,8 @@ export function InviteDialog() {
       }}
     >
       <DialogTrigger asChild>
-        <Button size="sm">
+        {/* Último destino do foco depois de excluir na lista (#296). */}
+        <Button size="sm" data-focus-fallback>
           <UserPlus className="size-4" /> Convidar
         </Button>
       </DialogTrigger>

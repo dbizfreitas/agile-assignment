@@ -20,6 +20,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { useRoulette } from "@/hooks/use-roulette";
 import { useRetroParticipants } from "@/hooks/use-retro-participants";
 import { useRetroPhotos } from "@/hooks/use-retro-photos";
+import { useFocusFallback } from "@/hooks/use-return-focus";
 import {
   avatarColor,
   displayNames,
@@ -44,6 +45,7 @@ export function RouletteView() {
     if (moving.current?.email === email) moving.current = null;
   });
   const photos = useRetroPhotos(participants.map((p) => p.email));
+  const focusFallback = useFocusFallback();
 
   const names = displayNames(participants);
 
@@ -176,7 +178,8 @@ export function RouletteView() {
                     <AlertDialogFooter>
                       <AlertDialogCancel>Cancelar</AlertDialogCancel>
                       <AlertDialogAction
-                        onClick={roulette.reset}
+                        // "Reiniciar" some com a lista nova: o foco vai para "Sortear" (#296).
+                        onClick={() => roulette.reset(() => focusFallback.watch(["[data-spin]"]))}
                         className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                       >
                         Reiniciar
@@ -230,6 +233,7 @@ export function RouletteView() {
               {canEdit ? (
                 <Button
                   ref={spinButtonRef}
+                  data-spin
                   size="lg"
                   onClick={spin}
                   // O Firefox clica no keyup do Espaço mesmo com o keydown cancelado.
