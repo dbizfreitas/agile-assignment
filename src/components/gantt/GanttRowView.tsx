@@ -241,7 +241,9 @@ export function GanttRowView({
             ghost.reason ? "border-destructive" : "border-primary"
           }`}
         >
-          {ghost.reason ? <Ban aria-hidden className="size-3.5 shrink-0 text-destructive" /> : null}
+          {ghost.reason ? (
+            <Ban aria-hidden className="size-3.5 shrink-0 text-destructive-text" />
+          ) : null}
           <span className="truncate">{ghost.reason ?? ghost.period}</span>
         </div>
       ) : null}

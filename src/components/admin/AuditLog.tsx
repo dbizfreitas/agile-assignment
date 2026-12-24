@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { ErrorText } from "@/components/ErrorText";
 import { supabase } from "@/integrations/supabase/client";
 import { adminErrorMessage } from "@/lib/admin-errors";
 import { ACTION_LABELS, ROLE_LABELS, type AppRole, type AuditEntry } from "@/lib/admin";
@@ -61,7 +62,7 @@ export function AuditLog() {
 
   if (q.isError) {
     return (
-      <p className="py-10 text-center text-sm text-destructive">{adminErrorMessage(q.error)}</p>
+      <ErrorText className="justify-center py-10 text-sm">{adminErrorMessage(q.error)}</ErrorText>
     );
   }
 

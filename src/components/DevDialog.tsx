@@ -19,6 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ErrorText } from "@/components/ErrorText";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -318,9 +319,7 @@ export function DevDialog({
                 </div>
               </div>
               {windowInverted ? (
-                <p className="text-xs text-destructive">
-                  A data de fim não pode ser anterior à de início.
-                </p>
+                <ErrorText>A data de fim não pode ser anterior à de início.</ErrorText>
               ) : (
                 <p className="text-xs text-muted-foreground">
                   Em branco, a pessoa fica disponível em todas as sprints. A sprint precisa caber
@@ -334,7 +333,7 @@ export function DevDialog({
             {dev ? (
               <Button
                 variant="ghost"
-                className="text-destructive hover:text-destructive"
+                className="text-destructive-text hover:text-destructive-text"
                 onClick={() => setConfirming(true)}
               >
                 <Trash2 className="size-4" /> Remover

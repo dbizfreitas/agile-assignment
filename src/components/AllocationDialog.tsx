@@ -19,6 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ErrorText } from "@/components/ErrorText";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -621,17 +622,17 @@ export function AllocationDialog({
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="text-muted-foreground hover:text-destructive"
+                            className="text-muted-foreground hover:text-destructive-text"
                             onClick={() => removeTicketRow(i)}
                           >
                             <Trash2 className="size-4" />
                           </Button>
                         </div>
                         {keyProblem ? (
-                          <p id={keyErrId} className="text-xs text-destructive">
+                          <ErrorText id={keyErrId}>
                             "{t.key.trim()}" não é uma chave Jira (ex.: {project}-123). Corrija a
                             chave ou remova a linha.
-                          </p>
+                          </ErrorText>
                         ) : null}
                         {otherProject ? (
                           <p
@@ -642,27 +643,26 @@ export function AllocationDialog({
                           </p>
                         ) : null}
                         {shownUrlProblem === "esquema" ? (
-                          <p id={urlErrId} className="text-xs text-destructive">
+                          <ErrorText id={urlErrId}>
                             O link precisa começar com http:// ou https://.
-                          </p>
+                          </ErrorText>
                         ) : null}
                         {shownUrlProblem === "varios" ? (
-                          <p
-                            id={urlErrId}
-                            className="flex flex-wrap items-center gap-x-2 text-xs text-destructive"
-                          >
-                            <span>Há mais de um link neste campo.</span>
-                            <Button
-                              variant="link"
-                              size="sm"
-                              className="h-auto p-0 text-xs"
-                              onClick={() =>
-                                setTicketAt(i, { key: t.key, url: firstTicketUrl(t.url ?? "") })
-                              }
-                            >
-                              Manter só o primeiro
-                            </Button>
-                          </p>
+                          <ErrorText id={urlErrId}>
+                            <div className="flex flex-wrap items-center gap-x-2">
+                              <span>Há mais de um link neste campo.</span>
+                              <Button
+                                variant="link"
+                                size="sm"
+                                className="h-auto p-0 text-xs"
+                                onClick={() =>
+                                  setTicketAt(i, { key: t.key, url: firstTicketUrl(t.url ?? "") })
+                                }
+                              >
+                                Manter só o primeiro
+                              </Button>
+                            </div>
+                          </ErrorText>
                         ) : null}
                         {linked ? (
                           <p
@@ -720,7 +720,7 @@ export function AllocationDialog({
             {draft?.id ? (
               <Button
                 variant="ghost"
-                className="text-destructive hover:text-destructive"
+                className="text-destructive-text hover:text-destructive-text"
                 onClick={() => setConfirming(true)}
               >
                 <Trash2 className="size-4" /> Excluir

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ErrorText } from "@/components/ErrorText";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getJiraIssues, getJiraSprint, getJiraSprints } from "@/integrations/jira/server-fns";
@@ -228,9 +229,9 @@ export function CompromissoView() {
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
         <main className="flex-1 space-y-4 p-4">
           {loadError ? (
-            <p className="py-20 text-center text-sm text-destructive">
+            <ErrorText className="justify-center py-20 text-sm">
               {loadError instanceof Error ? loadError.message : "Erro ao carregar dados do Jira."}
-            </p>
+            </ErrorText>
           ) : issuesQ.isLoading || sprintQ.isLoading ? (
             <p className="py-20 text-center text-sm text-muted-foreground">Carregando sprint…</p>
           ) : !sprintData ? (

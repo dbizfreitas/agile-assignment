@@ -12,6 +12,7 @@ import { adminErrorMessage } from "@/lib/admin-errors";
 import { confirmationCopy, needsConfirmation, roleLabel, type RoleChange } from "@/lib/role-change";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, type AppRole, type PlatformUser } from "@/lib/admin";
 import { TABS, type AppRoute } from "@/components/shell/tabs";
+import { ErrorText } from "@/components/ErrorText";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -184,9 +185,9 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
 
   if (usersQ.isError) {
     return (
-      <p className="py-10 text-center text-sm text-destructive">
+      <ErrorText className="justify-center py-10 text-sm">
         {adminErrorMessage(usersQ.error)}
-      </p>
+      </ErrorText>
     );
   }
 
@@ -312,7 +313,7 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="text-muted-foreground hover:text-destructive"
+                    className="text-muted-foreground hover:text-destructive-text"
                     disabled={u.id === currentUserId || removeUser.isPending}
                     title={
                       u.id === currentUserId
