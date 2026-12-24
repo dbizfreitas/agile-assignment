@@ -1,6 +1,5 @@
 node_modules
 dist
-.claude/skills
 .output
 .vinxi
 pnpm-lock.yaml
