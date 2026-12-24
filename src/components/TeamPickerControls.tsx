@@ -1,5 +1,27 @@
+import * as RadioGroup from "@radix-ui/react-radio-group";
+import { Check } from "lucide-react";
 import { SelectItem } from "@/components/ui/select";
 import { TEAM_COLORS, type Team } from "@/lib/board";
+
+// Nomes das cores das duas paletas (times e categorias), para quem não as vê.
+const COLOR_NAMES: Record<string, string> = {
+  "#0f766e": "Verde-azulado",
+  "#1d4ed8": "Azul",
+  "#b45309": "Âmbar",
+  "#be123c": "Carmim",
+  "#4d7c0f": "Verde-oliva",
+  "#7c2d12": "Marrom",
+  "#0369a1": "Azul-petróleo",
+  "#9333ea": "Roxo",
+  "#475569": "Cinza",
+  "#2563eb": "Azul",
+  "#dc2626": "Vermelho",
+  "#16a34a": "Verde",
+  "#ca8a04": "Mostarda",
+  "#ea580c": "Laranja",
+  "#0891b2": "Ciano",
+  "#db2777": "Rosa",
+};
 
 /**
  * Faixa de bolinhas de cor clicáveis para escolher a cor de um time. Extraída
@@ -18,20 +40,28 @@ export function TeamColorSwatches({
   colors?: readonly string[];
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <RadioGroup.Root
+      value={value}
+      onValueChange={onChange}
+      aria-label="Cor"
+      className="flex flex-wrap gap-2"
+    >
       {colors.map((c) => (
-        <button
+        <RadioGroup.Item
           key={c}
-          type="button"
-          onClick={() => onChange(c)}
+          value={c}
           style={{ backgroundColor: c }}
-          className={`size-7 rounded-full transition-transform ${
+          className={`flex size-7 cursor-pointer items-center justify-center rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring ${
             value === c ? "scale-110 ring-2 ring-ring ring-offset-2" : ""
           }`}
-          aria-label={`Cor ${c}`}
-        />
+          aria-label={COLOR_NAMES[c] ?? `Cor ${c}`}
+        >
+          <RadioGroup.Indicator>
+            <Check aria-hidden className="size-4 text-white" />
+          </RadioGroup.Indicator>
+        </RadioGroup.Item>
       ))}
-    </div>
+    </RadioGroup.Root>
   );
 }
 

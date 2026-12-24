@@ -32,6 +32,9 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
+import { AffectedDemandsDialog } from "@/components/AffectedDemandsDialog";
+import { useDiscardGuard } from "@/hooks/use-discard-guard";
+import { affectedByAvailability } from "@/lib/affected";
 import {
   TEAM_COLORS,
   demandasPhrase,
@@ -39,7 +42,9 @@ import {
   moveInTeam,
   renumberChanges,
   teamMembers,
+  type Allocation,
   type Dev,
+  type Sprint,
   type Team,
 } from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
@@ -50,11 +55,33 @@ import { TeamColorSwatches, TeamSelectOption } from "@/components/TeamPickerCont
 
 const NEW_TEAM = "__new__";
 
+/** Valores como seriam gravados, para saber se há o que descartar (#262). */
+const formKey = (v: {
+  name: string;
+  teamId: string;
+  newTeamName: string;
+  newTeamColor: string;
+  availableFrom: string;
+  availableTo: string;
+  orderIndex: number;
+}) =>
+  JSON.stringify([
+    v.name.trim(),
+    v.teamId,
+    v.newTeamName.trim(),
+    v.newTeamColor,
+    v.availableFrom,
+    v.availableTo,
+    v.orderIndex,
+  ]);
+
 export function DevDialog({
   dev,
   open,
   count,
   allocationCount,
+  allocations,
+  sprints,
   devs,
   project,
   onOpenChange,
@@ -64,6 +91,9 @@ export function DevDialog({
   count: number;
   /** Nº de demandas da pessoa: apagadas em cascata junto com ela. */
   allocationCount: number;
+  /** Para avisar o que a nova disponibilidade deixa de fora (#265). */
+  allocations: Allocation[];
+  sprints: Sprint[];
   /** Todas as pessoas do projeto (cache das Alocações): base da ordem no time (#83). */
   devs: Dev[];
   project: JiraProjectKey;
@@ -79,6 +109,8 @@ export function DevDialog({
   const [availableFrom, setAvailableFrom] = useState("");
   const [availableTo, setAvailableTo] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [affected, setAffected] = useState<Allocation[] | null>(null);
+  const [initial, setInitial] = useState("");
   // Índice (0-based) escolhido no Select "Posição no time" (#83).
   const [orderIndex, setOrderIndex] = useState(0);
   const reorderDevs = useReorderDevs(project);
@@ -92,20 +124,29 @@ export function DevDialog({
   useEffect(() => {
     if (!open) return;
     setConfirming(false);
-    setName(dev?.name ?? "");
-    setTeamId(dev?.team_id ?? (teams.length > 0 ? teams[0]!.id : NEW_TEAM));
-    setNewTeamName("");
-    setNewTeamColor(TEAM_COLORS[teams.length % TEAM_COLORS.length]!);
-    setAvailableFrom(dev?.available_from ?? "");
-    setAvailableTo(dev?.available_to ?? "");
-    setOrderIndex(
-      dev
+    setAffected(null);
+    const values = {
+      name: dev?.name ?? "",
+      teamId: dev?.team_id ?? (teams.length > 0 ? teams[0]!.id : NEW_TEAM),
+      newTeamName: "",
+      newTeamColor: TEAM_COLORS[teams.length % TEAM_COLORS.length]!,
+      availableFrom: dev?.available_from ?? "",
+      availableTo: dev?.available_to ?? "",
+      orderIndex: dev
         ? Math.max(
             0,
             teamMembers(devs, dev.team_id).findIndex((m) => m.id === dev.id),
           )
         : 0,
-    );
+    };
+    setName(values.name);
+    setTeamId(values.teamId);
+    setNewTeamName(values.newTeamName);
+    setNewTeamColor(values.newTeamColor);
+    setAvailableFrom(values.availableFrom);
+    setAvailableTo(values.availableTo);
+    setOrderIndex(values.orderIndex);
+    setInitial(formKey(values));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, dev]);
 
@@ -214,9 +255,41 @@ export function DevDialog({
     onError: (e: Error) => toast.error(boardErrorMessage(e)),
   });
 
+  const busy = save.isPending || remove.isPending;
+  const guard = useDiscardGuard({
+    dirty:
+      formKey({
+        name,
+        teamId,
+        newTeamName,
+        newTeamColor,
+        availableFrom,
+        availableTo,
+        orderIndex,
+      }) !== initial,
+    onClose: () => onOpenChange(false),
+  });
+  const close = () => {
+    if (!busy) guard.requestClose();
+  };
+
+  // Pessoa nova não tem demanda: só a edição avisa.
+  const requestSave = () => {
+    const out = dev
+      ? affectedByAvailability(
+          devs.find((d) => d.id === dev.id) ?? dev,
+          { available_from: availableFrom || null, available_to: availableTo || null },
+          allocations,
+          sprints,
+        )
+      : [];
+    if (out.length > 0) setAffected(out);
+    else save.mutate();
+  };
+
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : close())}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>{dev ? "Editar pessoa" : "Nova pessoa"}</DialogTitle>
@@ -342,16 +415,27 @@ export function DevDialog({
               <span />
             )}
             <div className="flex gap-2">
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
+              <Button variant="outline" onClick={close} disabled={busy}>
                 Cancelar
               </Button>
-              <Button onClick={() => save.mutate()} disabled={!canSave || save.isPending}>
+              <Button onClick={requestSave} disabled={!canSave || save.isPending}>
                 Salvar
               </Button>
             </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {guard.dialog}
+
+      <AffectedDemandsDialog
+        affected={affected}
+        reason={`Com a nova disponibilidade, as sprints destas demandas deixam de caber na janela de ${name.trim()}.`}
+        devs={devs}
+        sprints={sprints}
+        onCancel={() => setAffected(null)}
+        onConfirm={() => save.mutate()}
+      />
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>

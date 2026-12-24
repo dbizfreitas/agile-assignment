@@ -26,6 +26,7 @@ import {
   buildRows,
   buildTimeline,
   defaultCollapsed,
+  sprintList,
   type GanttBar,
   type GanttQuarter,
   type GanttRow,
@@ -111,10 +112,6 @@ type Confirmation = {
   mode: BarEdit["mode"];
   changes: AllocationChanges;
 };
-
-/** `26.4.2 e 26.4.3`. */
-const sprintList = (codes: string[]) =>
-  codes.length > 1 ? `${codes.slice(0, -1).join(", ")} e ${codes[codes.length - 1]}` : codes[0];
 
 export function GanttView({
   sprints,

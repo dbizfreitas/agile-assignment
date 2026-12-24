@@ -38,6 +38,8 @@ export type GanttBar = {
   lane: number;
   continuesBefore: boolean;
   continuesAfter: boolean;
+  /** Cards da demanda inteira, inclusive os de outros trimestres (#261). */
+  run: string[];
 };
 
 export type GanttRow = {
@@ -253,6 +255,7 @@ export function buildRows(
           lane: 0,
           continuesBefore: i > 0,
           continuesAfter: i < chunks.length - 1,
+          run: run.map((item) => item.allocation.id),
         });
       });
     }
@@ -294,6 +297,23 @@ export function buildRows(
   }
   return result;
 }
+
+/** `26.4.2, 26.4.3 e 26.4.4`. */
+export const sprintList = (codes: string[]) =>
+  codes.length > 1 ? `${codes.slice(0, -1).join(", ")} e ${codes[codes.length - 1]}` : codes[0];
+
+/** O que o Gantt diz de uma barra em sprint fora da janela da pessoa (#265). */
+export function barConflict(bar: GanttBar, dev: Dev): string | null {
+  const codes = [
+    ...new Set(
+      bar.segments.filter((s) => !isDevAvailableInSprint(dev, s.sprint)).map((s) => s.sprint.code),
+    ),
+  ];
+  return codes.length ? `Fora da disponibilidade de ${dev.name} em ${sprintList(codes)}` : null;
+}
+
+/** Cards que "aplicar à barra" alcança (#261). */
+export const barSiblingIds = (bar: GanttBar): string[] => bar.run;
 
 /** Disponíveis em alguma sprint do trimestre e sem card nele. */
 export function idleDevs(rows: GanttRow[]): Dev[] {

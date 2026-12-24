@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, CircleCheck, CircleDashed } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleCheck, CircleDashed, TriangleAlert } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatRange, hasSpecStatus, statusInfo, tipoInfo, type Allocation } from "@/lib/board";
 import { categoryOf, type AllocationCategory } from "@/lib/categories";
@@ -45,6 +45,7 @@ export function GanttBarView({
   selected,
   activeId,
   dimmed,
+  conflict,
   canEdit,
   onSelect,
   onEdit,
@@ -59,6 +60,8 @@ export function GanttBarView({
   /** Alocação do segmento ativo, quando a barra está selecionada. */
   activeId: string | null;
   dimmed: boolean;
+  /** Barra em sprint fora da disponibilidade da pessoa (#265). */
+  conflict: string | null;
   canEdit: boolean;
   onSelect: (barId: string, allocationId: string) => void;
   onEdit: (a: Allocation) => void;
@@ -87,6 +90,7 @@ export function GanttBarView({
     period,
     bar.continuesBefore ? "continua do trimestre anterior" : null,
     bar.continuesAfter ? "continua no próximo trimestre" : null,
+    conflict,
   ]
     .filter(Boolean)
     .join(", ");
@@ -170,6 +174,9 @@ export function GanttBarView({
             className="sticky flex min-w-0 max-w-full items-center gap-1"
             style={{ left: DEV_COL_PX + 8 }}
           >
+            {conflict ? (
+              <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-destructive-text" />
+            ) : null}
             <span className={`flex shrink-0 gap-1 ${short ? "flex-col gap-0.5" : ""}`}>
               <TipoIcon aria-hidden className="size-3.5 shrink-0" />
               {hasSpecStatus(bar.tipo) ? (
@@ -198,6 +205,12 @@ export function GanttBarView({
           {category.name} · {tipoInfo(bar.tipo).label}
         </span>
         <span className="block">{period}</span>
+        {conflict ? (
+          <span className="mt-1 flex items-start gap-1 font-medium">
+            <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            {conflict}
+          </span>
+        ) : null}
         {bar.segments.map((s) => (
           <span key={s.allocation.id} className="mt-1 block">
             {[

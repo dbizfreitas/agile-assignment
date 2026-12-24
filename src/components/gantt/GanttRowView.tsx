@@ -9,7 +9,7 @@ import {
   type Team,
 } from "@/lib/board";
 import type { AllocationCategory } from "@/lib/categories";
-import type { GanttQuarter, GanttRow } from "@/lib/gantt";
+import { barConflict, type GanttQuarter, type GanttRow } from "@/lib/gantt";
 import { GanttBarView, type BarGesture } from "./GanttBarView";
 import {
   DEV_COL_PX,
@@ -249,6 +249,7 @@ export function GanttRowView({
             row={bar.lane + 2}
             selected={selected}
             activeId={selected ? selection.allocationId : null}
+            conflict={barConflict(bar, row.dev)}
             dimmed={!bar.segments.some((s) => matches(s.allocation))}
             canEdit={canEdit}
             onSelect={onSelect}

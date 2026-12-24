@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
@@ -240,12 +241,16 @@ export function TeamsDialog({
   function renderForm(key: string) {
     return (
       <div key={key} className="space-y-3 rounded-lg border border-dashed border-grid-line p-3">
-        <Input
-          value={draftName}
-          onChange={(e) => setDraftName(e.target.value)}
-          placeholder="Nome do time"
-          autoFocus
-        />
+        <div className="space-y-1.5">
+          <Label htmlFor="team-name">Nome do time</Label>
+          <Input
+            id="team-name"
+            value={draftName}
+            onChange={(e) => setDraftName(e.target.value)}
+            placeholder="Ex.: PIM"
+            autoFocus
+          />
+        </div>
         <TeamColorSwatches value={draftColor} onChange={setDraftColor} />
         <div className="flex justify-end gap-2">
           <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
