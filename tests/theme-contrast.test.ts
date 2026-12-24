@@ -46,7 +46,17 @@ function over(color: string, bg: string) {
 describe.each([":root", ".dark"] as const)("contraste em %s (#243, #244, #234)", (theme) => {
   const t = tokens(theme);
 
-  test.each(["background", "card", "muted", "secondary", "accent"])("texto sobre %s", (bg) => {
+  test.each([
+    "background",
+    "card",
+    "muted",
+    "secondary",
+    "accent",
+    "surface-2",
+    "popover",
+    "sidebar",
+    "sidebar-accent",
+  ])("texto sobre %s", (bg) => {
     expect(contrast(t["foreground"]!, t[bg]!)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t["muted-foreground"]!, t[bg]!)).toBeGreaterThanOrEqual(4.5);
   });
@@ -80,4 +90,22 @@ describe.each([":root", ".dark"] as const)("texto do card em %s (#151)", (theme)
       4.5,
     );
   });
+});
+
+// Lê as porcentagens da própria célula: mudar lá sem passar aqui quebra o teste.
+test("rótulo de carga sobre a célula indisponível no escuro", () => {
+  const row = readFileSync(
+    new URL("../src/components/board/SprintRow.tsx", import.meta.url),
+    "utf8",
+  );
+  const fill = Number(row.match(/dark:bg-muted-foreground\/(\d+)/)?.[1] ?? NaN) / 100;
+  const stripe = Number(row.match(/var\(--muted-foreground\)_(\d+)%/)![1]) / 100;
+  const t = tokens(".dark");
+  const tint = (alpha: number, bg: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(t["muted-foreground"]!.slice(i, i + 2), 16));
+    return over(`rgba(${r}, ${g}, ${b}, ${alpha})`, bg);
+  };
+  const cell = tint(fill, t["card"]!);
+  expect(contrast(t["foreground"]!, cell)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(t["foreground"]!, tint(stripe, cell))).toBeGreaterThanOrEqual(4.5);
 });

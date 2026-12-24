@@ -758,13 +758,13 @@ export function BoardGrid({
             <button
               type="button"
               onClick={() => changeAndRefocus({ pessoa: undefined })}
-              className="font-medium underline underline-offset-2"
+              className="font-medium underline underline-offset-2 hover:decoration-2"
             >
               Mostrar todas
             </button>
             {focus.id === me?.id ? (
               <DropdownMenu>
-                <DropdownMenuTrigger className="text-muted-foreground underline underline-offset-2">
+                <DropdownMenuTrigger className="text-muted-foreground underline underline-offset-2 hover:decoration-2">
                   Não sou eu
                 </DropdownMenuTrigger>
                 {whoAmI}
@@ -783,12 +783,12 @@ export function BoardGrid({
             <button
               type="button"
               onClick={onShowAll}
-              className="font-medium underline underline-offset-2"
+              className="font-medium underline underline-offset-2 hover:decoration-2"
             >
               Exibir todas
             </button>
             <DropdownMenu>
-              <DropdownMenuTrigger className="font-medium underline underline-offset-2">
+              <DropdownMenuTrigger className="font-medium underline underline-offset-2 hover:decoration-2">
                 Exibir uma
               </DropdownMenuTrigger>
               <DropdownMenuContent className="max-h-80 overflow-y-auto">
@@ -833,7 +833,7 @@ export function BoardGrid({
                 <button
                   type="button"
                   onClick={onShowAll}
-                  className="font-medium text-foreground underline underline-offset-2"
+                  className="font-medium text-foreground underline underline-offset-2 hover:decoration-2"
                 >
                   Exibir todas
                 </button>
