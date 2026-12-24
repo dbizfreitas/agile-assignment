@@ -134,6 +134,8 @@ export function useRoulette(
         .from("retro_roulette_state")
         .select("drawn_emails, skipped_emails, last_winner_email")
         .eq("jira_project", project)
+        // Como na lista de participantes (#207).
+        .retry(false)
         .maybeSingle();
       if (error) throw error;
       // O estado do projeto nasce sob demanda, no primeiro uso das RPCs:

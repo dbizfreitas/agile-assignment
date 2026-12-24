@@ -24,7 +24,9 @@ export function useRetroParticipants(project: JiraProjectKey) {
         .from("retro_participants")
         .select("id, name, email, color, sort_order")
         .eq("jira_project", project)
-        .order("sort_order");
+        .order("sort_order")
+        // Só as tentativas do React Query: somadas às do cliente, o erro levava ~25 s (#207).
+        .retry(false);
       if (error) throw error;
       return data.map((p) => ({
         id: p.id,
