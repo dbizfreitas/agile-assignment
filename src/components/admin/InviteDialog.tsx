@@ -94,6 +94,9 @@ export function InviteDialog() {
     <Dialog
       open={open}
       onOpenChange={(o) => {
+        // Fechado no meio da gravação, o link chegaria depois do `reset` e
+        // apareceria no convite da próxima pessoa.
+        if (!o && invite.isPending) return;
         setOpen(o);
         if (!o) reset();
       }}

@@ -29,9 +29,8 @@ export function AppShell({
   onProjectChange: (key: string) => void;
   children: ReactNode;
 }) {
-  // Só para o `aria-labelledby` do tabpanel. O estado visual de cada guia sai
-  // de `activeProps`/`inactiveProps` do próprio <Link>, que é o roteador
-  // respondendo — não um segundo cálculo nosso.
+  // Guia destacada e `aria-labelledby` do tabpanel saem da rota casada: o
+  // `activeProps` do Link não reconhece `/Compromisso`.
   const routeId = useMatches({ select: (m) => m[m.length - 1]?.routeId });
   const activeTab = tabForRouteId(routeId);
   const visibleTabs = TABS.filter((t) => routes.has(t.id));
@@ -88,21 +87,20 @@ export function AppShell({
           >
             {visibleTabs.map((tab) => {
               const Icon = tab.icon;
+              const active = tab.id === activeTab?.id;
               return (
                 <Link
                   key={tab.id}
                   id={`tab-${tab.id}`}
                   role="tab"
                   to={tab.to}
-                  activeOptions={{ exact: false }}
-                  activeProps={{
-                    "aria-selected": true,
-                    className: `${TAB_BASE} bg-primary/15 text-foreground`,
-                  }}
-                  inactiveProps={{
-                    "aria-selected": false,
-                    className: `${TAB_BASE} text-muted-foreground hover:bg-accent hover:text-foreground`,
-                  }}
+                  {...(active ? { "aria-current": "page" } : {})}
+                  aria-selected={active}
+                  className={`${TAB_BASE} ${
+                    active
+                      ? "bg-primary/15 text-foreground"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                  }`}
                 >
                   <Icon className="size-4" /> {tab.label}
                 </Link>
