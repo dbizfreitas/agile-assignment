@@ -39,7 +39,7 @@ export function AppShell({
   const heading = shellHeading(routeId, { isAdmin, routes });
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
+    <div className="flex h-screen flex-col overflow-hidden bg-depth">
       {/* Primeira parada do Tab (#269). */}
       <SkipLink href="#conteudo" onSkip={() => document.getElementById("conteudo")?.focus()}>
         Pular para o conteúdo

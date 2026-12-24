@@ -749,7 +749,7 @@ export function BoardGrid({
           filho `h-screen` dentro dela produz rolagem dupla. Quem rola é o
           container do grid; este só rola em janela baixa ou com zoom, quando a
           altura mínima do `<main>` não cabe (#256). */}
-      <div className="group/board relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-background">
+      <div className="group/board relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-depth">
         {/* Antes da barra de ferramentas (#269). Sem item na grade, some. */}
         {view === "gantt" ? (
           <SkipLink

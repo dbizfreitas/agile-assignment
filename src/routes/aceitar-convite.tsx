@@ -46,7 +46,7 @@ function AcceptInvite() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-background">
+      <main className="flex min-h-screen items-center justify-center bg-depth">
         <h1 className="sr-only">Aceitar convite</h1>
         <p className="text-sm text-muted-foreground">Validando convite...</p>
       </main>
@@ -55,7 +55,7 @@ function AcceptInvite() {
 
   if (!session) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-background px-4">
+      <main className="flex min-h-screen items-center justify-center bg-depth px-4">
         <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-8 text-center shadow-pop">
           <h1 className="text-lg font-semibold">Convite inválido ou expirado</h1>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -70,7 +70,7 @@ function AcceptInvite() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4">
+    <main className="flex min-h-screen items-center justify-center bg-depth px-4">
       <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-8 shadow-pop">
         <div className="mb-6 flex items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-lg bg-primary/15 text-primary">

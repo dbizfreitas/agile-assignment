@@ -109,13 +109,13 @@ export const STATUS_LIST: {
   {
     value: "nao_especificada",
     label: "Não especificada",
-    chip: "bg-st-nao-especificada text-st-nao-especificada-fg",
+    chip: "border border-transparent bg-st-nao-especificada text-st-nao-especificada-fg dark:border-st-nao-especificada-fg dark:bg-transparent dark:text-foreground",
     dot: "bg-st-nao-especificada-fg",
   },
   {
     value: "especificada",
     label: "Especificada",
-    chip: "bg-st-especificada text-st-especificada-fg",
+    chip: "border border-transparent bg-st-especificada text-st-especificada-fg dark:border-st-especificada-fg dark:bg-transparent dark:text-foreground",
     dot: "bg-st-especificada-fg",
   },
 ];
@@ -139,10 +139,14 @@ export const hasSpecStatus = (t: AllocationTipo) => t !== "ferias";
 export const tipoInfo = (t: AllocationTipo) =>
   TIPO_LIST.find((x) => x.value === t) ?? TIPO_LIST[0]!;
 
-/** Bug/Férias carry their own fixed color; Planejado/Evolutiva follow the status instead. */
+/**
+ * Etiqueta: no escuro ela é vazada, com a cor só na borda (regra da marca).
+ * Bug/Férias carry their own fixed color; Planejado/Evolutiva follow the status instead. */
 export function chipClassFor(a: Pick<Allocation, "tipo" | "status">) {
-  if (a.tipo === "bug") return "bg-st-bug text-st-bug-fg";
-  if (a.tipo === "ferias") return "bg-st-ferias text-st-ferias-fg";
+  if (a.tipo === "bug")
+    return "border border-transparent bg-st-bug text-st-bug-fg dark:border-st-bug-fg dark:bg-transparent dark:text-foreground";
+  if (a.tipo === "ferias")
+    return "border border-transparent bg-st-ferias text-st-ferias-fg dark:border-st-ferias-fg dark:bg-transparent dark:text-foreground";
   return statusInfo(a.status).chip;
 }
 

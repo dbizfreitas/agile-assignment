@@ -24,18 +24,20 @@ export function statusTone(status: string, category: string): StatusTone {
   return "aberto";
 }
 
+// A marca não tem cor de sucesso, alerta ou erro: azul para o que andou, neutro
+// para o resto. Quem diz o status é o nome escrito ao lado.
 export const TONE_BADGE: Record<StatusTone, string> = {
-  rejeitado: "border-red-500/20 bg-red-500/5 text-red-700 dark:text-red-300",
-  teste: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
-  concluido: "border-green-500/30 bg-green-500/10 text-green-800 dark:text-green-400",
-  andamento: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-400",
-  aberto: "border-border bg-muted text-slate-600 dark:text-muted-foreground",
+  rejeitado: "border-dashed border-input text-muted-foreground",
+  teste: "border-primary text-foreground",
+  concluido: "border-primary bg-primary text-primary-foreground",
+  andamento: "border-primary bg-secondary text-secondary-foreground",
+  aberto: "border-border bg-muted text-muted-foreground",
 };
 
 export const TONE_BAR: Record<StatusTone, string> = {
-  rejeitado: "bg-red-400/60",
-  teste: "bg-violet-500",
-  concluido: "bg-green-500",
-  andamento: "bg-amber-500",
-  aberto: "bg-slate-500",
+  rejeitado: "bg-input",
+  teste: "bg-chart-5",
+  concluido: "bg-primary",
+  andamento: "bg-chart-5",
+  aberto: "bg-input",
 };

@@ -106,7 +106,7 @@ function Shell() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-background">
+      <main className="flex min-h-screen items-center justify-center bg-depth">
         <h1 className="sr-only">Sprint Board</h1>
         <p className="text-sm text-muted-foreground">Carregando...</p>
       </main>
@@ -155,7 +155,7 @@ function Shell() {
   // não têm o que mostrar é pior que uma frase.
   if (!project) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-background px-4">
+      <main className="flex min-h-screen items-center justify-center bg-depth px-4">
         <h1 className="sr-only">Sprint Board</h1>
         <p className="text-sm text-muted-foreground">Nenhum projeto configurado.</p>
       </main>

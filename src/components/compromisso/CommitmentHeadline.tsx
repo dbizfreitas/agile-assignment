@@ -6,26 +6,27 @@ import { HelpPopover } from "./HelpPopover";
 
 export type CommitmentSummary = ReturnType<typeof computeCommitmentSummary>;
 
+// Sem cor de sucesso ou alerta (marca): ícone, texto e peso do selo dão a gravidade.
 const RISK: Record<CommitmentRisk, { label: string; icon: typeof TrendingUp; cls: string }> = {
   concluido: {
     label: "Concluído",
     icon: CheckCircle2,
-    cls: "border-green-500/30 bg-green-500/10 text-green-800 dark:text-green-400",
+    cls: "border-primary bg-primary text-primary-foreground",
   },
   "no-ritmo": {
     label: "No ritmo",
     icon: TrendingUp,
-    cls: "border-green-500/30 bg-green-500/10 text-green-800 dark:text-green-400",
+    cls: "border-primary bg-secondary text-secondary-foreground",
   },
   atencao: {
     label: "Atenção",
     icon: AlertTriangle,
-    cls: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-400",
+    cls: "border-foreground text-foreground",
   },
   atrasado: {
     label: "Atrasado",
     icon: CircleAlert,
-    cls: "border-destructive/40 bg-destructive/10 text-destructive-text",
+    cls: "border-foreground bg-foreground text-background",
   },
 };
 

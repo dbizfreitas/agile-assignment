@@ -20,11 +20,12 @@ import type { ViewMode } from "./CompromissoSidebar";
 import { HelpPopover } from "./HelpPopover";
 
 const TYPE_BADGE: Record<string, string> = {
-  story: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30",
+  story:
+    "border-st-especificada-fg bg-st-especificada text-st-especificada-fg dark:bg-transparent dark:text-foreground",
   sub: "bg-muted text-muted-foreground border-border",
-  bug: "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30",
-  improvement: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30",
-  task: "bg-teal-500/10 text-teal-800 dark:text-teal-400 border-teal-500/30",
+  bug: "border-st-bug-fg bg-st-bug text-st-bug-fg dark:bg-transparent dark:text-foreground",
+  improvement: "border-input text-foreground",
+  task: "border-input text-foreground",
   other: "bg-muted text-muted-foreground border-border",
 };
 
@@ -76,24 +77,24 @@ function StatusPill({ status, category }: { status: string; category: string }) 
   );
 }
 
-const DAYS_STYLE: Record<DaysTone, { cls: string; mark: string }> = {
-  neutro: { cls: "", mark: "" },
-  ambar: { cls: "text-amber-700 dark:text-amber-400", mark: "▲ " },
-  laranja: { cls: "text-orange-700 dark:text-orange-400", mark: "◆ " },
-  vermelho: { cls: "text-red-700 dark:text-red-300", mark: "■ " },
+const DAYS_MARK: Record<DaysTone, string> = {
+  neutro: "",
+  atencao: "▲ ",
+  demorado: "◆ ",
+  parado: "■ ",
 };
 
 function DaysInStatus({ item }: { item: IssueResponse }) {
   const d = item.days_in_status;
   if (d == null) return <span className="text-muted-foreground">—</span>;
   if (d === 0) return <span className="text-muted-foreground">&lt;1d</span>;
-  const tone = DAYS_STYLE[daysTone(d, item.status, item.statusCategory)];
+  const mark = DAYS_MARK[daysTone(d, item.status, item.statusCategory)];
   return (
     <span
-      className={`font-semibold ${tone.cls}`}
+      className={mark ? "font-semibold" : undefined}
       title={`${d} dia${d === 1 ? "" : "s"} no status atual`}
     >
-      {tone.mark}
+      {mark}
       {d}d
     </span>
   );
@@ -175,8 +176,8 @@ export function IssuesTable({
                   <HelpPopover label="Dias no status">
                     <p>Dias corridos desde a última mudança de status.</p>
                     <p className="mt-2">
-                      A cor e o símbolo mudam a partir de 4 (▲), 8 (◆) e 15 dias (■). Itens
-                      concluídos ou rejeitados não ganham destaque.
+                      O símbolo muda a partir de 4 (▲), 8 (◆) e 15 dias (■). Itens concluídos ou
+                      rejeitados não ganham destaque.
                     </p>
                   </HelpPopover>
                 }

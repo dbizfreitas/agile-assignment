@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
   avatarColor,
-  DRAWN_COLOR,
   groupByState,
   initialsColor,
   rouletteScreen,
-  SKIPPED_COLOR,
+  INACTIVE_COLOR,
   displayNames,
   drawOrder,
   resetDescription,
@@ -121,7 +120,7 @@ describe("contraste das iniciais (#206)", () => {
   };
   const palette = Array.from({ length: 21 }, (_, i) => avatarColor({ name: "", email: "" }, i));
 
-  test.each([...palette, DRAWN_COLOR, SKIPPED_COLOR])("branco sobre %s", (color) => {
+  test.each([...palette, INACTIVE_COLOR])("branco sobre %s", (color) => {
     expect(contrast("#ffffff", color)).toBeGreaterThanOrEqual(4.5);
     expect(initialsColor(color)).toBe("#ffffff");
   });

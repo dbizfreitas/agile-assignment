@@ -56,7 +56,7 @@ export function AuthCard() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4">
+    <main className="flex min-h-screen items-center justify-center bg-depth px-4">
       <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-8 shadow-pop">
         <div className="mb-6 flex items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-lg bg-primary/15 text-primary">

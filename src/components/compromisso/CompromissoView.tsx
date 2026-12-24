@@ -291,7 +291,7 @@ export function CompromissoView({
 
   return (
     // `min-h-0 flex-1` em vez de `h-screen`: quem ocupa a viewport é a casca.
-    <div className="flex min-h-0 flex-1 overflow-hidden bg-background">
+    <div className="flex min-h-0 flex-1 overflow-hidden bg-depth">
       <CompromissoSidebar
         sprints={sprintsQ.data ?? []}
         sprintId={sprintId}

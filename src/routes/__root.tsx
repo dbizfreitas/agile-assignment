@@ -18,7 +18,7 @@ import { pageMeta } from "../lib/page-meta";
 
 function NotFoundComponent() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4">
+    <main className="flex min-h-screen items-center justify-center bg-depth px-4">
       <div className="max-w-md text-center">
         <p className="text-7xl font-bold text-foreground">404</p>
         <h1 className="mt-4 text-xl font-semibold text-foreground">Página não encontrada</h1>
@@ -46,7 +46,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   }, [error]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4">
+    <main className="flex min-h-screen items-center justify-center bg-depth px-4">
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           Esta página não carregou
@@ -93,7 +93,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,wght@0,200..900;1,200..900&display=swap",
       },
       {
         rel: "stylesheet",
@@ -111,20 +111,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR" suppressHydrationWarning>
+    <html lang="pt-BR" className="dark" suppressHydrationWarning>
       <head>
         <HeadContent />
         <script
-          // Applies a previously saved dark-mode choice before hydration, so
-          // returning dark-mode users don't see a flash of the light theme
-          // (which is the default with no script needed). suppressHydrationWarning
-          // on <html> is required alongside this script: the class it sets can
-          // legitimately differ from the server-rendered markup, and without
-          // this prop React logs a hydration-mismatch error on every dark-mode
-          // load even though nothing is actually broken.
+          // O escuro é o padrão da marca em tela e já vem do servidor. Quem escolheu
+          // o claro o recebe aqui, antes da hidratação, para não ver o escuro piscar.
+          // Por isso o `suppressHydrationWarning` no <html>: a classe pode diferir.
           dangerouslySetInnerHTML={{
             __html:
-              'try{if(localStorage.getItem("theme")==="dark"){document.documentElement.classList.add("dark")}}catch(e){}',
+              'try{if(localStorage.getItem("theme")==="light"){document.documentElement.classList.remove("dark")}}catch(e){}',
           }}
         />
       </head>
@@ -144,7 +140,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
-      <Toaster position="top-center" richColors theme={theme} />
+      <Toaster position="top-center" theme={theme} />
     </QueryClientProvider>
   );
 }

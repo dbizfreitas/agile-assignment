@@ -101,7 +101,7 @@ export function BurndownCard({
               key={k.key}
               className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-sm font-medium ${
                 k.resolved
-                  ? "border-green-500/40 bg-green-500/10 text-green-800 line-through dark:text-green-400"
+                  ? "border-primary bg-secondary text-secondary-foreground line-through"
                   : "border-border bg-muted text-muted-foreground"
               }`}
             >

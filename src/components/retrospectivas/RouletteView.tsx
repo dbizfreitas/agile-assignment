@@ -148,7 +148,7 @@ export function RouletteView() {
   return (
     // A roleta é a única das quatro sem rolagem interna própria, então ela
     // rola inteira: `flex-1` + `overflow-y-auto` no lugar do `min-h-screen`.
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-background">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-depth">
       <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 p-4">
         {screen === "carregando" ? (
           <div role="status" className="space-y-4">

@@ -79,7 +79,7 @@ function AuthCallback() {
   }, [navigate]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4">
+    <main className="flex min-h-screen items-center justify-center bg-depth px-4">
       <div className="text-center">
         <h1 className="sr-only">Entrar com Microsoft</h1>
         {error ? (

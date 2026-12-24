@@ -4,13 +4,14 @@ import type { ComparisonRow } from "@/lib/relatorio/compare";
 import { demandLabel } from "@/lib/relatorio/timeline";
 import { CHANGE_KINDS, type AllocState, type ChangeKind } from "@/lib/relatorio/types";
 
+// O texto diz a mudança. A cor só separa entrar e sair do plano do resto.
 const TAG_CLASS: Record<ChangeKind, string> = {
-  incluido: "bg-st-ferias text-st-ferias-fg",
-  removido: "bg-st-bug text-st-bug-fg",
-  movido: "bg-st-especificada text-st-especificada-fg",
-  trocou: "bg-st-nao-especificada text-st-nao-especificada-fg",
-  status: "bg-secondary text-secondary-foreground",
-  alterado: "bg-secondary text-secondary-foreground",
+  incluido: "border border-primary bg-primary text-primary-foreground",
+  removido: "border border-input text-foreground",
+  movido: "border border-secondary bg-secondary text-secondary-foreground",
+  trocou: "border border-secondary bg-secondary text-secondary-foreground",
+  status: "border border-secondary bg-secondary text-secondary-foreground",
+  alterado: "border border-secondary bg-secondary text-secondary-foreground",
 };
 
 /** Uma linha de um grupo: o card visto por uma das pessoas. */

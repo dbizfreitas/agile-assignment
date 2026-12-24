@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ErrorText } from "@/components/ErrorText";
+import { WarningText } from "@/components/WarningText";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -261,9 +262,9 @@ export function SprintDialog({
                     </SelectContent>
                   </Select>
                   {legacyQuarter ? (
-                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                    <WarningText>
                       O trimestre salvo (&quot;{legacyQuarter}&quot;) não é válido. Escolha Q1–Q4.
-                    </p>
+                    </WarningText>
                   ) : null}
                 </div>
               </div>
@@ -295,10 +296,10 @@ export function SprintDialog({
                 </p>
               ) : null}
               {issues.overlaps.length > 0 ? (
-                <p className="text-xs text-amber-600 dark:text-amber-400">
+                <WarningText>
                   As datas se sobrepõem {issues.overlaps.length === 1 ? "à sprint" : "às sprints"}{" "}
                   {issues.overlaps.map((s) => s.code).join(", ")}. Você ainda pode salvar.
-                </p>
+                </WarningText>
               ) : null}
               {sprint ? (
                 <div className="flex flex-wrap items-center justify-between gap-2">

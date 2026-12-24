@@ -22,6 +22,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ErrorText } from "@/components/ErrorText";
+import { WarningText } from "@/components/WarningText";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
@@ -813,13 +814,10 @@ export function AllocationDialog({
                                 </ErrorText>
                               ) : null}
                               {otherProject ? (
-                                <p
-                                  id={projectWarnId}
-                                  className="text-xs text-amber-600 dark:text-amber-400"
-                                >
+                                <WarningText id={projectWarnId}>
                                   {normalizeJiraKey(t.key)} é do projeto {otherProject}, não do{" "}
                                   {project}.
-                                </p>
+                                </WarningText>
                               ) : null}
                               {shownUrlProblem === "esquema" ? (
                                 <ErrorText id={urlErrId}>
@@ -847,34 +845,33 @@ export function AllocationDialog({
                                 </ErrorText>
                               ) : null}
                               {linked ? (
-                                <p
-                                  id={linkedWarnId}
-                                  className="flex flex-wrap items-center gap-x-2 text-xs text-amber-600 dark:text-amber-400"
-                                >
-                                  <span>
-                                    O link aponta para {linked}, não para {typed}.
-                                  </span>
-                                  <Button
-                                    variant="link"
-                                    size="sm"
-                                    className="h-auto p-0 text-xs"
-                                    onClick={() => setTicketAt(i, { key: linked, url: t.url })}
-                                  >
-                                    Usar {linked}
-                                  </Button>
-                                  {normalizeJiraKey(typed) ? (
+                                <WarningText id={linkedWarnId}>
+                                  <div className="flex flex-wrap items-center gap-x-2">
+                                    <span>
+                                      O link aponta para {linked}, não para {typed}.
+                                    </span>
                                     <Button
                                       variant="link"
                                       size="sm"
                                       className="h-auto p-0 text-xs"
-                                      onClick={() =>
-                                        setTicketAt(i, { key: typed, url: jiraUrlFor(typed) })
-                                      }
+                                      onClick={() => setTicketAt(i, { key: linked, url: t.url })}
                                     >
-                                      Trocar link para {typed}
+                                      Usar {linked}
                                     </Button>
-                                  ) : null}
-                                </p>
+                                    {normalizeJiraKey(typed) ? (
+                                      <Button
+                                        variant="link"
+                                        size="sm"
+                                        className="h-auto p-0 text-xs"
+                                        onClick={() =>
+                                          setTicketAt(i, { key: typed, url: jiraUrlFor(typed) })
+                                        }
+                                      >
+                                        Trocar link para {typed}
+                                      </Button>
+                                    ) : null}
+                                  </div>
+                                </WarningText>
                               ) : null}
                             </div>
                           );

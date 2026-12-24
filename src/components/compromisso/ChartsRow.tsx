@@ -21,8 +21,8 @@ import type { IssueResponse } from "@/lib/compromisso/types";
 import { ChartTable } from "./ChartTable";
 
 const spChartConfig: ChartConfig = {
-  done: { label: "Concluído", color: "var(--chart-2)" },
-  resto: { label: "Restante", color: "var(--chart-1)" },
+  done: { label: "Concluído", color: "var(--chart-1)" },
+  resto: { label: "Restante", color: "var(--chart-5)" },
 };
 
 export function ChartsRow({
