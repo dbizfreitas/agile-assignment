@@ -4,3 +4,17 @@ export function keepAvailable(selected: Set<string>, options: string[]): Set<str
   // O mesmo objeto quando nada saiu: o React não re-renderiza à toa.
   return kept.length === selected.size ? selected : new Set(kept);
 }
+
+/**
+ * Responsáveis salvos a reaplicar quando as opções mudam; vazio quando não há o
+ * que reaplicar. A escolha que a pessoa fez não é sobrescrita.
+ */
+export function restorableAssignees(
+  selected: Set<string>,
+  saved: string[],
+  options: string[],
+  touched: boolean,
+): string[] {
+  if (touched && selected.size > 0) return [];
+  return saved.filter((a) => options.includes(a));
+}

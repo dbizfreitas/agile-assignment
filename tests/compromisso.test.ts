@@ -11,7 +11,7 @@ import {
 } from "@/lib/compromisso/calc";
 import { computeStatusChartData } from "@/lib/compromisso/charts-data";
 import { daysTone } from "@/lib/compromisso/days-tone";
-import { keepAvailable } from "@/lib/compromisso/filters";
+import { keepAvailable, restorableAssignees } from "@/lib/compromisso/filters";
 import { buildRows } from "@/lib/compromisso/rows";
 import { statusTone } from "@/lib/compromisso/status-tone";
 import { computeCommitmentSummary, splitDone, sprintProgress } from "@/lib/compromisso/summary";
@@ -377,11 +377,49 @@ describe("buildRows", () => {
     ).map((r) => (r.kind === "group" ? `[${r.status}]` : r.item.key));
 
   test("ordena por SP dentro de cada status, com subtarefas sob o pai", () => {
-    expect(shape("sp")).toEqual(["[Done]", "D", "C", "[To Do]", "B", "H", "S2", "S1", "A"]);
-    expect(shape("sp", -1)).toEqual(["[Done]", "C", "D", "[To Do]", "A", "H", "S1", "S2", "B"]);
+    expect(shape("sp")).toEqual(["[Done]", "D", "C", "[To Do]", "H", "S2", "S1", "B", "A"]);
+    expect(shape("sp", -1)).toEqual(["[Done]", "C", "D", "[To Do]", "A", "B", "H", "S1", "S2"]);
+  });
+
+  test("épico com SP exibido como — ordena como sem SP", () => {
+    const list = [
+      issue("A", { sp: 1 }),
+      issue("E", { type: "Epic", sp: 9 }),
+      issue("F", { parent: "E", sp: 2, status: "Done", statusCategory: "done" }),
+    ];
+    const g = computeIssueGroups(list);
+    const rows = buildRows(
+      list.slice(0, 2),
+      list,
+      true,
+      { col: "sp", dir: 1 },
+      makeIsHeader(g),
+      g.parentsWithSubs,
+    );
+    expect(rows.map((r) => r.kind === "item" && [r.item.key, r.spCell])).toEqual([
+      ["E", "—"],
+      ["A", 1],
+    ]);
   });
 
   test("sem ordenação mantém a ordem padrão: pais primeiro, depois tipo e chave", () => {
     expect(shape(null)).toEqual(["[Done]", "C", "D", "[To Do]", "H", "S1", "S2", "A", "B"]);
+  });
+});
+
+describe("restorableAssignees", () => {
+  const saved = ["Ana", "Bia"];
+
+  test("sem mexer no filtro, reaplica o salvo que existe na sprint nova", () => {
+    expect(restorableAssignees(new Set(["Ana"]), saved, ["Bia"], false)).toEqual(["Bia"]);
+    expect(restorableAssignees(new Set(["Ana"]), saved, ["Ana", "Bia"], false)).toEqual(saved);
+  });
+
+  test("escolha feita pela pessoa não é sobrescrita", () => {
+    expect(restorableAssignees(new Set(["Ana"]), saved, ["Ana", "Bia"], true)).toEqual([]);
+  });
+
+  test("seleção vazia recebe o salvo de volta", () => {
+    expect(restorableAssignees(new Set(), saved, ["Ana"], true)).toEqual(["Ana"]);
   });
 });

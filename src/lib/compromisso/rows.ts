@@ -30,14 +30,13 @@ function catRank(c: string): number {
 export type SortCol =
   "key" | "type" | "summary" | "assignee" | "reviewer" | "days_in_status" | "sp";
 
-function sortVal(item: IssueResponse, col: SortCol): string | number {
+function sortVal(item: IssueResponse, col: Exclude<SortCol, "sp">): string | number {
   if (col === "key") return item.key ?? "";
   if (col === "type") return item.type ?? "";
   if (col === "summary") return item.summary ?? "";
   if (col === "assignee") return item.assignee ?? "";
   if (col === "reviewer") return item.reviewer ?? "";
   if (col === "days_in_status") return item.days_in_status ?? -1;
-  if (col === "sp") return item.sp ?? -1;
   return "";
 }
 
@@ -65,10 +64,28 @@ export function buildRows(
   const isGroupRow = (i: IssueResponse) =>
     !i.isSubtask && (parentsWithSubs.has(i.key) || isStoryType(i.type));
   const visKeys = new Set(vis.map((i) => i.key));
+
+  // O que a coluna SP mostra na linha; a ordenação por SP usa o mesmo valor.
+  function spCellOf(item: IssueResponse): number | "—" {
+    if (isGroupRow(item)) {
+      const subs = all.filter((i) => i.isSubtask && i.parent === item.key);
+      // Com todas as filhas rejeitadas, o SP do pai não conta em lugar nenhum.
+      const onlyRejected = subs.length > 0 && subs.every((s) => isRejected(s.status));
+      return subs.some((s) => visKeys.has(s.key)) || onlyRejected ? "—" : (item.sp ?? "—");
+    }
+    return !item.isSubtask && isHeader(item) ? "—" : (item.sp ?? "—");
+  }
+
+  const sortKey = (item: IssueResponse, col: SortCol) => {
+    if (col !== "sp") return sortVal(item, col);
+    const cell = spCellOf(item);
+    return cell === "—" ? -1 : cell;
+  };
+
   const compare = (a: IssueResponse, b: IssueResponse) => {
     if (!sort.col) return 0;
-    const va = sortVal(a, sort.col);
-    const vb = sortVal(b, sort.col);
+    const va = sortKey(a, sort.col);
+    const vb = sortKey(b, sort.col);
     if (typeof va === "string") return sort.dir * va.localeCompare(vb as string, "pt-BR");
     return sort.dir * ((va as number) - (vb as number));
   };
@@ -80,41 +97,18 @@ export function buildRows(
       .sort((a, b) => a.key.localeCompare(b.key))
       .sort(compare);
 
-  function parentRow(parent: IssueResponse, visSubs: IssueResponse[], rowNum: string): ItemRow {
-    const subs = all.filter((i) => i.isSubtask && i.parent === parent.key);
-    // Com todas as filhas rejeitadas, o SP do pai não conta em lugar nenhum.
-    const onlyRejected = subs.length > 0 && subs.every((s) => isRejected(s.status));
-    return {
-      kind: "item",
-      item: parent,
-      rowNum,
-      indent: false,
-      isParent: true,
-      spCell: visSubs.length > 0 || onlyRejected ? "—" : (parent.sp ?? "—"),
-    };
-  }
-
-  function subRow(sub: IssueResponse, rowNum: string): ItemRow {
-    return {
-      kind: "item",
-      item: sub,
-      rowNum,
-      indent: true,
-      isParent: false,
-      spCell: sub.sp ?? "—",
-    };
-  }
-
-  function plainRow(item: IssueResponse, rowNum: string): ItemRow {
-    return {
-      kind: "item",
-      item,
-      rowNum,
-      indent: false,
-      isParent: false,
-      spCell: isHeader(item) ? "—" : (item.sp ?? "—"),
-    };
-  }
+  const itemRow = (
+    item: IssueResponse,
+    rowNum: string,
+    kind: { indent?: boolean; isParent?: boolean } = {},
+  ): ItemRow => ({
+    kind: "item",
+    item,
+    rowNum,
+    indent: kind.indent ?? false,
+    isParent: kind.isParent ?? false,
+    spCell: spCellOf(item),
+  });
 
   const rows: Row[] = [];
   const rendered = new Set<string>();
@@ -127,10 +121,10 @@ export function buildRows(
     if (isGroupRow(item)) {
       const visSubs = visSubsOf(item);
       visSubs.forEach((s) => rendered.add(s.key));
-      rows.push(parentRow(item, visSubs, String(rowNum)));
-      visSubs.forEach((s, idx) => rows.push(subRow(s, `${rowNum}.${idx + 1}`)));
+      rows.push(itemRow(item, String(rowNum), { isParent: true }));
+      visSubs.forEach((s, idx) => rows.push(itemRow(s, `${rowNum}.${idx + 1}`, { indent: true })));
     } else {
-      rows.push(plainRow(item, String(rowNum)));
+      rows.push(itemRow(item, String(rowNum)));
     }
   }
 

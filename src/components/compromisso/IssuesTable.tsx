@@ -18,11 +18,11 @@ import type { IssueResponse } from "@/lib/compromisso/types";
 import type { ViewMode } from "./CompromissoSidebar";
 
 const TYPE_BADGE: Record<string, string> = {
-  story: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30",
+  story: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30",
   sub: "bg-muted text-muted-foreground border-border",
-  bug: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30",
-  improvement: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30",
-  task: "bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/30",
+  bug: "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30",
+  improvement: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30",
+  task: "bg-teal-500/10 text-teal-800 dark:text-teal-400 border-teal-500/30",
   other: "bg-muted text-muted-foreground border-border",
 };
 
@@ -78,13 +78,13 @@ const DAYS_STYLE: Record<DaysTone, { cls: string; mark: string }> = {
   neutro: { cls: "", mark: "" },
   ambar: { cls: "text-amber-700 dark:text-amber-400", mark: "▲ " },
   laranja: { cls: "text-orange-700 dark:text-orange-400", mark: "◆ " },
-  vermelho: { cls: "text-red-700 dark:text-red-400", mark: "■ " },
+  vermelho: { cls: "text-red-700 dark:text-red-300", mark: "■ " },
 };
 
 function DaysInStatus({ item }: { item: IssueResponse }) {
   const d = item.days_in_status;
   if (d == null) return <span className="text-muted-foreground">—</span>;
-  if (d === 0) return <span className="text-muted-foreground text-[11px]">&lt;1d</span>;
+  if (d === 0) return <span className="text-xs text-muted-foreground">&lt;1d</span>;
   const tone = DAYS_STYLE[daysTone(d, item.status, item.statusCategory)];
   return (
     <span
@@ -108,6 +108,7 @@ export function IssuesTable({
   viewMode,
   filtered,
   onClearFilters,
+  allRejectedHidden,
 }: {
   vis: IssueResponse[];
   all: IssueResponse[];
@@ -116,6 +117,7 @@ export function IssuesTable({
   viewMode: ViewMode;
   filtered: boolean;
   onClearFilters: () => void;
+  allRejectedHidden: boolean;
 }) {
   const [chosen, setSort] = useState<Sort>(NO_SORT);
   // Sem a coluna na tela, a ordem por ela não teria como ser desfeita.
@@ -182,6 +184,8 @@ export function IssuesTable({
                         Limpar filtros
                       </Button>
                     </div>
+                  ) : allRejectedHidden ? (
+                    "Todas as demandas desta sprint foram rejeitadas e estão ocultas."
                   ) : viewMode === "done" ? (
                     "Nenhuma demanda concluída nesta sprint."
                   ) : (

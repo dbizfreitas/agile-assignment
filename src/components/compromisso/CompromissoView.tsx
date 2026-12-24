@@ -12,7 +12,7 @@ import {
   isRejected,
   sprintDoneBound,
 } from "@/lib/compromisso/calc";
-import { keepAvailable } from "@/lib/compromisso/filters";
+import { keepAvailable, restorableAssignees } from "@/lib/compromisso/filters";
 import { computeCommitmentSummary } from "@/lib/compromisso/summary";
 import type { IssueResponse, SprintResponse } from "@/lib/compromisso/types";
 import { useShell } from "@/components/shell/shell-context";
@@ -43,6 +43,7 @@ export function CompromissoView() {
   const [restoredAssignee, setRestoredAssignee] = useState(false);
   // Depois que a pessoa mexe nos filtros, o aviso de restauração não volta.
   const touchedFilters = useRef(false);
+  const touchedAssignee = useRef(false);
   const [lastUpdate, setLastUpdate] = useState<number | null>(null);
   const [, setTick] = useState(0);
 
@@ -60,6 +61,7 @@ export function CompromissoView() {
     setShowRejected(false);
     setRestoredAssignee(false);
     touchedFilters.current = false;
+    touchedAssignee.current = false;
   }, [project]);
 
   useEffect(() => {
@@ -121,12 +123,17 @@ export function CompromissoView() {
   // Filtro de responsável persiste por projeto (não por sprint) — quem você
   // costuma filtrar tende a se repetir sprint a sprint.
   useEffect(() => {
-    if (!project || assigneeSel.size > 0 || assigneeOptions.length === 0) return;
+    if (!project || assigneeOptions.length === 0) return;
     try {
       const saved: string[] = JSON.parse(
         localStorage.getItem(`compromissoAssignee:${project}`) ?? "[]",
       );
-      const restored = saved.filter((a) => assigneeOptions.includes(a));
+      const restored = restorableAssignees(
+        assigneeSel,
+        saved,
+        assigneeOptions,
+        touchedAssignee.current,
+      );
       if (restored.length) {
         setAssigneeSel(new Set(restored));
         setRestoredAssignee(!touchedFilters.current);
@@ -153,6 +160,9 @@ export function CompromissoView() {
   function clearFilters() {
     markTouched();
     setStatusSel(new Set());
+    // Sem responsável selecionado, o salvo não faz parte do que está sendo limpo.
+    if (assigneeSel.size === 0) return;
+    touchedAssignee.current = true;
     setAssigneeSel(new Set());
     try {
       localStorage.removeItem(`compromissoAssignee:${project}`);
@@ -173,6 +183,7 @@ export function CompromissoView() {
 
   function toggleAssignee(a: string) {
     markTouched();
+    touchedAssignee.current = true;
     setAssigneeSel((prev) => {
       const next = new Set(prev);
       if (next.has(a)) next.delete(a);
@@ -419,6 +430,7 @@ function CompromissoContent({
         filtered={filtered}
       />
       <IssuesTable
+        allRejectedHidden={!showRejected && issues.length > 0 && rejectedCount === issues.length}
         vis={vis}
         all={issues}
         singleStatus={singleStatus}
