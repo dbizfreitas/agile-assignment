@@ -13,7 +13,12 @@ import {
   TOTAL_MIN_DAYS,
   type CycleTimeSort,
 } from "@/lib/cycle-time/calc";
-import { filterIssues, statusOptions, withSelectedStatus } from "@/lib/cycle-time/filter";
+import {
+  NO_FILTER,
+  filterIssues,
+  statusOptions,
+  withSelectedStatus,
+} from "@/lib/cycle-time/filter";
 import { statusLabel } from "@/lib/cycle-time/labels";
 import { cycleOverview, updatedLabel } from "@/lib/cycle-time/overview";
 import type { CycleTimeIssue } from "@/lib/cycle-time/types";
@@ -27,6 +32,7 @@ function issue(key: string, status_days: Record<string, number>, extra = {}): Cy
     assignee: "—",
     current_status: "Test",
     fix_versions: "—",
+    sprints: [],
     status_days,
     total_days: Object.values(status_days).reduce((a, b) => a + b, 0),
     ...extra,
@@ -99,7 +105,7 @@ describe("statusLabel (#178)", () => {
       issue("A-2", {}, { current_status: "Em andamento" }),
     ];
     expect(statusOptions(list)).toEqual(["IN PROGRESS"]);
-    const found = filterIssues(list, { text: "", status: "IN PROGRESS", version: null });
+    const found = filterIssues(list, { ...NO_FILTER, status: "IN PROGRESS" });
     expect(found.map((i) => i.key)).toEqual(["A-1", "A-2"]);
     expect(withSelectedStatus(["IN PROGRESS"], "Em andamento")).toEqual(["Em andamento"]);
     expect(withSelectedStatus(["Test"], "Done")).toEqual(["Test", "Done"]);
@@ -228,7 +234,15 @@ describe("fetchCycleTime (#291)", () => {
       return Response.json({
         issues: Array.from({ length: size }, (_, i) => ({
           key: `PIM-${n}-${i}`,
-          fields: { status: { name: "Test" }, created },
+          fields: {
+            status: { name: "Test" },
+            created,
+            customfield_10007: [
+              { name: "26.4.3", state: "closed" },
+              { name: "26.4.4", state: "active" },
+              null,
+            ],
+          },
         })),
         nextPageToken: n + 1 < pages ? String(n + 1) : undefined,
       });
@@ -246,6 +260,10 @@ describe("fetchCycleTime (#291)", () => {
     expect(Date.parse(r.generated_at)).toBeGreaterThanOrEqual(before);
     // 3h = 0,125 dia: a precisão de centésimo de dia sobrevive.
     expect(r.issues[0]!.total_days).toBe(0.13);
+    expect(r.issues[0]!.sprints).toEqual([
+      { name: "26.4.3", active: false },
+      { name: "26.4.4", active: true },
+    ]);
     // Vindo do cache, a hora continua a da montagem.
     expect((await fetchCycleTime("PIM", "standard", false)).generated_at).toBe(r.generated_at);
   });
