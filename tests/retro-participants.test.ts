@@ -130,6 +130,22 @@ describe("contraste das iniciais (#206)", () => {
     expect(initialsColor("#fde047")).toBe("#1e1e1e");
     expect(initialsColor("#111827")).toBe("#ffffff");
   });
+
+  test("qualquer cor cadastrada dá iniciais com 4,5:1", () => {
+    const steps = Array.from({ length: 18 }, (_, i) => (i * 15).toString(16).padStart(2, "0"));
+    const bad: string[] = [];
+    for (const r of steps)
+      for (const g of steps)
+        for (const b of steps) {
+          const bg = `#${r}${g}${b}`;
+          if (contrast(initialsColor(bg), bg) < 4.5) bad.push(bg);
+        }
+    expect(bad).toEqual([]);
+  });
+
+  test("a forma curta #rgb conta como a longa", () => {
+    expect(initialsColor("#ff0")).toBe(initialsColor("#ffff00"));
+  });
 });
 
 describe("drawOrder", () => {

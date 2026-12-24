@@ -58,12 +58,15 @@ function luminance(hex: string): number {
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 }
 
-// Cor das iniciais sobre `bg`: a cor cadastrada na pessoa é livre, então
-// escolhe entre branco e quase preto a que contrastar mais.
-export function initialsColor(bg: string): "#ffffff" | "#1e1e1e" {
-  if (!/^#[0-9a-f]{6}$/i.test(bg)) return "#ffffff";
-  const l = luminance(bg) + 0.05;
-  return 1.05 / l >= l / (luminance("#1e1e1e") + 0.05) ? "#ffffff" : "#1e1e1e";
+// Cor das iniciais sobre `bg`, com 4,5:1: a cor cadastrada na pessoa é livre.
+// Branco, senão quase preto; nos tons médios em que nenhum dos dois chega lá,
+// preto puro, que cobre todos os que o branco não cobre.
+export function initialsColor(bg: string): "#ffffff" | "#1e1e1e" | "#000000" {
+  const hex = bg.replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i, "#$1$1$2$2$3$3");
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return "#ffffff";
+  const l = luminance(hex) + 0.05;
+  if (1.05 / l >= 4.5) return "#ffffff";
+  return l / (luminance("#1e1e1e") + 0.05) >= 4.5 ? "#1e1e1e" : "#000000";
 }
 
 // Primeira + última inicial; nome de uma palavra só usa os 2 primeiros caracteres.

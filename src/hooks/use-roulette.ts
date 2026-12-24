@@ -79,6 +79,8 @@ function pickRandom(pool: readonly string[]): string | undefined {
 export function useRoulette(
   participants: readonly RetroParticipant[],
   project: JiraProjectKey,
+  /** A gravação de ausentar ou devolver esta pessoa falhou. */
+  onMoveFailed?: (email: string) => void,
 ): RouletteApi {
   const qc = useQueryClient();
   const [highlight, setHighlight] = useState<string | null>(null);
@@ -182,6 +184,12 @@ export function useRoulette(
     },
   });
 
+  // Na mutação e não no `mutate()`: este só avisa a última chamada.
+  const onMoveError = (error: unknown, email: string) => {
+    onMoveFailed?.(email);
+    toast.error(rouletteErrorMessage(error));
+  };
+
   const skipMutation = useMutation({
     mutationFn: async (email: string) => {
       const { error } = await supabase.rpc("skip_participant", {
@@ -191,7 +199,7 @@ export function useRoulette(
       if (error) throw error;
     },
     onSuccess: invalidateState,
-    onError: (error) => toast.error(rouletteErrorMessage(error)),
+    onError: onMoveError,
   });
 
   const unskipMutation = useMutation({
@@ -203,7 +211,7 @@ export function useRoulette(
       if (error) throw error;
     },
     onSuccess: invalidateState,
-    onError: (error) => toast.error(rouletteErrorMessage(error)),
+    onError: onMoveError,
   });
 
   const unmarkMutation = useMutation({
@@ -215,7 +223,7 @@ export function useRoulette(
       if (error) throw error;
     },
     onSuccess: invalidateState,
-    onError: (error) => toast.error(rouletteErrorMessage(error)),
+    onError: onMoveError,
   });
 
   const resetMutation = useMutation({

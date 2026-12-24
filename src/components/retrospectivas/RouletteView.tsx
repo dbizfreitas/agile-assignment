@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { RotateCcw, Shuffle } from "lucide-react";
 import {
   AlertDialog,
@@ -37,7 +37,12 @@ export function RouletteView() {
   const { project, canEdit } = useShell();
   const list = useRetroParticipants(project);
   const { participants } = list;
-  const roulette = useRoulette(participants, project);
+  // Card acionado pelo teclado, à espera de mudar de seção.
+  const moving = useRef<{ email: string; from: string } | null>(null);
+  // Sem a mudança, o foco não pode saltar para ele mais tarde.
+  const roulette = useRoulette(participants, project, (email) => {
+    if (moving.current?.email === email) moving.current = null;
+  });
   const photos = useRetroPhotos(participants.map((p) => p.email));
 
   const names = displayNames(participants);
@@ -84,7 +89,6 @@ export function RouletteView() {
       : groups.absent.some((p) => p.email === email)
         ? "absent"
         : "pool";
-  const moving = useRef<{ email: string; from: string } | null>(null);
   useLayoutEffect(() => {
     const move = moving.current;
     if (!move || sectionOf(move.email) === move.from) return;
@@ -95,7 +99,12 @@ export function RouletteView() {
 
   // Espaço ou Enter sorteiam (#205).
   const spinButtonRef = useRef<HTMLButtonElement>(null);
-  const { spin } = roulette;
+  const { spin: startSpin } = roulette;
+  // Sorteado, o card muda de seção: não é o movimento que a pessoa pediu.
+  const spin = useCallback(() => {
+    moving.current = null;
+    startSpin();
+  }, [startSpin]);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== " " && e.key !== "Enter") return;
@@ -222,7 +231,7 @@ export function RouletteView() {
                 <Button
                   ref={spinButtonRef}
                   size="lg"
-                  onClick={roulette.spin}
+                  onClick={spin}
                   // O Firefox clica no keyup do Espaço mesmo com o keydown cancelado.
                   onKeyUp={(e) => e.preventDefault()}
                   disabled={!canSpin}
