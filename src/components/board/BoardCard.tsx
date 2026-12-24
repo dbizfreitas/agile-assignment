@@ -256,7 +256,12 @@ export function BoardCard({
                       tickets={allocation.tickets}
                       title={allocation.title}
                       open={ticketsOpen}
-                      onOpenChange={setTicketsOpen}
+                      // Sem isto o "mouse em cima" fica preso: com a lista aberta o
+                      // cartão já está fechado, e o Radix não avisa que o mouse saiu.
+                      onOpenChange={(open) => {
+                        setHovered(false);
+                        setTicketsOpen(open);
+                      }}
                     />
                   ) : undefined
                 }

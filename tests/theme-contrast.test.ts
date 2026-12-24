@@ -61,6 +61,17 @@ describe.each([":root", ".dark"] as const)("contraste em %s (#243, #244, #234)",
     expect(contrast(t["muted-foreground"]!, t[bg]!)).toBeGreaterThanOrEqual(4.5);
   });
 
+  test.each(["background", "card", "popover", "surface-2", "sidebar", "muted"])(
+    "contorno de campo sobre %s (#284)",
+    (bg) => {
+      expect(contrast(t["input"]!, t[bg]!)).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  test("contorno de campo não é a linha decorativa", () => {
+    expect(t["input"]).not.toBe(t["border"]);
+  });
+
   test.each(["nao-especificada", "especificada", "bug", "ferias"])("chip de status %s", (st) => {
     const bg = over(t[`st-${st}`]!, t["card"]!);
     expect(contrast(t[`st-${st}-fg`]!, bg)).toBeGreaterThanOrEqual(4.5);
