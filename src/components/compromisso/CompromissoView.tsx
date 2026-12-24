@@ -339,7 +339,7 @@ export function CompromissoView({
             <JiraError error={loadError} onRetry={retry} retrying={retrying} />
           ) : !sprintData ? (
             <p className="py-20 text-center text-sm text-muted-foreground">
-              Selecione uma sprint na barra lateral.
+              Selecione uma sprint no menu da sprint.
             </p>
           ) : (
             <CompromissoContent
