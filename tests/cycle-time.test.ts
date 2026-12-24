@@ -289,6 +289,39 @@ describe("fetchCycleTime (#291)", () => {
     expect((await fetchCycleTime("PIM", "standard", true)).truncated).toBe(false);
   });
 
+  /** Um item aberto, com `fields` e `histories` à escolha. */
+  function stubIssue(fields: object, histories: object[] = []) {
+    stubJira(1);
+    globalThis.fetch = (async (input: string) =>
+      new URL(input).pathname.endsWith("/statuses")
+        ? Response.json([])
+        : Response.json({
+            issues: [{ key: "PIM-1", fields, changelog: { histories } }],
+          })) as unknown as typeof fetch;
+  }
+
+  test("tempo em “Cancelled” de item reaberto não entra no Total (#295)", async () => {
+    const daysAgo = (d: number) => new Date(Date.now() - d * 86400_000).toISOString();
+    const to = (at: string, fromString: string, toString: string) => ({
+      created: at,
+      items: [{ field: "status", fromString, toString }],
+    });
+    stubIssue({ status: { name: "Test" }, created: daysAgo(10) }, [
+      to(daysAgo(8), "Test", "Cancelled"),
+      to(daysAgo(3), "Cancelled", "Test"),
+    ]);
+    const [item] = (await fetchCycleTime("PIM", "standard", true)).issues;
+    expect(Object.keys(item!.status_days)).toEqual(["Test"]);
+    expect(item!.total_days).toBe(item!.status_days["Test"]!);
+    expect(item!.total_days).toBe(5);
+  });
+
+  test("item sem responsável sai como no Compromisso (#299)", async () => {
+    stubIssue({ status: { name: "Test" }, assignee: null });
+    const [item] = (await fetchCycleTime("PIM", "standard", true)).issues;
+    expect(item!.assignee).toBe("Sem responsável");
+  });
+
   test("a guarda de 100 páginas corta o que não chega a 2000 itens", async () => {
     const searches = stubJira(105);
     const r = await fetchCycleTime("PIM", "standard", true);
