@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ErrorText } from "@/components/ErrorText";
+import { TIPO_ICON } from "@/components/gantt/category";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -466,14 +467,17 @@ export function AllocationDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {TIPO_LIST.map((t) => (
-                      <SelectItem key={t.value} value={t.value}>
-                        <span className="flex items-center gap-2">
-                          <span className={`size-2 rounded-full ${t.dot}`} />
-                          {t.label}
-                        </span>
-                      </SelectItem>
-                    ))}
+                    {TIPO_LIST.map((t) => {
+                      const Icon = TIPO_ICON[t.value];
+                      return (
+                        <SelectItem key={t.value} value={t.value}>
+                          <span className="flex items-center gap-2">
+                            <Icon aria-hidden className="size-3.5" />
+                            {t.label}
+                          </span>
+                        </SelectItem>
+                      );
+                    })}
                   </SelectContent>
                 </Select>
               </div>
