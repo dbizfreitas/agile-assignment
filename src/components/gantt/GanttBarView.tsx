@@ -120,6 +120,7 @@ export function GanttBarView({
           data-nav={`bar:${bar.id}`}
           data-nav-from={bar.from}
           data-nav-to={bar.to}
+          data-new-demand={`${activeSegment.sprint.id}:${activeSegment.allocation.dev_id}`}
           tabIndex={-1}
           data-allocations={bar.segments.map((s) => s.allocation.id).join(" ")}
           aria-pressed={selected}

@@ -180,6 +180,7 @@ export function GanttRowView({
             data-nav={`add:${quarter.key}:${dev.id}:${sprint.id}`}
             data-nav-from={from}
             data-nav-to={to}
+            data-new-demand={`${sprint.id}:${dev.id}`}
             tabIndex={-1}
             aria-label={`Adicionar demanda para ${dev.name} em ${sprint.code}`}
             onClick={(e) => {

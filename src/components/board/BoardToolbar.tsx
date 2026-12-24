@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from "react";
-import { EyeOff, Search, UserRound } from "lucide-react";
+import { EyeOff, Keyboard, Search, UserRound } from "lucide-react";
 import { BoardFilters } from "@/components/board/BoardFilters";
 import { BoardSetupMenu } from "@/components/board/BoardSetupMenu";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,9 @@ export function BoardToolbar({
   search,
   onSearchChange,
   searchRef,
+  onClearFilters,
+  onShowShortcuts,
+  singleKeys,
   found,
   year,
   yearOptions,
@@ -57,6 +60,11 @@ export function BoardToolbar({
   search: string;
   onSearchChange: (text: string) => void;
   searchRef: Ref<HTMLInputElement>;
+  /** Busca, tipo e status de uma vez (#149). */
+  onClearFilters: () => void;
+  onShowShortcuts: () => void;
+  /** Os atalhos de uma tecla estão ligados. */
+  singleKeys: boolean;
   /** Demandas encontradas (#260); `null` sem busca nem filtro. */
   found: number | null;
   year: number | null;
@@ -113,6 +121,13 @@ export function BoardToolbar({
               ref={searchRef}
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Escape" || !(search || tipo || status)) return;
+                // Marca o Esc como usado: não tira também a seleção do Gantt.
+                e.preventDefault();
+                onClearFilters();
+              }}
+              aria-keyshortcuts={singleKeys ? "/" : undefined}
               placeholder="Buscar demanda ou ticket"
               aria-label="Buscar demanda ou ticket"
               className="h-9 w-56 pl-8"
@@ -236,6 +251,15 @@ export function BoardToolbar({
             onAddDev={onAddDev}
           />
         ) : null}
+
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-keyshortcuts={singleKeys ? "?" : undefined}
+          onClick={onShowShortcuts}
+        >
+          <Keyboard className="size-4" /> Atalhos
+        </Button>
 
         {toolbarExtra}
       </div>

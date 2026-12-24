@@ -31,6 +31,7 @@ import { useDevsQuery, useTeamsQuery } from "@/hooks/use-board-queries";
 import type { JiraProjectKey } from "@/lib/projects";
 import { boardErrorMessage } from "@/lib/board-errors";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { TeamColorSwatches, TeamSelectOption } from "@/components/TeamPickerControls";
 
 const NEW_TEAM = "__new__";
@@ -249,6 +250,8 @@ export function TeamsDialog({
     if (!busy) guard.requestClose();
   };
 
+  const lock = useSubmitLock();
+
   function renderForm(key: string) {
     return (
       <form
@@ -258,7 +261,7 @@ export function TeamsDialog({
         onSubmit={(e) => {
           e.preventDefault();
           if (!draftName.trim() || save.isPending) return;
-          save.mutate();
+          lock.run(() => save.mutateAsync());
         }}
       >
         <div className="space-y-1.5">
