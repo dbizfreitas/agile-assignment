@@ -125,7 +125,7 @@ export function boardErrorMessage(error: unknown, context?: BoardErrorContext): 
   }
 
   if (code === "23514" && haystack.includes("sprints_quarter_format")) {
-    return "Quarter inválido. Use Q1, Q2, Q3 ou Q4.";
+    return "Trimestre inválido. Use Q1, Q2, Q3 ou Q4.";
   }
 
   if (code === "23505" && haystack.includes("sprints_project_code_key")) {
