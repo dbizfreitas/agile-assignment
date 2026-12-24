@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import type { AppRoute } from "@/components/shell/tabs";
+import { JIRA_ERRORS } from "@/lib/jira-errors";
 
 // Mesmo padrão de src/integrations/supabase/admin.server.ts::assertAdmin —
 // usa o client do PRÓPRIO usuário (sob RLS), nunca a service_role — mas
@@ -25,7 +26,7 @@ export async function assertRouteAccess(
     .maybeSingle();
 
   if (roleError) throw new Error("Não foi possível validar suas permissões");
-  if (!roleRow) throw new Error("Sem permissão");
+  if (!roleRow) throw new Error(JIRA_ERRORS.noAccess);
 
   const { data, error } = await client
     .from("user_route_access")
@@ -35,7 +36,7 @@ export async function assertRouteAccess(
     .maybeSingle();
 
   if (error) throw new Error("Não foi possível validar suas permissões");
-  if (!data) throw new Error("Sem permissão");
+  if (!data) throw new Error(JIRA_ERRORS.noAccess);
 }
 
 // getJiraProjects alimenta tanto Compromisso quanto Cycle Time — basta UMA
@@ -53,7 +54,7 @@ export async function assertAnyRouteAccess(
     .maybeSingle();
 
   if (roleError) throw new Error("Não foi possível validar suas permissões");
-  if (!roleRow) throw new Error("Sem permissão");
+  if (!roleRow) throw new Error(JIRA_ERRORS.noAccess);
 
   const { data, error } = await client
     .from("user_route_access")
@@ -62,5 +63,5 @@ export async function assertAnyRouteAccess(
     .in("route", routes);
 
   if (error) throw new Error("Não foi possível validar suas permissões");
-  if (!data || data.length === 0) throw new Error("Sem permissão");
+  if (!data || data.length === 0) throw new Error(JIRA_ERRORS.noAccess);
 }

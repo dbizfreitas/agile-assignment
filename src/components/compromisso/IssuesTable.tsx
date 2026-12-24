@@ -9,9 +9,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { computeIssueGroups, isRejected, isStoryType, makeIsHeader } from "@/lib/compromisso/calc";
+import { Button } from "@/components/ui/button";
+import { computeIssueGroups, makeIsHeader } from "@/lib/compromisso/calc";
+import { daysTone, type DaysTone } from "@/lib/compromisso/days-tone";
+import { buildRows, typeKind, type SortCol } from "@/lib/compromisso/rows";
 import { statusTone, TONE_BADGE } from "@/lib/compromisso/status-tone";
 import type { IssueResponse } from "@/lib/compromisso/types";
+import type { ViewMode } from "./CompromissoSidebar";
 
 const TYPE_BADGE: Record<string, string> = {
   story: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30",
@@ -21,31 +25,6 @@ const TYPE_BADGE: Record<string, string> = {
   task: "bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/30",
   other: "bg-muted text-muted-foreground border-border",
 };
-
-function typeKind(t: string): keyof typeof TYPE_BADGE {
-  if (isStoryType(t)) return "story";
-  if (t === "Subtarefa" || t === "Sub-task") return "sub";
-  if (t === "Bug") return "bug";
-  if (t.toLowerCase().includes("melho")) return "improvement";
-  if (t === "Tarefa" || t === "Task") return "task";
-  return "other";
-}
-
-function typeRank(t: string): number {
-  const kind = typeKind(t);
-  if (kind === "story") return 0;
-  if (kind === "sub") return 1;
-  if (kind === "task") return 2;
-  if (kind === "improvement") return 3;
-  if (kind === "bug") return 5;
-  return 4;
-}
-
-function catRank(c: string): number {
-  if (c === "done") return 0;
-  if (c === "indeterminate") return 1;
-  return 2;
-}
 
 function TypeBadge({ type }: { type: string }) {
   return (
@@ -95,59 +74,62 @@ function StatusPill({ status, category }: { status: string; category: string }) 
   );
 }
 
-function DaysInStatus({ d }: { d: number | null }) {
+const DAYS_STYLE: Record<DaysTone, { cls: string; mark: string }> = {
+  neutro: { cls: "", mark: "" },
+  ambar: { cls: "text-amber-700 dark:text-amber-400", mark: "▲ " },
+  laranja: { cls: "text-orange-700 dark:text-orange-400", mark: "◆ " },
+  vermelho: { cls: "text-red-700 dark:text-red-400", mark: "■ " },
+};
+
+function DaysInStatus({ item }: { item: IssueResponse }) {
+  const d = item.days_in_status;
   if (d == null) return <span className="text-muted-foreground">—</span>;
   if (d === 0) return <span className="text-muted-foreground text-[11px]">&lt;1d</span>;
-  const tier =
-    d <= 3
-      ? { cls: "text-green-600 dark:text-green-400", mark: "" }
-      : d <= 7
-        ? { cls: "text-amber-600 dark:text-amber-400", mark: "▲ " }
-        : d <= 14
-          ? { cls: "text-blue-600 dark:text-blue-400", mark: "◆ " }
-          : { cls: "text-red-600 dark:text-red-400", mark: "■ " };
+  const tone = DAYS_STYLE[daysTone(d, item.status, item.statusCategory)];
   return (
     <span
-      className={`font-semibold ${tier.cls}`}
+      className={`font-semibold ${tone.cls}`}
       title={`${d} dia${d === 1 ? "" : "s"} no status atual`}
     >
-      {tier.mark}
+      {tone.mark}
       {d}d
     </span>
   );
 }
 
-type SortCol = "key" | "type" | "summary" | "assignee" | "reviewer" | "days_in_status" | "sp";
-
-function sortVal(item: IssueResponse, col: SortCol): string | number {
-  if (col === "key") return item.key ?? "";
-  if (col === "type") return item.type ?? "";
-  if (col === "summary") return item.summary ?? "";
-  if (col === "assignee") return item.assignee ?? "";
-  if (col === "reviewer") return item.reviewer ?? "";
-  if (col === "days_in_status") return item.days_in_status ?? -1;
-  if (col === "sp") return item.sp ?? -1;
-  return "";
-}
+type Sort = { col: SortCol | null; dir: 1 | -1 };
+const NO_SORT: Sort = { col: null, dir: 1 };
 
 export function IssuesTable({
   vis,
   all,
   singleStatus,
   showReviewer,
+  viewMode,
+  filtered,
+  onClearFilters,
 }: {
   vis: IssueResponse[];
   all: IssueResponse[];
   singleStatus: boolean;
   showReviewer: boolean;
+  viewMode: ViewMode;
+  filtered: boolean;
+  onClearFilters: () => void;
 }) {
-  const [sort, setSort] = useState<{ col: SortCol | null; dir: 1 | -1 }>({ col: null, dir: 1 });
+  const [chosen, setSort] = useState<Sort>(NO_SORT);
+  // Sem a coluna na tela, a ordem por ela não teria como ser desfeita.
+  const sort: Sort = chosen.col === "reviewer" && !showReviewer ? NO_SORT : chosen;
 
   const isHeader = useMemo(() => makeIsHeader(computeIssueGroups(all)), [all]);
   const { parentsWithSubs } = useMemo(() => computeIssueGroups(all), [all]);
 
+  // Crescente, decrescente, nenhuma.
   function toggleSort(col: SortCol) {
-    setSort((s) => (s.col === col ? { col, dir: (s.dir * -1) as 1 | -1 } : { col, dir: 1 }));
+    setSort((s) => {
+      if (s.col !== col) return { col, dir: 1 };
+      return s.dir === 1 ? { col, dir: -1 } : NO_SORT;
+    });
   }
 
   const rows = useMemo(
@@ -170,67 +152,41 @@ export function IssuesTable({
           <TableHeader>
             <TableRow>
               <TableHead className="w-8">#</TableHead>
-              <SortableHead
-                col="key"
-                label="Chave"
-                enabled={singleStatus}
-                sort={sort}
-                onSort={toggleSort}
-              />
-              <SortableHead
-                col="type"
-                label="Tipo"
-                enabled={singleStatus}
-                sort={sort}
-                onSort={toggleSort}
-              />
+              <SortableHead col="key" label="Chave" sort={sort} onSort={toggleSort} />
+              <SortableHead col="type" label="Tipo" sort={sort} onSort={toggleSort} />
               <TableHead>Status</TableHead>
-              <SortableHead
-                col="summary"
-                label="Resumo"
-                enabled={singleStatus}
-                sort={sort}
-                onSort={toggleSort}
-              />
-              <SortableHead
-                col="assignee"
-                label="Responsável"
-                enabled={singleStatus}
-                sort={sort}
-                onSort={toggleSort}
-              />
+              <SortableHead col="summary" label="Resumo" sort={sort} onSort={toggleSort} />
+              <SortableHead col="assignee" label="Responsável" sort={sort} onSort={toggleSort} />
               {showReviewer ? (
-                <SortableHead
-                  col="reviewer"
-                  label="Reviewer"
-                  enabled={singleStatus}
-                  sort={sort}
-                  onSort={toggleSort}
-                />
+                <SortableHead col="reviewer" label="Revisor" sort={sort} onSort={toggleSort} />
               ) : null}
               <TableHead>Chamados</TableHead>
               <SortableHead
                 col="days_in_status"
                 label="Dias no status"
-                enabled={singleStatus}
                 sort={sort}
                 onSort={toggleSort}
                 className="whitespace-nowrap"
               />
-              <SortableHead
-                col="sp"
-                label="SP"
-                enabled={singleStatus}
-                sort={sort}
-                onSort={toggleSort}
-              />
+              <SortableHead col="sp" label="SP" sort={sort} onSort={toggleSort} />
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={colCount} className="py-10 text-center text-muted-foreground">
-                  Nenhum item encontrado
+                  {filtered ? (
+                    <div className="flex flex-col items-center gap-2">
+                      <span>Nenhuma demanda com estes filtros.</span>
+                      <Button size="sm" variant="outline" onClick={onClearFilters}>
+                        Limpar filtros
+                      </Button>
+                    </div>
+                  ) : viewMode === "done" ? (
+                    "Nenhuma demanda concluída nesta sprint."
+                  ) : (
+                    "Nenhuma demanda nesta sprint."
+                  )}
                 </TableCell>
               </TableRow>
             ) : (
@@ -273,7 +229,7 @@ export function IssuesTable({
                       <ChamadosCell values={row.item.chamados} />
                     </TableCell>
                     <TableCell>
-                      <DaysInStatus d={row.item.days_in_status} />
+                      <DaysInStatus item={row.item} />
                     </TableCell>
                     <TableCell className="font-semibold">{row.spCell}</TableCell>
                   </TableRow>
@@ -290,23 +246,23 @@ export function IssuesTable({
 function SortableHead({
   col,
   label,
-  enabled,
   sort,
   onSort,
   className,
 }: {
   col: SortCol;
   label: string;
-  enabled: boolean;
-  sort: { col: SortCol | null; dir: 1 | -1 };
+  sort: Sort;
   onSort: (col: SortCol) => void;
   className?: string;
 }) {
-  if (!enabled) return <TableHead className={className}>{label}</TableHead>;
   const active = sort.col === col;
   const Icon = active ? (sort.dir === 1 ? ArrowUp : ArrowDown) : ArrowUpDown;
   return (
-    <TableHead className={className}>
+    <TableHead
+      className={className}
+      aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
+    >
       <button
         type="button"
         onClick={() => onSort(col)}
@@ -317,138 +273,4 @@ function SortableHead({
       </button>
     </TableHead>
   );
-}
-
-type ItemRow = {
-  kind: "item";
-  item: IssueResponse;
-  rowNum: string;
-  indent: boolean;
-  isParent: boolean;
-  spCell: string | number;
-};
-type GroupRow = { kind: "group"; status: string; category: string; count: number };
-type Row = ItemRow | GroupRow;
-
-function buildRows(
-  vis: IssueResponse[],
-  all: IssueResponse[],
-  singleStatus: boolean,
-  sort: { col: SortCol | null; dir: 1 | -1 },
-  isHeader: (i: IssueResponse) => boolean,
-  parentsWithSubs: Set<string>,
-): Row[] {
-  if (!vis.length) return [];
-
-  const isGroupRow = (i: IssueResponse) =>
-    !i.isSubtask && (parentsWithSubs.has(i.key) || isStoryType(i.type));
-  const visKeys = new Set(vis.map((i) => i.key));
-  const compare = (a: IssueResponse, b: IssueResponse) => {
-    if (!sort.col) return 0;
-    const va = sortVal(a, sort.col);
-    const vb = sortVal(b, sort.col);
-    if (typeof va === "string") return sort.dir * va.localeCompare(vb as string, "pt-BR");
-    return sort.dir * ((va as number) - (vb as number));
-  };
-
-  function parentRow(parent: IssueResponse, visSubs: IssueResponse[], rowNum: string): ItemRow {
-    const subs = all.filter((i) => i.isSubtask && i.parent === parent.key);
-    // Com todas as filhas rejeitadas, o SP do pai não conta em lugar nenhum.
-    const onlyRejected = subs.length > 0 && subs.every((s) => isRejected(s.status));
-    return {
-      kind: "item",
-      item: parent,
-      rowNum,
-      indent: false,
-      isParent: true,
-      spCell: visSubs.length > 0 || onlyRejected ? "—" : (parent.sp ?? "—"),
-    };
-  }
-
-  function subRow(sub: IssueResponse, rowNum: string): ItemRow {
-    return {
-      kind: "item",
-      item: sub,
-      rowNum,
-      indent: true,
-      isParent: false,
-      spCell: sub.sp ?? "—",
-    };
-  }
-
-  function plainRow(item: IssueResponse, rowNum: string): ItemRow {
-    return {
-      kind: "item",
-      item,
-      rowNum,
-      indent: false,
-      isParent: false,
-      spCell: isHeader(item) ? "—" : (item.sp ?? "—"),
-    };
-  }
-
-  const rows: Row[] = [];
-  const rendered = new Set<string>();
-
-  if (singleStatus) {
-    let rowNum = 0;
-    const rootItems = vis.filter((i) => !i.isSubtask || !visKeys.has(i.parent ?? ""));
-    if (sort.col) rootItems.sort(compare);
-
-    rootItems.forEach((item) => {
-      if (rendered.has(item.key)) return;
-      rowNum++;
-      rendered.add(item.key);
-      if (isGroupRow(item)) {
-        const visSubs = all
-          .filter((i) => i.isSubtask && i.parent === item.key && visKeys.has(i.key))
-          .sort((a, b) => a.key.localeCompare(b.key));
-        visSubs.forEach((s) => rendered.add(s.key));
-        rows.push(parentRow(item, visSubs, String(rowNum)));
-        visSubs.forEach((s, idx) => rows.push(subRow(s, `${rowNum}.${idx + 1}`)));
-      } else {
-        rows.push(plainRow(item, String(rowNum)));
-      }
-    });
-    return rows;
-  }
-
-  let rowNum = 0;
-  const groups = new Map<string, { category: string; items: IssueResponse[] }>();
-  vis.forEach((i) => {
-    const g = groups.get(i.status) ?? { category: i.statusCategory, items: [] };
-    g.items.push(i);
-    groups.set(i.status, g);
-  });
-  const sortedGroups = [...groups.entries()].sort(
-    ([, a], [, b]) => catRank(a.category) - catRank(b.category),
-  );
-
-  sortedGroups.forEach(([status, { category, items }]) => {
-    rows.push({ kind: "group", status, category, count: items.length });
-
-    const parents = items.filter(isGroupRow).sort((a, b) => a.key.localeCompare(b.key));
-    const others = items.filter((i) => !isGroupRow(i));
-
-    parents.forEach((parent) => {
-      const visSubs = all
-        .filter((i) => i.isSubtask && i.parent === parent.key && visKeys.has(i.key))
-        .sort((a, b) => a.key.localeCompare(b.key));
-      rowNum++;
-      visSubs.forEach((s) => rendered.add(s.key));
-      rows.push(parentRow(parent, visSubs, String(rowNum)));
-      visSubs.forEach((s, idx) => rows.push(subRow(s, `${rowNum}.${idx + 1}`)));
-    });
-
-    others
-      .filter((i) => !rendered.has(i.key) && !(i.isSubtask && i.parent && visKeys.has(i.parent)))
-      .sort((a, b) => typeRank(a.type) - typeRank(b.type) || a.key.localeCompare(b.key))
-      .forEach((item) => {
-        rowNum++;
-        rendered.add(item.key);
-        rows.push(plainRow(item, String(rowNum)));
-      });
-  });
-
-  return rows;
 }

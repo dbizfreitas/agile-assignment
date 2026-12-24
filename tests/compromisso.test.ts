@@ -3,11 +3,16 @@ import { computeBurndownData } from "@/lib/compromisso/burndown";
 import {
   commitmentLabelFor,
   computeContabilizados,
+  computeIssueGroups,
   computeSPSummaryData,
   getCountedCommitment,
   isRejected,
+  makeIsHeader,
 } from "@/lib/compromisso/calc";
 import { computeStatusChartData } from "@/lib/compromisso/charts-data";
+import { daysTone } from "@/lib/compromisso/days-tone";
+import { keepAvailable } from "@/lib/compromisso/filters";
+import { buildRows } from "@/lib/compromisso/rows";
 import { statusTone } from "@/lib/compromisso/status-tone";
 import { computeCommitmentSummary, splitDone, sprintProgress } from "@/lib/compromisso/summary";
 import type { IssueResponse } from "@/lib/compromisso/types";
@@ -283,5 +288,100 @@ describe("splitDone", () => {
     const d = { status: "Done", statusCategory: "done", categories: [] };
     const all = [story8(8, d), sub("S1", 5, d), sub("S2", 3, d), issue("T", { sp: 2, ...d })];
     expect(split(all)).toEqual({ attended: 0, extra: 10, detail: 10 });
+  });
+});
+
+describe("splitDone: ancestrais", () => {
+  const d = { status: "Done", statusCategory: "done", categories: [] as string[] };
+  const split = (all: IssueResponse[], vis = all.filter((i) => i.statusCategory === "done")) => {
+    const r = splitDone(vis, all, getCountedCommitment(sprint, all, false));
+    return { attended: r.attended, extra: r.extra.map((i) => i.key) };
+  };
+  const sum = (list: IssueResponse[]) => list.reduce((s, i) => s + (i.sp ?? 0), 0);
+  const epic = story8(8, { ...d, key: "E", type: "Epic", categories: marked.categories });
+  const story = issue("H", { parent: "E", type: "História", sp: 8, ...d });
+  const child = issue("S", { parent: "H", isSubtask: true, type: "Subtarefa", sp: 8, ...d });
+
+  test("o SP do épico atendido não volta como extra pela subtarefa neta", () => {
+    const r = split([epic, story, child]);
+    expect(sum(r.attended)).toBe(8);
+    expect(r.extra).toEqual([]);
+  });
+
+  test("ancestral fora de vis ainda é percorrido", () => {
+    expect(split([epic, story, child], [epic, child]).extra).toEqual([]);
+  });
+
+  test("subtarefa concluída de história aberta fica em extra", () => {
+    const open = issue("H", { type: "História", sp: 8, categories: [] });
+    expect(split([open, child]).extra).toEqual(["S"]);
+  });
+
+  test("ciclo entre pais termina", () => {
+    const a = issue("A", { parent: "B", isSubtask: true, sp: 1, ...d });
+    const b = issue("B", { parent: "A", isSubtask: true, sp: 2, ...d });
+    expect(split([a, b]).extra).toEqual(["A", "B"]);
+  });
+});
+
+describe("daysTone", () => {
+  test("limites da escala", () => {
+    const tone = (n: number) => daysTone(n, "In Progress", "indeterminate");
+    expect([3, 4, 7, 8, 14, 15].map(tone)).toEqual([
+      "neutro",
+      "ambar",
+      "ambar",
+      "laranja",
+      "laranja",
+      "vermelho",
+    ]);
+  });
+
+  test("status final não alarma; teste na categoria done alarma", () => {
+    expect(daysTone(30, "Done", "done")).toBe("neutro");
+    expect(daysTone(30, "Rejeitada", "done")).toBe("neutro");
+    expect(daysTone(30, "READY FOR TEST", "done")).toBe("vermelho");
+  });
+});
+
+describe("keepAvailable", () => {
+  test("tira o que não existe mais", () => {
+    expect([...keepAvailable(new Set(["A", "B"]), ["B"])]).toEqual(["B"]);
+  });
+
+  test("sem mudança devolve o mesmo objeto", () => {
+    const sel = new Set(["B"]);
+    expect(keepAvailable(sel, ["A", "B"])).toBe(sel);
+  });
+});
+
+describe("buildRows", () => {
+  const all = [
+    issue("A", { sp: 5 }),
+    issue("B", { sp: 1 }),
+    issue("H", { type: "História", sp: 3 }),
+    issue("S1", { parent: "H", isSubtask: true, type: "Subtarefa", sp: 2 }),
+    issue("S2", { parent: "H", isSubtask: true, type: "Subtarefa", sp: 1 }),
+    issue("C", { sp: 8, status: "Done", statusCategory: "done" }),
+    issue("D", { sp: 2, status: "Done", statusCategory: "done" }),
+  ];
+  const groups = computeIssueGroups(all);
+  const shape = (col: "sp" | null, dir: 1 | -1 = 1, singleStatus = false) =>
+    buildRows(
+      all,
+      all,
+      singleStatus,
+      { col, dir },
+      makeIsHeader(groups),
+      groups.parentsWithSubs,
+    ).map((r) => (r.kind === "group" ? `[${r.status}]` : r.item.key));
+
+  test("ordena por SP dentro de cada status, com subtarefas sob o pai", () => {
+    expect(shape("sp")).toEqual(["[Done]", "D", "C", "[To Do]", "B", "H", "S2", "S1", "A"]);
+    expect(shape("sp", -1)).toEqual(["[Done]", "C", "D", "[To Do]", "A", "H", "S1", "S2", "B"]);
+  });
+
+  test("sem ordenação mantém a ordem padrão: pais primeiro, depois tipo e chave", () => {
+    expect(shape(null)).toEqual(["[Done]", "C", "D", "[To Do]", "H", "S1", "S2", "A", "B"]);
   });
 });

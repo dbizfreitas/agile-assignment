@@ -1,6 +1,7 @@
 // Server-only — mesma convenção de src/integrations/supabase/client.server.ts:
 // importar dinamicamente dentro de handlers de createServerFn, nunca no topo
 // de um arquivo isomórfico.
+import { JIRA_ERRORS } from "@/lib/jira-errors";
 import { JIRA_BASE } from "./config.server";
 
 function genericMessageFor(status: number): string {
@@ -11,14 +12,12 @@ function genericMessageFor(status: number): string {
   // todos devolvem 401). 403: a conta é válida, mas não alcança o recurso —
   // tipicamente token com escopos insuficientes para a API Agile (boards e
   // sprints), ou sem acesso ao projeto.
-  if (status === 401)
-    return "O Jira recusou as credenciais do servidor (token inválido ou expirado, e-mail que não corresponde ao token, ou site do Jira errado).";
-  if (status === 403)
-    return "A conta do Jira está autenticada, mas sem permissão para esse recurso — verifique os escopos do token e o acesso ao projeto.";
-  if (status === 404) return "Recurso não encontrado no Jira.";
-  if (status === 429) return "O Jira recebeu requisições demais. Tente novamente em instantes.";
-  if (status >= 500) return "O Jira está indisponível no momento. Tente novamente em instantes.";
-  return "Erro ao comunicar com o Jira.";
+  if (status === 401) return JIRA_ERRORS.refused;
+  if (status === 403) return JIRA_ERRORS.forbidden;
+  if (status === 404) return JIRA_ERRORS.notFound;
+  if (status === 429) return JIRA_ERRORS.rateLimit;
+  if (status >= 500) return JIRA_ERRORS.unavailable;
+  return JIRA_ERRORS.generic;
 }
 
 export class JiraError extends Error {
@@ -44,7 +43,7 @@ function buildAuthHeader(): string {
     throw new JiraError(
       503,
       "JIRA_EMAIL / JIRA_API_TOKEN não configurados.",
-      "Credenciais do Jira não configuradas no servidor.",
+      JIRA_ERRORS.notConfigured,
     );
   }
   return `Basic ${btoa(`${email}:${token}`)}`;
