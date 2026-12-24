@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { fmtSP } from "@/lib/compromisso/charts-data";
 import { computeIssueGroups, makeIsHeader } from "@/lib/compromisso/calc";
 import { daysTone, type DaysTone } from "@/lib/compromisso/days-tone";
 import { buildRows, typeKind, type SortCol } from "@/lib/compromisso/rows";
@@ -245,7 +246,9 @@ export function IssuesTable({
                     <TableCell>
                       <DaysInStatus item={row.item} />
                     </TableCell>
-                    <TableCell className="font-semibold">{row.spCell}</TableCell>
+                    <TableCell className="font-semibold">
+                      {typeof row.spCell === "number" ? fmtSP(row.spCell) : row.spCell}
+                    </TableCell>
                   </TableRow>
                 ),
               )

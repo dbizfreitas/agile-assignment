@@ -8,6 +8,7 @@ import {
   sprintDoneBound,
   type SprintDataLike,
 } from "@/lib/compromisso/calc";
+import { fmtSP } from "@/lib/compromisso/charts-data";
 import type { IssueResponse } from "@/lib/compromisso/types";
 import { splitDone } from "@/lib/compromisso/summary";
 import { JIRA_BASE } from "@/lib/jira-base";
@@ -68,7 +69,7 @@ export function StatsCards({
     doneValue = `${summary.pct}%`;
     doneSub =
       summary.totalSP > 0
-        ? `${summary.doneSP} de ${summary.totalSP} SP`
+        ? `${fmtSP(summary.doneSP)} de ${fmtSP(summary.totalSP)} SP`
         : `${summary.doneItems} de ${summary.totalItems} itens`;
     if (filtered) doneSub += " · sem os filtros";
     doneKeys = commitment.map((i) => i.key);
@@ -87,13 +88,13 @@ export function StatsCards({
         <>
           <StatCard
             label="SP do compromisso atendidos"
-            value={commitDoneSP}
+            value={fmtSP(commitDoneSP)}
             sub={`${commitDoneItems.length} ite${commitDoneItems.length !== 1 ? "ns" : "m"}`}
             href={jqlUrl(commitDoneItems.map((i) => i.key))}
           />
           <StatCard
             label="Extras"
-            value={extraDoneSP}
+            value={fmtSP(extraDoneSP)}
             sub={`${extraDoneItems.length} ite${extraDoneItems.length !== 1 ? "ns" : "m"}`}
             href={jqlUrl(extraDoneItems.map((i) => i.key))}
             help={
@@ -105,7 +106,7 @@ export function StatsCards({
           />
         </>
       ) : (
-        <StatCard label="SP total" value={sp} sub={`${doneSP} SP concluídos`} />
+        <StatCard label="SP total" value={fmtSP(sp)} sub={`${fmtSP(doneSP)} SP concluídos`} />
       )}
       <StatCard label={doneLabel} value={doneValue} sub={doneSub} href={jqlUrl(doneKeys ?? [])} />
       <StatCard

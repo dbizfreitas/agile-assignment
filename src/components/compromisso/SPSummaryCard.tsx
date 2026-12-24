@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { computeSPSummaryData } from "@/lib/compromisso/calc";
+import { fmtSP } from "@/lib/compromisso/charts-data";
 import type { IssueResponse } from "@/lib/compromisso/types";
 import type { ViewMode } from "./CompromissoSidebar";
 
@@ -44,7 +45,7 @@ export function SPSummaryCard({
             value={vis.length}
             sub={`${countable} contáveis + ${headers} cabeçalhos`}
           />
-          <Total label="SP contabilizados" value={`${totalSP} SP`} />
+          <Total label="SP contabilizados" value={`${fmtSP(totalSP)} SP`} />
           <Total
             label="Itens sem SP"
             value={noSPItems.length}
@@ -99,19 +100,19 @@ export function SPSummaryCard({
                       )}
                     </TableCell>
                     <TableCell>{row.items}</TableCell>
-                    <TableCell className="font-semibold">{row.sp}</TableCell>
+                    <TableCell className="font-semibold">{fmtSP(row.sp)}</TableCell>
                   </TableRow>
                 ))}
                 <TableRow className="bg-muted/40 font-semibold">
                   <TableCell>Total</TableCell>
                   <TableCell>—</TableCell>
-                  <TableCell>{totalSP}</TableCell>
+                  <TableCell>{fmtSP(totalSP)}</TableCell>
                 </TableRow>
               </TableBody>
             </Table>
             <p className="text-sm">
               SP da história que não entra na conta:{" "}
-              <span className="font-semibold">{ignoredSP} SP</span>
+              <span className="font-semibold">{fmtSP(ignoredSP)} SP</span>
             </p>
           </CollapsibleContent>
         </Collapsible>

@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, CircleAlert, TrendingUp } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { fmtSP } from "@/lib/compromisso/charts-data";
 import type { CommitmentRisk, computeCommitmentSummary } from "@/lib/compromisso/summary";
 import { HelpPopover } from "./HelpPopover";
 
@@ -62,8 +63,8 @@ export function CommitmentHeadline({
           <span className="text-5xl font-bold tabular-nums">{summary.pct}%</span>
         </div>
         <p className="pb-1 text-sm text-muted-foreground">
-          {summary.doneSP} de {summary.totalSP} SP · {summary.doneItems} de {summary.totalItems}{" "}
-          itens
+          {fmtSP(summary.doneSP)} de {fmtSP(summary.totalSP)} SP · {summary.doneItems} de{" "}
+          {summary.totalItems} itens
         </p>
         {risk ? (
           <span
