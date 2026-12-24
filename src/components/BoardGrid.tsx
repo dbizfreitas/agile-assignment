@@ -9,6 +9,8 @@ import { SprintRow } from "@/components/board/SprintRow";
 import { BoardToolbar } from "@/components/board/BoardToolbar";
 import { LoadError } from "@/components/LoadError";
 import { GanttView } from "@/components/gantt/GanttView";
+import { focusGridStop } from "@/components/gantt/grid-focus";
+import { SkipLink } from "@/components/SkipLink";
 import { headerLoad } from "@/lib/cell-load";
 import { sprintQuarterYear } from "@/lib/gantt";
 import { toast } from "sonner";
@@ -666,7 +668,17 @@ export function BoardGrid({
           filho `h-screen` dentro dela produz rolagem dupla. Quem rola é o
           container do grid; este só rola em janela baixa ou com zoom, quando a
           altura mínima do `<main>` não cabe (#256). */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-background">
+      <div className="group/board relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-background">
+        {/* Antes da barra de ferramentas (#269). Sem item na grade, some. */}
+        {view === "gantt" ? (
+          <SkipLink
+            href="#grade"
+            onSkip={focusGridStop}
+            className="group-not-has-[[data-nav]]/board:hidden"
+          >
+            Pular para a grade
+          </SkipLink>
+        ) : null}
         <BoardToolbar
           view={view}
           onFiltersChange={onFiltersChange}

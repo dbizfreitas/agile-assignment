@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link, useMatches } from "@tanstack/react-router";
 import { LayoutGrid, LogOut, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SkipLink } from "@/components/SkipLink";
 import { ProjectSelect, type ProjectOption } from "@/components/ProjectSelect";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { supabase } from "@/integrations/supabase/client";
@@ -39,18 +40,10 @@ export function AppShell({
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background">
-      {/* Primeira parada do Tab, visível só com foco (#269). Sem mexer na URL,
-          que guarda os filtros da guia. */}
-      <a
-        href="#conteudo"
-        onClick={(e) => {
-          e.preventDefault();
-          document.getElementById("conteudo")?.focus();
-        }}
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
-      >
+      {/* Primeira parada do Tab (#269). */}
+      <SkipLink href="#conteudo" onSkip={() => document.getElementById("conteudo")?.focus()}>
         Pular para o conteúdo
-      </a>
+      </SkipLink>
       <header className="shrink-0 border-b border-border bg-header text-header-foreground">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary/15 text-primary">
@@ -126,7 +119,8 @@ export function AppShell({
         tabIndex={-1}
         // `/admin` não é uma das guias: sem guia ativa não há painel de guia.
         {...(activeTab ? { role: "tabpanel", "aria-labelledby": `tab-${activeTab.id}` } : {})}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden focus:outline-none"
+        // O anel vai num `::after` por cima: o fundo dos filhos cobriria o do próprio painel.
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:z-50 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
       >
         {children}
       </div>

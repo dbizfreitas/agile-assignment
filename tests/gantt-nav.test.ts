@@ -60,6 +60,25 @@ describe("nextNavItem", () => {
   });
 });
 
+describe("nextNavItem: nome e ocultar ao mudar de linha", () => {
+  const rows = [
+    item("a-barra", 0, 0),
+    item("a-olho", 0, -1),
+    item("b-olho", 1, -1),
+    item("b-barra", 1, 6, 7),
+    item("c-olho", 2, -1),
+  ];
+
+  test("numa coluna de semana, só concorrem se a linha não tiver outro item", () => {
+    expect(nextNavItem(rows, "a-barra", "ArrowDown")).toBe("b-barra");
+    expect(nextNavItem(rows, "b-barra", "ArrowDown")).toBe("c-olho");
+  });
+
+  test("a partir de nome ou ocultar, concorrem normalmente", () => {
+    expect(nextNavItem(rows, "a-olho", "ArrowDown")).toBe("b-olho");
+  });
+});
+
 describe("laneHeight", () => {
   const row = (...spans: [number, number][]) =>
     ({ bars: spans.map(([from, to]) => ({ from, to }) as GanttBar) }) as GanttRow;

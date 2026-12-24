@@ -46,6 +46,7 @@ import { ContextBar, type PanelSize, type Selected } from "./ContextBar";
 import { GanttLegend } from "./GanttLegend";
 import { GanttQuarterSection } from "./GanttQuarterSection";
 import type { GanttGhost, GanttRowActions } from "./GanttRowView";
+import { focusGridStop, focusNavItem } from "./grid-focus";
 import { DEV_COL_PX, STICKY_TOP_PX, WEEK_MIN_PX } from "./layout";
 import { useBarDrag } from "./use-bar-drag";
 
@@ -220,6 +221,20 @@ export function GanttView({
     for (const item of items) item.element.tabIndex = item === stop ? 0 : -1;
   };
   useLayoutEffect(syncTabStop);
+  // Ocultar leva junto o botão clicado: o foco vai à parada da grade.
+  const hiding = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!hiding.current || devs.some((d) => d.id === hiding.current)) return;
+    hiding.current = null;
+    if (document.activeElement === document.body) focusGridStop();
+  });
+  const { onHideDev } = actions;
+  const hideDev =
+    onHideDev &&
+    ((id: string) => {
+      hiding.current = id;
+      onHideDev(id);
+    });
   const makeCurrent = (target: EventTarget) => {
     const id = (target as Element).closest<HTMLElement>("[data-nav]")?.dataset["nav"];
     if (!id) return;
@@ -228,16 +243,15 @@ export function GanttView({
   };
   // Só com o foco num item: fora da grade, as setas continuam rolando a tela.
   const moveFocus = (e: React.KeyboardEvent) => {
-    if (!NAV_KEYS.includes(e.key) || e.defaultPrevented) return;
+    // Com um gesto aberto (teclado ou arraste), o foco fica na barra.
+    if (editing || !NAV_KEYS.includes(e.key) || e.defaultPrevented) return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const from = (e.target as Element).closest<HTMLElement>("[data-nav]");
     if (!from) return;
     e.preventDefault();
     const items = navItems(scrollRef.current);
     const next = nextNavItem(items, from.dataset["nav"]!, e.key as NavKey);
-    const target = items.find((i) => i.id === next)?.element;
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    focusNavItem(items.find((i) => i.id === next)?.element);
   };
 
   const timeline = useMemo(() => buildTimeline(sprints), [sprints]);
@@ -540,6 +554,7 @@ export function GanttView({
       <div className="relative min-h-0 flex-1">
         <div
           ref={scrollRef}
+          id="grade"
           className="h-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
           style={{ scrollPaddingBottom: covered }}
           onClickCapture={(e) => {
@@ -607,6 +622,7 @@ export function GanttView({
                       : null
                   }
                   {...actions}
+                  onHideDev={hideDev}
                   onEditAllocation={(a: Allocation) => {
                     setEditing(null);
                     actions.onEditAllocation(a);
