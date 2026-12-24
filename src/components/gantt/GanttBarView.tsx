@@ -6,7 +6,7 @@ import { categoryOf, type AllocationCategory } from "@/lib/categories";
 import type { GanttBar, GanttQuarter, GanttSegment } from "@/lib/gantt";
 import type { BarEdit } from "@/lib/gantt-edit";
 import { TIPO_ICON } from "./category";
-import { DEV_COL_PX } from "./layout";
+import { DEV_COL_PX, STICKY_TOP_PX } from "./layout";
 
 /** Semanas do segmento dentro da própria sprint: `sem. 1–2`. */
 function segmentWeeks(quarter: GanttQuarter, segment: GanttSegment) {
@@ -20,6 +20,8 @@ export type BarGesture = {
   editingId: string | null;
   onStart: (bar: GanttBar, mode: BarEdit["mode"]) => void;
   onPointerDown: (e: React.PointerEvent<HTMLElement>, bar: GanttBar) => void;
+  /** Seleciona a barra e leva o foco ao painel de detalhes. */
+  onDetails: (bar: GanttBar, allocationId: string) => void;
 };
 
 /** Ponta arrastável; só para o mouse, o teclado usa o `R`. */
@@ -109,10 +111,10 @@ export function GanttBarView({
           data-bar={bar.id}
           aria-pressed={selected}
           aria-label={label}
+          aria-keyshortcuts={canEdit ? "M R D" : "D"}
+          aria-describedby="gantt-keys"
           // Em espalhamento: um `undefined` explícito apagaria o do tooltip.
           {...(canEdit && {
-            "aria-keyshortcuts": "M R",
-            "aria-describedby": "gantt-keys",
             onPointerDown: (e: React.PointerEvent<HTMLElement>) => gesture.onPointerDown(e, bar),
           })}
           onClick={(e) => onSelect(bar.id, segmentAt(e).allocation.id)}
@@ -120,9 +122,15 @@ export function GanttBarView({
             if (canEdit) onEdit(segmentAt(e).allocation);
           }}
           onKeyDown={(e) => {
-            if (!canEdit) return;
             const key = e.key.toLowerCase();
-            if ((key === "m" || key === "r") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+            if (key === "d" && plain && !e.shiftKey) {
+              e.preventDefault();
+              gesture.onDetails(bar, activeSegment.allocation.id);
+              return;
+            }
+            if (!canEdit) return;
+            if ((key === "m" || key === "r") && plain) {
               e.preventDefault();
               gesture.onStart(bar, key === "m" ? "mover" : "redimensionar");
               return;
@@ -136,6 +144,8 @@ export function GanttBarView({
           style={{
             gridColumn: `${bar.from + 2} / ${bar.to + 3}`,
             gridRow: row,
+            // O foco por Tab não pode parar sob os cabeçalhos fixos.
+            scrollMarginTop: STICKY_TOP_PX,
             borderColor: category.color,
             backgroundColor: `color-mix(in oklab, ${category.color} 18%, var(--surface))`,
           }}

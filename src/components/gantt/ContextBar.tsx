@@ -10,6 +10,9 @@ import { uniqueTickets } from "@/lib/tickets";
 
 export type Selected = { quarter: GanttQuarter; row: GanttRow; bar: GanttBar };
 
+/** Altura medida do painel e a barra que ele mostrava. */
+export type PanelSize = { barId: string | undefined; height: number };
+
 /**
  * Detalhes da barra selecionada ou prévia do gesto. Flutua sobre o rodapé da
  * grade em vez de ocupar uma linha: aparecer não pode deslocar as linhas no
@@ -28,7 +31,9 @@ export function ContextBar({
   onConfirm,
   onCancel,
   onUndo,
-  onHeight,
+  onResize,
+  focusRequest,
+  clickThrough,
 }: {
   selected: Selected | null;
   preview: { mode: BarEdit["mode"]; text: string } | null;
@@ -43,36 +48,44 @@ export function ContextBar({
   onConfirm: () => void;
   onCancel: () => void;
   onUndo: () => void;
-  /** Altura do painel em px (0 sem painel). Não muda durante um gesto. */
-  onHeight: (px: number) => void;
+  /** Tamanho do painel (altura 0 sem painel). Não é repassado durante um gesto. */
+  onResize: (size: PanelSize) => void;
+  /** Cada valor novo leva o foco ao painel. */
+  focusRequest: number;
+  /** Os cliques atravessam o painel, para o duplo clique chegar à barra. */
+  clickThrough: boolean;
 }) {
   const undoable = canEdit && canUndo;
   const visible = selected != null || preview != null || undoable;
   const previewing = preview != null;
 
   const panelRef = useRef<HTMLDivElement>(null);
+  const barId = selected?.bar.id;
   useLayoutEffect(() => {
     // No gesto o painel encolhe para uma linha: repassar isso encurtaria a
     // rolagem da grade e faria as linhas pularem.
     if (previewing) return;
     const panel = panelRef.current;
     if (!panel) {
-      onHeight(0);
+      onResize({ barId, height: 0 });
       return;
     }
-    const measure = () => onHeight(panel.offsetHeight);
+    const measure = () => onResize({ barId, height: panel.offsetHeight });
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [visible, previewing, onHeight]);
+  }, [visible, previewing, barId, onResize]);
 
   // Outra demanda começa do topo.
   const contentRef = useRef<HTMLDivElement>(null);
-  const barId = selected?.bar.id;
   useLayoutEffect(() => {
     if (contentRef.current) contentRef.current.scrollTop = 0;
   }, [barId]);
+
+  useLayoutEffect(() => {
+    if (focusRequest) panelRef.current?.focus({ preventScroll: true });
+  }, [focusRequest]);
 
   if (!visible) return null;
 
@@ -120,7 +133,16 @@ export function ContextBar({
   return (
     <div
       ref={panelRef}
-      className={`absolute inset-x-3 bottom-4 z-50 flex gap-2 rounded-md border border-border bg-surface-2 px-3 text-sm shadow-lg ${
+      role="group"
+      aria-label="Detalhes da demanda"
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        const step = e.key === "ArrowDown" ? 40 : e.key === "ArrowUp" ? -40 : 0;
+        if (!step || preview || e.target !== e.currentTarget) return;
+        e.preventDefault();
+        contentRef.current?.scrollBy(0, step);
+      }}
+      className={`${clickThrough ? "pointer-events-none " : ""}focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring absolute inset-x-3 bottom-4 z-50 flex gap-2 rounded-md border border-border bg-surface-2 px-3 text-sm shadow-lg ${
         preview
           ? "h-10 items-center overflow-x-auto whitespace-nowrap board-scroll"
           : "max-h-[min(10rem,calc(100%-2rem))] flex-col py-1.5"
@@ -129,6 +151,8 @@ export function ContextBar({
       {/* `contents` na prévia: o texto entra direto na linha dos botões. */}
       <div
         ref={contentRef}
+        // Fora da ordem do Tab: depois do painel vem o primeiro link ou botão.
+        tabIndex={-1}
         className={preview ? "contents" : "min-h-0 flex-1 overflow-y-auto break-words board-scroll"}
       >
         <div aria-live="polite">{summary}</div>
@@ -190,6 +214,9 @@ export function ContextBar({
                 );
               })}
             </>
+          ) : null}
+          {selected ? (
+            <span className="self-center text-xs text-muted-foreground">D na barra: detalhes</span>
           ) : null}
           <div className="ml-auto flex shrink-0 gap-2">
             {undoable ? (

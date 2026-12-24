@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -40,7 +40,7 @@ import {
   type BarEdit,
 } from "@/lib/gantt-edit";
 import { todayIso } from "@/lib/relatorio/search";
-import { ContextBar, type Selected } from "./ContextBar";
+import { ContextBar, type PanelSize, type Selected } from "./ContextBar";
 import { GanttLegend } from "./GanttLegend";
 import { GanttQuarterSection } from "./GanttQuarterSection";
 import type { GanttGhost, GanttRowActions } from "./GanttRowView";
@@ -68,6 +68,8 @@ function findBar(
 const CONTEXT_BAR_MIN_PX = 60;
 /** `bottom-4` da barra de contexto e uma folga. */
 const CONTEXT_BAR_GAP_PX = 20;
+/** Intervalo padrão de duplo clique dos sistemas. */
+const DOUBLE_CLICK_MS = 500;
 
 type Editing = {
   bar: GanttBar;
@@ -356,24 +358,51 @@ export function GanttView({
   }, [quarters, today]);
 
   // O que a barra de contexto cobre no rodapé da grade.
-  const [panelHeight, setPanelHeight] = useState(0);
-  const covered = Math.max(CONTEXT_BAR_MIN_PX, panelHeight + CONTEXT_BAR_GAP_PX);
+  const [panel, setPanel] = useState<PanelSize>({ barId: undefined, height: 0 });
+  const onPanelResize = useCallback((next: PanelSize) => {
+    setPanel((prev) => (prev.barId === next.barId && prev.height === next.height ? prev : next));
+  }, []);
+  const covered = Math.max(CONTEXT_BAR_MIN_PX, panel.height + CONTEXT_BAR_GAP_PX);
+
+  // Logo depois de um clique numa barra, a grade não rola e o painel deixa o
+  // clique passar: senão o segundo clique de um duplo clique cairia nele.
+  const [clicked, setClicked] = useState(false);
+  const clickTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(clickTimer.current), []);
+  const holdForDoubleClick = (e: React.MouseEvent) => {
+    if (!actions.canEdit || e.detail !== 1) return;
+    if (!(e.target as Element).closest("[data-bar]")) return;
+    setClicked(true);
+    window.clearTimeout(clickTimer.current);
+    clickTimer.current = window.setTimeout(() => setClicked(false), DOUBLE_CLICK_MS);
+  };
+
+  const [detailsRequest, setDetailsRequest] = useState(0);
+  const openDetails = (bar: GanttBar, allocationId: string) => {
+    if (editing) return;
+    select(bar, allocationId);
+    setDetailsRequest((n) => n + 1);
+  };
 
   // A barra de contexto não pode cobrir a demanda que acabou de ser
-  // selecionada. No arraste, quem rola a grade é o próprio gesto.
+  // selecionada. Uma vez por seleção, já com o painel dela medido: mudar de
+  // altura depois não traz de volta quem rolou para longe.
   const selectedId = selected?.bar.id;
-  const dragging = editing?.source === "mouse";
+  const busy = editing != null || clicked;
+  const scrolledFor = useRef<typeof selection>(null);
   useLayoutEffect(() => {
     const container = scrollRef.current;
-    if (!container || !selectedId || dragging) return;
+    if (!container || !selectedId || busy || panel.barId !== selectedId) return;
+    if (scrolledFor.current === selection) return;
     const bar = container.querySelector(`[data-bar="${CSS.escape(selectedId)}"]`);
     if (!bar) return;
+    scrolledFor.current = selection;
     const view = container.getBoundingClientRect();
     const rect = bar.getBoundingClientRect();
     // Em janela baixa, subir demais esconderia a barra sob o cabeçalho fixo.
     const room = rect.top - view.top - STICKY_TOP_PX;
     container.scrollTop += Math.max(0, Math.min(rect.bottom - (view.bottom - covered), room));
-  }, [selectedId, dragging, covered]);
+  }, [selection, selectedId, busy, panel, covered]);
 
   const maxWeeks = Math.max(0, ...quarters.map((q) => q.slots.length));
   const lossy = confirmation ? lossyDeletes(confirmation.changes) : [];
@@ -384,16 +413,15 @@ export function GanttView({
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       <GanttLegend categories={categories} />
-      {actions.canEdit ? (
-        <p id="gantt-keys" className="sr-only">
-          M move a demanda e R redimensiona.
-        </p>
-      ) : null}
+      <p id="gantt-keys" className="sr-only">
+        {actions.canEdit ? "M move a demanda e R redimensiona. " : null}D abre os detalhes.
+      </p>
       <div className="relative min-h-0 flex-1">
         <div
           ref={scrollRef}
           className="h-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
           style={{ scrollPaddingBottom: covered }}
+          onClickCapture={holdForDoubleClick}
         >
           {/* Largura mínima explícita: com `min-w-max` os rótulos truncados
             esticariam as colunas até o texto inteiro. */}
@@ -441,6 +469,7 @@ export function GanttView({
                     editingId: editing?.bar.id ?? null,
                     onStart: startByKeyboard,
                     onPointerDown,
+                    onDetails: openDetails,
                   }}
                   ghost={
                     ghost && touched.length > 0
@@ -481,7 +510,9 @@ export function GanttView({
             focusBar();
           }}
           onUndo={undo}
-          onHeight={setPanelHeight}
+          onResize={onPanelResize}
+          focusRequest={detailsRequest}
+          clickThrough={clicked}
         />
       </div>
 
