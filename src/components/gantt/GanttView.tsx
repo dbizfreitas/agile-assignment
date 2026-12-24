@@ -366,15 +366,39 @@ export function GanttView({
 
   // Logo depois de um clique numa barra, a grade não rola e o painel deixa o
   // clique passar: senão o segundo clique de um duplo clique cairia nele.
-  const [clicked, setClicked] = useState(false);
+  const [clickedBar, setClickedBar] = useState<string | null>(null);
+  const clicked = clickedBar != null;
   const clickTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(clickTimer.current), []);
+  const barAt = (e: React.MouseEvent) =>
+    (e.target as Element).closest("[data-bar]")?.getAttribute("data-bar") ?? null;
+  // Do que atravessa o painel, só vale o que cai na mesma barra: o resto não
+  // pode abrir "nova demanda" nem trocar a seleção sem a pessoa ver o alvo.
+  const throughPanel = (e: React.MouseEvent) => {
+    if (!clickedBar || barAt(e) === clickedBar) return false;
+    const rect = scrollRef.current?.parentElement
+      ?.querySelector("[data-panel]")
+      ?.getBoundingClientRect();
+    return (
+      rect != null &&
+      e.clientX >= rect.left &&
+      e.clientX <= rect.right &&
+      e.clientY >= rect.top &&
+      e.clientY <= rect.bottom
+    );
+  };
+  const swallow = (e: React.MouseEvent) => {
+    if (!throughPanel(e)) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  };
   const holdForDoubleClick = (e: React.MouseEvent) => {
-    if (!actions.canEdit || e.detail !== 1) return;
-    if (!(e.target as Element).closest("[data-bar]")) return;
-    setClicked(true);
+    const barId = barAt(e);
+    if (swallow(e) || !actions.canEdit || e.detail !== 1 || !barId) return;
+    setClickedBar(barId);
     window.clearTimeout(clickTimer.current);
-    clickTimer.current = window.setTimeout(() => setClicked(false), DOUBLE_CLICK_MS);
+    clickTimer.current = window.setTimeout(() => setClickedBar(null), DOUBLE_CLICK_MS);
   };
 
   const [detailsRequest, setDetailsRequest] = useState(0);
@@ -422,6 +446,10 @@ export function GanttView({
           className="h-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
           style={{ scrollPaddingBottom: covered }}
           onClickCapture={holdForDoubleClick}
+          onDoubleClickCapture={swallow}
+          // Sem arraste nem troca de foco pelo que está escondido sob o painel.
+          onPointerDownCapture={(e) => throughPanel(e) && e.stopPropagation()}
+          onMouseDownCapture={swallow}
         >
           {/* Largura mínima explícita: com `min-w-max` os rótulos truncados
             esticariam as colunas até o texto inteiro. */}
@@ -513,6 +541,10 @@ export function GanttView({
           onResize={onPanelResize}
           focusRequest={detailsRequest}
           clickThrough={clicked}
+          onDismiss={() => {
+            focusBar();
+            setSelection(null);
+          }}
         />
       </div>
 

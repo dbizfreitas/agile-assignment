@@ -34,6 +34,7 @@ export function ContextBar({
   onResize,
   focusRequest,
   clickThrough,
+  onDismiss,
 }: {
   selected: Selected | null;
   preview: { mode: BarEdit["mode"]; text: string } | null;
@@ -54,6 +55,8 @@ export function ContextBar({
   focusRequest: number;
   /** Os cliques atravessam o painel, para o duplo clique chegar à barra. */
   clickThrough: boolean;
+  /** Esc com o foco no painel. */
+  onDismiss: () => void;
 }) {
   const undoable = canEdit && canUndo;
   const visible = selected != null || preview != null || undoable;
@@ -136,7 +139,13 @@ export function ContextBar({
       role="group"
       aria-label="Detalhes da demanda"
       tabIndex={-1}
+      data-panel
       onKeyDown={(e) => {
+        if (e.key === "Escape" && selected && !preview && !e.defaultPrevented) {
+          e.preventDefault();
+          onDismiss();
+          return;
+        }
         const step = e.key === "ArrowDown" ? 40 : e.key === "ArrowUp" ? -40 : 0;
         if (!step || preview || e.target !== e.currentTarget) return;
         e.preventDefault();
