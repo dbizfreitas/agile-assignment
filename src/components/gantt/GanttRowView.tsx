@@ -90,6 +90,7 @@ export function GanttRowView({
           {canEdit ? (
             <button
               type="button"
+              data-dev-focus={dev.id}
               onClick={() => onEditDev(dev)}
               title={availability ?? dev.name}
               className="block max-w-full truncate text-left text-sm font-medium hover:underline"

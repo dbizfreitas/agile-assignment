@@ -87,6 +87,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useReorderDevs } from "@/hooks/use-reorder-devs";
 import { useReorderAllocations } from "@/hooks/use-reorder-allocations";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import { useAllocationChanges } from "@/hooks/use-allocation-changes";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -362,6 +363,7 @@ export function BoardGrid({
     }
   };
 
+  const returnFocus = useReturnFocus();
   const reorderDevs = useReorderDevs(project);
   const reorderAllocations = useReorderAllocations(project);
   // Aqui e não no GanttView, que sai da tela num ano sem sprint.
@@ -582,6 +584,7 @@ export function BoardGrid({
                   key={v}
                   type="button"
                   aria-pressed={view === v}
+                  data-focus-fallback={view === v || undefined}
                   onClick={() => onFiltersChange({ visao: v === "quadro" ? v : undefined })}
                   className={`h-full rounded px-3 text-sm font-medium ${
                     view === v ? "bg-primary text-primary-foreground" : "hover:bg-secondary"
@@ -1008,6 +1011,7 @@ export function BoardGrid({
                               filho): `<button>` dentro de `<button>` é inválido. */}
                           <button
                             type="button"
+                            data-dev-focus={d.id}
                             onClick={() => {
                               if (!canEdit) return;
                               setDevDialog({ open: true, dev: d });
@@ -1116,7 +1120,11 @@ export function BoardGrid({
           draft={draft}
           sprint={sprints.find((s) => s.id === draft?.sprint_id) ?? null}
           project={project}
-          onOpenChange={(o) => !o && setDraft(null)}
+          onOpenChange={(o) => {
+            if (o) return;
+            if (draft) returnFocus.watch({ allocationId: draft.id ?? null, devId: draft.dev_id });
+            setDraft(null);
+          }}
           onReplicate={
             draft?.id
               ? () => {
@@ -1144,7 +1152,10 @@ export function BoardGrid({
           }
           devs={devsQ.data ?? []}
           project={project}
-          onOpenChange={(o) => setDevDialog({ open: o, dev: o ? devDialog.dev : null })}
+          onOpenChange={(o) => {
+            if (!o) returnFocus.watch({ allocationId: null, devId: devDialog.dev?.id ?? "" });
+            setDevDialog({ open: o, dev: o ? devDialog.dev : null });
+          }}
         />
         <SprintDialog
           // Versão viva: o estado do planejamento muda com o diálogo aberto.
@@ -1158,7 +1169,11 @@ export function BoardGrid({
               : 0
           }
           project={project}
-          onOpenChange={(o) => setSprintDialog({ open: o, sprint: o ? sprintDialog.sprint : null })}
+          onOpenChange={(o) => {
+            // Excluir a sprint tira o cabeçalho que a abriu; não há pessoa a focar.
+            if (!o) returnFocus.watch({ allocationId: null, devId: "" });
+            setSprintDialog({ open: o, sprint: o ? sprintDialog.sprint : null });
+          }}
         />
         <TeamsDialog open={teamsDialog} project={project} onOpenChange={setTeamsDialog} />
         <CategoriesDialog
@@ -1462,11 +1477,17 @@ function AllocationChip({
           onDragLeave={(e) => dnd.leave(e, allocation)}
           onDrop={(e) => dnd.drop(e, allocation)}
           onClick={onEdit}
+          // O foco devolvido depois de um clique não abre o cartão flutuante,
+          // que taparia a coluna ao lado. Pelo teclado ele continua abrindo.
+          onFocus={(e) => {
+            if (!e.target.matches(":focus-visible")) e.preventDefault();
+          }}
           // Teclado: o card é o gatilho de edição, então precisa ser focável e
           // acionável por Enter/Espaço (o arrastar continua só com mouse; a
           // alternativa por teclado é o Sprint/Pessoa do diálogo).
           role="button"
           tabIndex={0}
+          data-allocations={allocation.id}
           aria-label={`Editar demanda: ${tipoInfo(allocation.tipo).label}, ${allocation.title}`}
           onKeyDown={(e) => {
             // Só reage ao foco no próprio card: Enter/Espaço no "Replicar" ou

@@ -109,6 +109,7 @@ export function GanttBarView({
         <button
           type="button"
           data-bar={bar.id}
+          data-allocations={bar.segments.map((s) => s.allocation.id).join(" ")}
           aria-pressed={selected}
           aria-label={label}
           aria-keyshortcuts={canEdit ? "M R D" : "D"}
