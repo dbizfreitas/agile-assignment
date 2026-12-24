@@ -57,8 +57,6 @@ export function RouletteView() {
     const found = participants[index];
     return found && { p: found, index, photoUrl: photos[found.email] };
   };
-  // Girando, `lastWinner` é nulo: o vencedor só aparece no fim.
-  const winner = person(roulette.lastWinner);
   const highlighted = person(roulette.highlight);
 
   // O grid exibe em ordem alfabética, mas a cor continua vindo da posição em
@@ -89,6 +87,10 @@ export function RouletteView() {
     available: roulette.availableCount,
     spinning: roulette.spinning,
   });
+  // Girando, `lastWinner` é nulo: o vencedor só aparece no fim. Devolver o último
+  // sorteado também o zera; com a rodada completa, vale o último da ordem.
+  const lastDrawn = complete ? groups.drawn.at(-1)?.email : undefined;
+  const winner = person(roulette.lastWinner ?? lastDrawn ?? null);
 
   const retry = () => {
     if (list.failed) list.retry();

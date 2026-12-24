@@ -4,6 +4,7 @@ import { Check, Minus } from "lucide-react";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, type PlatformUser } from "@/lib/admin";
 import { planBulk, type BulkChange, type BulkPlan } from "@/lib/bulk-access";
 import { roleLabel } from "@/lib/role-change";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 import type { AppRoute } from "@/components/shell/tabs";
 import { RouteChips } from "./RouteChips";
 import { Button } from "@/components/ui/button";
@@ -77,7 +78,8 @@ export function BulkAccessBar({
   saving: boolean;
   /** Há gravação de acesso em curso, deste lote ou de uma linha. */
   blocked: boolean;
-  onApply: (change: BulkChange, apply: PlatformUser[], onDone: () => void) => void;
+  /** Resolve quando o lote termina, com ou sem falha. */
+  onApply: (change: BulkChange, apply: PlatformUser[]) => Promise<unknown>;
   onClear: () => void;
 }) {
   const [kind, setKind] = useState<BulkChange["kind"]>("papel");
@@ -87,6 +89,7 @@ export function BulkAccessBar({
   // O que foi enviado: a releitura da lista mudaria o plano com o diálogo aberto.
   const [sent, setSent] = useState<BulkPlan | null>(null);
   const choiceRef = useRef<HTMLDivElement>(null);
+  const lock = useSubmitLock();
 
   const chosen = BULK_ROLES.find((option) => option.value === role);
   const change: BulkChange | null =
@@ -191,7 +194,13 @@ export function BulkAccessBar({
           </div>
 
           {plan ? (
-            <div className="space-y-3 text-sm">
+            // Rola aqui dentro: com muita gente, os botões continuam à vista.
+            <div
+              tabIndex={0}
+              role="group"
+              aria-label="O que muda"
+              className="max-h-[30vh] space-y-3 overflow-y-auto text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
               {change?.kind === "papel" && change.role === null && count > 0 ? (
                 <p className="font-medium text-destructive-text">
                   Quem fica sem acesso perde as guias.
@@ -255,8 +264,11 @@ export function BulkAccessBar({
                 // Fecha só quando o lote termina, com ou sem falha: o aviso diz o que houve.
                 event.preventDefault();
                 if (!change || !plan) return;
-                setSent(plan);
-                onApply(change, plan.apply, () => setOpen(false));
+                lock.run(async () => {
+                  setSent(plan);
+                  await onApply(change, plan.apply);
+                  setOpen(false);
+                });
               }}
             >
               {saving

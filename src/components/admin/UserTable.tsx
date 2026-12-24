@@ -251,7 +251,8 @@ export function UserTable({
   function changeFilters(next: UserFilters) {
     const stays = new Set(filterUsers(users, next).map((u) => u.id));
     setFilters(next);
-    setSelectedIds((ids) => new Set([...ids].filter((id) => stays.has(id))));
+    // De `selected`, e não dos ids: quem já tinha saído da tela não volta marcado.
+    setSelectedIds(new Set(selected.map((u) => u.id).filter((id) => stays.has(id))));
   }
 
   function toggle(userId: string, checked: boolean) {
@@ -375,11 +376,12 @@ export function UserTable({
           currentUserId={currentUserId}
           saving={bulkSaving}
           blocked={accessPending}
-          onApply={(change, apply, onDone) =>
-            (change.kind === "papel" ? bulkRole : bulkRoutes).mutate(
-              { change, selected, apply },
-              { onSuccess: onDone },
-            )
+          onApply={(change, apply) =>
+            (change.kind === "papel" ? bulkRole : bulkRoutes).mutateAsync({
+              change,
+              selected,
+              apply,
+            })
           }
           onClear={() => {
             setSelectedIds(new Set());

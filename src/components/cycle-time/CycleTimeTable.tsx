@@ -299,9 +299,10 @@ export function CycleTimeTable({
                         onClick={() => toggleSummary(row.key)}
                         aria-expanded={expanded.has(row.key)}
                         title={row.summary}
-                        // A largura vai no botão: fechado ou aberto, a coluna é a mesma.
+                        // A largura vai no botão: fechado ou aberto, a coluna é a mesma. No
+                        // celular, cabe entre as duas colunas fixas.
                         className={cn(
-                          "block w-80 min-w-full text-left",
+                          "block w-32 min-w-full text-left sm:w-80",
                           expanded.has(row.key) ? "whitespace-normal break-words" : "truncate",
                         )}
                       >
