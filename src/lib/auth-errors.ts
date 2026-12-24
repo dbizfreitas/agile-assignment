@@ -1,3 +1,4 @@
+import { SSO_ERRORS } from "@/integrations/azure/sso-errors";
 import { isNetworkError } from "./network-errors";
 
 const OFFLINE = "Sem conexão com o servidor. Verifique a internet e tente de novo.";
@@ -23,4 +24,12 @@ export function authErrorMessage(
   if (typeof e?.code === "string" && Object.hasOwn(BY_CODE, e.code)) return BY_CODE[e.code]!;
   console.error(error);
   return fallback;
+}
+
+const SSO_MESSAGES: ReadonlySet<string> = new Set(Object.values(SSO_ERRORS));
+
+/** Como `authErrorMessage`, mas deixa passar as mensagens do próprio servidor do SSO. */
+export function ssoErrorMessage(error: unknown): string {
+  if (error instanceof Error && SSO_MESSAGES.has(error.message)) return error.message;
+  return authErrorMessage(error);
 }

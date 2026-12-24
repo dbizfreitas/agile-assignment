@@ -5,8 +5,8 @@ import { completeMicrosoftLogin } from "@/integrations/azure/sso.functions";
 import { AZURE_RETURN_KEY, AZURE_STATE_KEY, azureRedirectUri } from "@/integrations/azure/config";
 import { ErrorText } from "@/components/ErrorText";
 import { Button } from "@/components/ui/button";
-import { authErrorMessage } from "@/lib/auth-errors";
-import { isNetworkError } from "@/lib/network-errors";
+import { authErrorMessage, ssoErrorMessage } from "@/lib/auth-errors";
+import { SSO_ERRORS } from "@/integrations/azure/sso-errors";
 
 export const Route = createFileRoute("/auth/callback")({
   ssr: false,
@@ -46,7 +46,7 @@ function AuthCallback() {
           setError(
             urlError === "access_denied"
               ? "O login com a Microsoft foi cancelado."
-              : "A Microsoft recusou o login. Tente novamente.",
+              : SSO_ERRORS.refused,
           );
           return;
         }
@@ -54,8 +54,10 @@ function AuthCallback() {
         const state = q.get("state");
         const stored = sessionStorage.getItem(AZURE_STATE_KEY);
         sessionStorage.removeItem(AZURE_STATE_KEY);
-        if (!code || !state || state !== stored)
-          throw new Error("Falha na validação de segurança. Tente novamente.");
+        if (!code || !state || state !== stored) {
+          setError("Falha na validação de segurança. Tente novamente.");
+          return;
+        }
 
         const { tokenHash } = await completeMicrosoftLogin({
           data: { code, redirectUri: azureRedirectUri() },
@@ -74,8 +76,7 @@ function AuthCallback() {
         window.history.replaceState(null, "", "/");
         await navigate({ to: back as "/", replace: true });
       } catch (e) {
-        // As mensagens do servidor do SSO já são nossas e em português.
-        setError(e instanceof Error && !isNetworkError(e) ? e.message : authErrorMessage(e));
+        setError(ssoErrorMessage(e));
       }
     })();
   }, [navigate]);

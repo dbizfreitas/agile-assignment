@@ -1,4 +1,5 @@
 import { AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SCOPES } from "./config";
+import { SSO_ERRORS } from "./sso-errors";
 
 const ALLOWED_DOMAINS = new Set(["way2.com.br", "shippit.app"]);
 const ALLOWED_REDIRECT = [
@@ -9,10 +10,9 @@ const ALLOWED_REDIRECT = [
 ];
 
 export async function exchangeMicrosoftCode(code: string, redirectUri: string) {
-  if (!ALLOWED_REDIRECT.some((r) => r.test(redirectUri)))
-    throw new Error("Redirecionamento inválido");
+  if (!ALLOWED_REDIRECT.some((r) => r.test(redirectUri))) throw new Error(SSO_ERRORS.redirect);
   const secret = process.env["AZURE_CLIENT_SECRET"]?.trim();
-  if (!secret) throw new Error("Login Microsoft não configurado no servidor");
+  if (!secret) throw new Error(SSO_ERRORS.notConfigured);
 
   const res = await fetch(
     `https://login.microsoftonline.com/${AZURE_TENANT_ID}/oauth2/v2.0/token`,
@@ -31,10 +31,10 @@ export async function exchangeMicrosoftCode(code: string, redirectUri: string) {
   );
   if (!res.ok) {
     console.error("[sso] token exchange", res.status, await res.text());
-    throw new Error("A Microsoft recusou o login. Tente novamente.");
+    throw new Error(SSO_ERRORS.refused);
   }
   const tokens = (await res.json()) as { id_token?: string };
-  if (!tokens.id_token) throw new Error("Resposta inválida da Microsoft");
+  if (!tokens.id_token) throw new Error(SSO_ERRORS.badResponse);
 
   // Token obtido server-to-server via TLS direto da Microsoft; validamos as claims.
   const payload = JSON.parse(
@@ -43,16 +43,17 @@ export async function exchangeMicrosoftCode(code: string, redirectUri: string) {
       "base64",
     ).toString(),
   ) as Record<string, string | number | undefined>;
-  if (payload["aud"] !== AZURE_CLIENT_ID) throw new Error("Token inválido");
-  if (!String(payload["iss"] ?? "").includes(AZURE_TENANT_ID)) throw new Error("Token inválido");
-  if (Number(payload["exp"] ?? 0) < Date.now() / 1000) throw new Error("Token expirado");
+  if (payload["aud"] !== AZURE_CLIENT_ID) throw new Error(SSO_ERRORS.invalidToken);
+  if (!String(payload["iss"] ?? "").includes(AZURE_TENANT_ID))
+    throw new Error(SSO_ERRORS.invalidToken);
+  if (Number(payload["exp"] ?? 0) < Date.now() / 1000) throw new Error(SSO_ERRORS.expiredToken);
 
   const email = String(payload["email"] ?? payload["preferred_username"] ?? "")
     .toLowerCase()
     .trim();
   const domain = email.slice(email.lastIndexOf("@") + 1);
   if (!email.includes("@") || !ALLOWED_DOMAINS.has(domain)) {
-    throw new Error("Apenas contas corporativas Way2 podem entrar.");
+    throw new Error(SSO_ERRORS.domain);
   }
   const name = payload["name"] ? String(payload["name"]) : undefined;
 
@@ -62,7 +63,7 @@ export async function exchangeMicrosoftCode(code: string, redirectUri: string) {
   let userId: string | null = null;
   for (let page = 1; page <= 20 && !userId; page++) {
     const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
-    if (error) throw new Error("Não foi possível validar o usuário");
+    if (error) throw new Error(SSO_ERRORS.findUser);
     userId = data.users.find((u) => u.email?.toLowerCase() === email)?.id ?? null;
     if (data.users.length < 200) break;
   }
@@ -73,7 +74,7 @@ export async function exchangeMicrosoftCode(code: string, redirectUri: string) {
       email_confirm: true,
       user_metadata: { full_name: name, provider: "azure" },
     });
-    if (error || !data.user) throw new Error("Não foi possível criar o usuário");
+    if (error || !data.user) throw new Error(SSO_ERRORS.createUser);
     userId = data.user.id;
   }
 
@@ -83,7 +84,7 @@ export async function exchangeMicrosoftCode(code: string, redirectUri: string) {
   });
   if (provisionError) {
     console.error("[sso] provision", provisionError);
-    throw new Error("Não foi possível liberar seu acesso. Tente novamente.");
+    throw new Error(SSO_ERRORS.provision);
   }
 
   const { data: link, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
@@ -91,6 +92,6 @@ export async function exchangeMicrosoftCode(code: string, redirectUri: string) {
     email,
   });
   const tokenHash = link?.properties?.hashed_token;
-  if (linkError || !tokenHash) throw new Error("Não foi possível iniciar a sessão");
+  if (linkError || !tokenHash) throw new Error(SSO_ERRORS.session);
   return { tokenHash };
 }

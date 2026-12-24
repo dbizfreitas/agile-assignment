@@ -34,6 +34,7 @@ export function AuthCard() {
 
   function microsoft() {
     setMsBusy(true);
+    setError(null);
     const state = crypto.randomUUID();
     sessionStorage.setItem(AZURE_STATE_KEY, state);
     sessionStorage.setItem(AZURE_RETURN_KEY, window.location.pathname + window.location.search);
