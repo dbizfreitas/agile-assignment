@@ -45,6 +45,25 @@ export const hiddenParam = (hidden: string | null) =>
   parseBoardSearch({ ocultos: encodeVisibility(parseVisibility(hidden)) }).ocultos;
 
 /**
+ * Ocultos a repor quando a URL foi limpa por fora (a guia já aberta): ocultar
+ * não é filtro. `undefined` quando não há o que fazer.
+ */
+export function hiddenToRestore({
+  empty,
+  wasEmpty,
+  emptiedHere,
+  hidden,
+}: {
+  empty: boolean;
+  wasEmpty: boolean;
+  /** O último filtro saiu pela própria tela. */
+  emptiedHere: boolean;
+  hidden: string | null;
+}) {
+  return empty && !wasEmpty && !emptiedHere ? hiddenParam(hidden) : undefined;
+}
+
+/**
  * Com o que o quadro abre. URL com qualquer chave vale como veio (link
  * compartilhado). Vazia: a sessão do mesmo projeto; senão, só a visão da sessão
  * e a ocultação do navegador.

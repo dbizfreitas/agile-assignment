@@ -410,9 +410,30 @@ export function BoardGrid({
   const setVisibility = (next: BoardVisibility) =>
     onFiltersChange({ ocultos: encodeVisibility(next) });
   const teamDevsOf = (d: Dev) => devs.filter((x) => x.team_id === d.team_id);
-  const onShowDev = (d: Dev) => setVisibility(showDev(vis, d, teamDevsOf(d)));
+  // O controle clicado some junto com a faixa ou a coluna: o foco volta ao
+  // "Minhas alocações", depois que a URL chega ao estado pedido (o botão pode
+  // ser outro elemento) e o menu devolve o dele.
+  const mineRef = useRef<HTMLButtonElement>(null);
+  const [refocusMine, setRefocusMine] = useState<Pick<BoardSearch, "pessoa" | "ocultos"> | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!refocusMine) return;
+    if (refocusMine.pessoa !== filters.pessoa || refocusMine.ocultos !== filters.ocultos) return;
+    const timer = window.setTimeout(() => {
+      mineRef.current?.focus();
+      setRefocusMine(null);
+    });
+    return () => window.clearTimeout(timer);
+  }, [refocusMine, filters.pessoa, filters.ocultos]);
+  const changeAndRefocus = (patch: Pick<BoardSearch, "pessoa" | "ocultos">) => {
+    setRefocusMine({ pessoa: filters.pessoa, ocultos: filters.ocultos, ...patch });
+    onFiltersChange(patch);
+  };
+  const onShowDev = (d: Dev) =>
+    changeAndRefocus({ ocultos: encodeVisibility(showDev(vis, d, teamDevsOf(d))) });
   const onHideDev = (id: string) => setVisibility(hideDev(vis, id));
-  const onShowAll = () => setVisibility(showAll());
+  const onShowAll = () => changeAndRefocus({ ocultos: encodeVisibility(showAll()) });
 
   // "Minhas alocações" (#148): só a pessoa escolhida, mesmo que oculta.
   const focus = devs.find((d) => d.id === filters.pessoa) ?? null;
@@ -428,13 +449,18 @@ export function BoardGrid({
   const pickMe = (id: string) => {
     setPickedMe(id);
     storedMe?.set(id);
-    onFiltersChange({ pessoa: id });
+    changeAndRefocus({ pessoa: id });
   };
-  const forgetMe = () => {
-    setPickedMe(null);
-    storedMe?.set("");
-    onFiltersChange({ pessoa: undefined });
-  };
+  const whoAmI = (
+    <DropdownMenuContent className="max-h-80 overflow-y-auto">
+      <DropdownMenuLabel>Quem é você?</DropdownMenuLabel>
+      {devs.map((d) => (
+        <DropdownMenuItem key={d.id} onSelect={() => pickMe(d.id)}>
+          {d.name}
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenuContent>
+  );
 
   // `devs` segue sendo a lista COMPLETA: a reordenação por arraste, as contagens
   // dos diálogos e o estado vazio dependem dela. Só o desenho da grade usa
@@ -648,10 +674,11 @@ export function BoardGrid({
 
             {me || focus ? (
               <Button
+                ref={mineRef}
                 size="sm"
                 variant={focus ? "default" : "secondary"}
                 aria-pressed={!!focus}
-                onClick={() => onFiltersChange({ pessoa: focus ? undefined : me?.id })}
+                onClick={() => changeAndRefocus({ pessoa: focus ? undefined : me?.id })}
               >
                 <UserRound className="size-4" /> Minhas alocações
               </Button>
@@ -659,6 +686,7 @@ export function BoardGrid({
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
+                    ref={mineRef}
                     size="sm"
                     variant="secondary"
                     aria-pressed={false}
@@ -667,14 +695,7 @@ export function BoardGrid({
                     <UserRound className="size-4" /> Minhas alocações
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent className="max-h-80 overflow-y-auto">
-                  <DropdownMenuLabel>Quem é você?</DropdownMenuLabel>
-                  {devs.map((d) => (
-                    <DropdownMenuItem key={d.id} onSelect={() => pickMe(d.id)}>
-                      {d.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
+                {whoAmI}
               </DropdownMenu>
             )}
 
@@ -750,10 +771,15 @@ export function BoardGrid({
                       key={t.id}
                       type="button"
                       aria-pressed={!teamHidden}
-                      onClick={() => setVisibility(toggleTeam(vis, t.id, teamDevs))}
-                      className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs font-medium hover:bg-secondary ${
-                        teamHidden ? "text-muted-foreground line-through" : ""
-                      }`}
+                      // Com uma pessoa só na tela, ocultar time não teria efeito visível.
+                      aria-disabled={focus ? true : undefined}
+                      title={focus ? "Desligue Minhas alocações para ocultar times" : undefined}
+                      onClick={() => {
+                        if (!focus) setVisibility(toggleTeam(vis, t.id, teamDevs));
+                      }}
+                      className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs font-medium ${
+                        focus ? "cursor-not-allowed text-muted-foreground" : "hover:bg-secondary"
+                      } ${teamHidden ? "text-muted-foreground line-through" : ""}`}
                     >
                       <span
                         className="size-2 rounded-full"
@@ -847,19 +873,18 @@ export function BoardGrid({
             <p>Mostrando só {focus.name}</p>
             <button
               type="button"
-              onClick={() => onFiltersChange({ pessoa: undefined })}
+              onClick={() => changeAndRefocus({ pessoa: undefined })}
               className="font-medium underline underline-offset-2"
             >
               Mostrar todas
             </button>
-            {focus.id === meId ? (
-              <button
-                type="button"
-                onClick={forgetMe}
-                className="text-muted-foreground underline underline-offset-2"
-              >
-                Não sou eu
-              </button>
+            {focus.id === me?.id ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger className="text-muted-foreground underline underline-offset-2">
+                  Não sou eu
+                </DropdownMenuTrigger>
+                {whoAmI}
+              </DropdownMenu>
             ) : null}
           </div>
         ) : !failed && !loading && hiddenDevs.length > 0 ? (

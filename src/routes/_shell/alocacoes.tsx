@@ -6,6 +6,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { parseBoardSearch, type BoardSearch } from "@/lib/board-search";
 import {
   hiddenParam,
+  hiddenToRestore,
   initialBoardSearch,
   isEmptySearch,
   readBoardSession,
@@ -69,7 +70,7 @@ function AlocacoesPage() {
   // `replace`: não polui o histórico a cada tecla/clique. O patch com valor
   // padrão traz `undefined`, que remove a chave da URL.
   const onFiltersChange = (patch: Partial<BoardSearch>) => {
-    emptiedHere.current = isEmptySearch({ ...filters, ...patch });
+    emptiedHere.current = !isEmptySearch(filters) && isEmptySearch({ ...filters, ...patch });
     if ("ocultos" in patch) {
       save(storageKey(project), JSON.stringify(decodeVisibility(patch.ocultos)));
     }
@@ -101,9 +102,15 @@ function AlocacoesPage() {
   const empty = isEmptySearch(filters);
   const wasEmpty = useRef(empty);
   useEffect(() => {
-    const cleared = empty && !wasEmpty.current && !emptiedHere.current;
+    const ocultos = hiddenToRestore({
+      empty,
+      wasEmpty: wasEmpty.current,
+      emptiedHere: emptiedHere.current,
+      hidden: ls(storageKey(project)),
+    });
     wasEmpty.current = empty;
-    const ocultos = cleared ? hiddenParam(ls(storageKey(project))) : undefined;
+    // A marca vale para uma passagem só: presa, calaria a próxima limpeza.
+    emptiedHere.current = false;
     if (ocultos) void navigate({ search: { ocultos }, replace: true });
   }, [empty, project, navigate]);
 

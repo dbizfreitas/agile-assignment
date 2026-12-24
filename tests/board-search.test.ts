@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { matchesBoardFilters, type Allocation } from "@/lib/board";
 import { parseBoardSearch } from "@/lib/board-search";
-import { initialBoardSearch, serializeBoardSession } from "@/lib/board-session";
+import { hiddenToRestore, initialBoardSearch, serializeBoardSession } from "@/lib/board-session";
 import { decodeVisibility, encodeVisibility, pruneVisibility } from "@/lib/board-visibility";
 
 const T = "11111111-1111-4111-8111-111111111111";
@@ -102,5 +102,27 @@ describe("matchesBoardFilters (#142)", () => {
     const a = card("planejado", "Login");
     expect(matchesBoardFilters(a, { status: "especificada", term: "" })).toBe(false);
     expect(matchesBoardFilters(a, { term: "pim-12" })).toBe(true);
+  });
+});
+
+describe("URL limpa por fora (guia já aberta)", () => {
+  const hidden = JSON.stringify({ teams: [T], devs: [] });
+  const cleared = { empty: true, wasEmpty: false, emptiedHere: false, hidden };
+
+  test("repõe os ocultos do navegador", () => {
+    expect(hiddenToRestore(cleared)).toBe(`t:${T}`);
+  });
+
+  test("não repõe quando o filtro saiu pela própria tela", () => {
+    expect(hiddenToRestore({ ...cleared, emptiedHere: true })).toBeUndefined();
+  });
+
+  test("só na passagem de URL com algo para vazia", () => {
+    expect(hiddenToRestore({ ...cleared, wasEmpty: true })).toBeUndefined();
+    expect(hiddenToRestore({ ...cleared, empty: false })).toBeUndefined();
+  });
+
+  test("sem ocultos salvos, nada a repor", () => {
+    expect(hiddenToRestore({ ...cleared, hidden: null })).toBeUndefined();
   });
 });
