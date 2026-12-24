@@ -21,9 +21,7 @@ export function AdminView({ currentUserId }: { currentUserId: string }) {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="mr-auto">
           <h1 className="text-base font-semibold leading-tight">Acesso à plataforma</h1>
-          <p className="text-xs text-muted-foreground">
-            Quem entra e o que cada pessoa pode fazer
-          </p>
+          <p className="text-xs text-muted-foreground">Quem entra e o que cada pessoa pode fazer</p>
         </div>
         <InviteDialog />
       </div>
