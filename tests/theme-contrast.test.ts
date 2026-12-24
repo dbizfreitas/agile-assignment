@@ -104,21 +104,33 @@ describe.each([":root", ".dark"] as const)("texto do card em %s (#151)", (theme)
 });
 
 // Lê as porcentagens da própria célula: mudar lá sem passar aqui quebra o teste.
-test("rótulo de carga sobre a célula indisponível no escuro", () => {
+describe.each([":root", ".dark"] as const)("célula indisponível em %s (#146)", (theme) => {
   const row = readFileSync(
     new URL("../src/components/board/SprintRow.tsx", import.meta.url),
     "utf8",
   );
-  const fill = Number(row.match(/dark:bg-muted-foreground\/(\d+)/)?.[1] ?? NaN) / 100;
-  const stripe = Number(row.match(/var\(--muted-foreground\)_(\d+)%/)![1]) / 100;
-  const t = tokens(".dark");
+  const variant = theme === ".dark" ? "dark:" : "";
+  const percent = (pattern: string) =>
+    Number(row.match(new RegExp(`(?<![:\\w])${variant}${pattern}`))?.[1] ?? NaN) / 100;
+  const t = tokens(theme);
   const tint = (alpha: number, bg: string) => {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(t["muted-foreground"]!.slice(i, i + 2), 16));
     return over(`rgba(${r}, ${g}, ${b}, ${alpha})`, bg);
   };
-  const cell = tint(fill, t["card"]!);
-  expect(contrast(t["foreground"]!, cell)).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(t["foreground"]!, tint(stripe, cell))).toBeGreaterThanOrEqual(4.5);
+
+  test("a hachura se vê sobre o fundo leve", () => {
+    const fill = percent("bg-muted-foreground\\/(\\d+)");
+    const stripe = percent("\\[--hatch:color-mix\\(in_srgb,var\\(--muted-foreground\\)_(\\d+)%");
+    const cell = tint(fill, t["card"]!);
+    expect(fill).toBeLessThanOrEqual(0.15);
+    expect(contrast(tint(stripe, cell), cell)).toBeGreaterThanOrEqual(3);
+  });
+
+  // A hachura forte não deixa texto por cima: o rótulo tem fundo opaco.
+  test("o rótulo de carga fica sobre fundo opaco", () => {
+    expect(row).toContain("rounded bg-surface px-1 text-foreground");
+    expect(contrast(t["foreground"]!, t["card"]!)).toBeGreaterThanOrEqual(4.5);
+  });
 });
 
 test("item marcado dos grupos usa os tokens do tema, sem cor fixa", () => {

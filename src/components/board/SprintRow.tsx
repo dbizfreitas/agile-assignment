@@ -250,34 +250,43 @@ export function SprintRow({
             }
             className={`group/cell relative border-b border-r border-grid-line p-1.5 last:border-r-0 ${
               hasWeeked ? "" : "flex flex-col gap-1"
-            } ${load ? "pb-6" : ""} ${addable ? "cursor-pointer" : ""} ${
+            } ${addable ? "cursor-pointer pb-7" : load ? "pb-6" : ""} ${
+              // Indisponível (#146): quem diz é a hachura (≥ 3:1); o fundo é leve
+              // para a célula não pesar mais que os cards.
               available
                 ? ""
-                : "cursor-not-allowed bg-muted-foreground/40 dark:bg-muted-foreground/30 bg-[repeating-linear-gradient(135deg,transparent_0_6px,color-mix(in_srgb,var(--muted-foreground)_12%,transparent)_6px_7px)]"
+                : "cursor-not-allowed bg-muted-foreground/10 bg-[repeating-linear-gradient(135deg,transparent_0_6px,var(--hatch)_6px_7px)] [--hatch:color-mix(in_srgb,var(--muted-foreground)_70%,transparent)] dark:bg-muted-foreground/15 dark:[--hatch:color-mix(in_srgb,var(--muted-foreground)_60%,transparent)]"
             } ${dragOver === key ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`}
           >
             {body}
-            {/* Absoluto para não ocupar faixa do subgrid; o `pb-6` abre o espaço. */}
-            {load ? (
-              <span
-                className={`pointer-events-none absolute bottom-1 right-1.5 text-xs tabular-nums ${
-                  available ? "text-muted-foreground" : "text-foreground"
-                }`}
-              >
-                {load}
-              </span>
-            ) : null}
-            {/* :focus-visible em vez de focus-within: foco por clique (ex.: após replicar) não deve manter o botão visível */}
-            {canEdit && available ? (
-              <button
-                type="button"
-                onClick={() => onAdd(d.id)}
-                aria-label={`Adicionar demanda para ${d.name} em ${sprint.code}`}
-                className="pointer-events-none absolute inset-x-1.5 top-full z-10 mt-0 flex items-center justify-center gap-1 rounded-md border border-dashed border-grid-line bg-surface/90 py-1 text-xs text-muted-foreground opacity-0 shadow-card backdrop-blur-sm transition-opacity hover:border-primary hover:text-foreground hover:underline focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/cell:pointer-events-auto group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:pointer-events-auto group-has-[:focus-visible]/cell:opacity-100"
-              >
-                <Plus className="size-3" /> demanda
-              </button>
-            ) : null}
+            {/* Absolutos para não ocupar faixa do subgrid; o `pb-*` abre o espaço.
+              O `@container` fica aqui: na célula, desligaria o subgrid. */}
+            <div className="@container pointer-events-none absolute inset-x-0 bottom-0">
+              {load ? (
+                <span
+                  className={`pointer-events-none absolute bottom-1 right-1 text-xs tabular-nums ${
+                    // Fundo opaco: a hachura não passa por trás do texto.
+                    available ? "text-muted-foreground" : "rounded bg-surface px-1 text-foreground"
+                  }`}
+                >
+                  {load}
+                </span>
+              ) : null}
+              {/* :focus-visible em vez de focus-within: foco por clique (ex.: após replicar) não deve manter o botão visível */}
+              {canEdit && available ? (
+                <button
+                  type="button"
+                  onClick={() => onAdd(d.id)}
+                  aria-label={`Adicionar demanda para ${d.name} em ${sprint.code}`}
+                  // Na faixa de baixo, com o espaço reservado pelo `pb-7` (#147).
+                  className="pointer-events-none absolute bottom-0.5 left-0.5 flex h-6 min-w-6 items-center justify-center gap-1 rounded-md border border-dashed border-grid-line bg-surface px-1 text-xs text-muted-foreground opacity-0 transition-opacity hover:border-primary hover:text-foreground hover:underline focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/cell:pointer-events-auto group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:pointer-events-auto group-has-[:focus-visible]/cell:opacity-100"
+                >
+                  <Plus aria-hidden className="size-3" />
+                  {/* Ao lado da carga numa coluna estreita, só o "+". */}
+                  <span className={load ? "hidden @min-[12rem]:inline" : ""}>demanda</span>
+                </button>
+              ) : null}
+            </div>
           </div>
         );
       })}

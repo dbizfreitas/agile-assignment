@@ -96,7 +96,8 @@ import { TeamsDialog } from "./TeamsDialog";
 // horizontal, em vez de espremer os cards até ficarem ilegíveis. 160px
 // garante o período da sprint em uma linha (#94).
 const SPRINT_COL_MIN_PX = 160;
-const DEV_COL_MIN_PX = 152;
+// Na coluna da pessoa, o "+" e a carga da célula dividem a faixa de baixo (#147).
+const DEV_COL_MIN_PX = 160;
 // Pessoa oculta (#124) vira uma faixa estreita, não some: a faixa avisa que há
 // uma coluna ali e é o clique para exibi-la de volta.
 const HIDDEN_COL_PX = 28;
