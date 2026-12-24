@@ -94,6 +94,7 @@ export function SPSummaryCard({
                           className="underline underline-offset-2"
                         >
                           {row.label}
+                          <span className="sr-only"> (abre no Jira)</span>
                         </a>
                       ) : (
                         row.label

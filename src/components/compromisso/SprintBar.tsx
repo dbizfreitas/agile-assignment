@@ -6,10 +6,13 @@ import type { SprintResponse } from "@/lib/compromisso/types";
 export function SprintBar({
   sprint,
   withHeadline,
+  updatedLabel,
 }: {
   sprint: SprintResponse;
   /** O destaque do compromisso está na tela e já traz a meta e a barra de tempo. */
   withHeadline: boolean;
+  /** Vazio antes da primeira carga. */
+  updatedLabel: string;
 }) {
   const time = sprintProgress(sprint, Date.now());
   const active = sprint.state === "active";
@@ -51,6 +54,14 @@ export function SprintBar({
           title={sprint.goal}
         >
           {sprint.goal}
+        </span>
+      ) : null}
+      {updatedLabel ? (
+        <span
+          // Com a meta na linha, é ela que empurra os dois para a direita.
+          className={`text-xs text-muted-foreground ${sprint.goal && !withHeadline ? "" : "ml-auto"}`}
+        >
+          {updatedLabel}
         </span>
       ) : null}
     </div>
