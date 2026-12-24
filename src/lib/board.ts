@@ -369,6 +369,30 @@ export function weekBadge(a: Pick<Allocation, "week_start" | "week_end">): strin
 }
 
 /**
+ * Nome acessível do card do Quadro: o que a cor e os ícones dizem, em texto
+ * (#150, #266, #141). `category` só quando escolhida no card.
+ */
+export function cardName(
+  a: Pick<Allocation, "title" | "tipo" | "status" | "week_start" | "week_end">,
+  category: string | null,
+  dimmed = false,
+): string {
+  const end = a.week_end ?? a.week_start;
+  const parts = [
+    tipoInfo(a.tipo).label,
+    a.title,
+    hasSpecStatus(a.tipo) ? statusInfo(a.status).label : null,
+    category ? `categoria ${category}` : null,
+    a.week_start == null
+      ? null
+      : end === a.week_start
+        ? `semana ${a.week_start}`
+        : `semanas ${a.week_start} a ${end}`,
+  ];
+  return parts.filter(Boolean).join(", ") + (dimmed ? " (fora do filtro)" : "");
+}
+
+/**
  * Ordem dos cards na célula (#91): semana inicial (sem semana por último),
  * depois semana final efetiva (a que termina antes vem primeiro) e por fim a
  * ordem manual (`position`).

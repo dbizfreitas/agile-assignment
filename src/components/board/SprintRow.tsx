@@ -10,6 +10,7 @@ import {
   type Dev,
   type Sprint,
 } from "@/lib/board";
+import { categoryOf, type AllocationCategory } from "@/lib/categories";
 
 // O que fecha com um clique fora: esse clique não pode virar "nova demanda".
 const OPEN_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
@@ -31,7 +32,10 @@ export function SprintRow({
   onReplicate,
   onDrop,
   moved,
-  replicatingIds,
+  categories,
+  replicaBlock,
+  busyIds,
+  onKeyMove,
 }: {
   sprint: Sprint;
   devs: Dev[];
@@ -51,7 +55,11 @@ export function SprintRow({
   onReplicate: (a: Allocation) => void;
   onDrop: (allocationId: string, devId: string) => void;
   moved: Pick<Allocation, "id" | "sprint_id" | "dev_id"> | null;
-  replicatingIds: ReadonlySet<string>;
+  categories: AllocationCategory[];
+  replicaBlock: (a: Allocation) => string | null;
+  /** Cards com gravação em andamento (#138). */
+  busyIds: ReadonlySet<string>;
+  onKeyMove: (e: React.KeyboardEvent, a: Allocation) => void;
 }) {
   // Com semanas, o botão da sprint e cada célula cobrem as W+1 linhas da grade
   // externa (#91); as células viram subgrid para que a mesma semana tenha a
@@ -59,32 +67,48 @@ export function SprintRow({
   const spanStyle = hasWeeked ? { gridRow: `span ${weekCount + 1}` } : undefined;
   // Célula em que o botão do mouse desceu sem nada aberto por cima.
   const pressedCell = useRef<string | null>(null);
+  const title = [sprint.quarter, sprint.code, formatRange(sprint.start_date, sprint.end_date)]
+    .filter(Boolean)
+    .join(" · ");
+  const headerClass =
+    "board-sticky-col sticky left-0 z-20 overflow-hidden border-b border-r border-grid-line px-3 py-1.5 text-left";
+  const heading = (
+    <>
+      <div className="flex items-start gap-2">
+        {sprint.quarter ? (
+          <span className="rounded bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground">
+            {sprint.quarter}
+          </span>
+        ) : null}
+        <span className="min-w-0 break-words text-sm font-semibold">{sprint.code}</span>
+        {canEdit ? (
+          <Pencil className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
+        ) : null}
+      </div>
+      {/* Com algarismos de largura fixa o período mede sempre ~123px e cabe
+          numa linha nos 160px da coluna (issue #94). */}
+      <p className="whitespace-nowrap text-xs leading-tight tabular-nums text-muted-foreground">
+        {formatRange(sprint.start_date, sprint.end_date)}
+      </p>
+    </>
+  );
   return (
     <>
-      <button
-        data-sprint={sprint.id}
-        onClick={onEditSprint}
-        style={spanStyle}
-        title={[sprint.quarter, sprint.code, formatRange(sprint.start_date, sprint.end_date)]
-          .filter(Boolean)
-          .join(" · ")}
-        className="board-sticky-col group sticky left-0 z-20 overflow-hidden border-b border-r border-grid-line px-3 py-1.5 text-left hover:bg-secondary"
-      >
-        <div className="flex items-start gap-2">
-          {sprint.quarter ? (
-            <span className="rounded bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground">
-              {sprint.quarter}
-            </span>
-          ) : null}
-          <span className="min-w-0 break-words text-sm font-semibold">{sprint.code}</span>
-          <Pencil className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
+      {canEdit ? (
+        <button
+          data-sprint={sprint.id}
+          onClick={onEditSprint}
+          style={spanStyle}
+          title={title}
+          className={`${headerClass} group hover:bg-secondary`}
+        >
+          {heading}
+        </button>
+      ) : (
+        <div data-sprint={sprint.id} style={spanStyle} title={title} className={headerClass}>
+          {heading}
         </div>
-        {/* Com algarismos de largura fixa o período mede sempre ~123px e cabe
-            numa linha nos 160px da coluna (issue #94). */}
-        <p className="whitespace-nowrap text-xs leading-tight tabular-nums text-muted-foreground">
-          {formatRange(sprint.start_date, sprint.end_date)}
-        </p>
-      </button>
+      )}
 
       {devs.map((d) => {
         const key = `${sprint.id}:${d.id}`;
@@ -106,9 +130,12 @@ export function SprintRow({
             fill={fill}
             canEdit={canEdit}
             dnd={cardDnd}
+            category={categoryOf(a, categories)}
+            replicaBlock={canEdit ? replicaBlock(a) : null}
+            busy={busyIds.has(a.id)}
             onEdit={() => onEdit(a)}
             onReplicate={() => onReplicate(a)}
-            isReplicating={replicatingIds.has(a.id)}
+            onKeyMove={(e) => onKeyMove(e, a)}
             highlighted={
               moved?.id === a.id && moved.sprint_id === a.sprint_id && moved.dev_id === a.dev_id
             }
@@ -185,7 +212,7 @@ export function SprintRow({
               const target = e.target as Element;
               // O evento do React borbulha também dos portais (cartão flutuante).
               if (!e.currentTarget.contains(target)) return;
-              if (target.closest('a, button, [role="button"]')) return;
+              if (target.closest("a, button, [data-card]")) return;
               onAdd(d.id);
             }}
             onDragOver={(e) => {

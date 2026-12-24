@@ -28,7 +28,6 @@ import {
   currentSprint,
   formatAvailability,
   getSprintYear,
-  isDevAvailableInSprint,
   matchesBoardFilters,
   normalizeSearchText,
   recentSprints,
@@ -48,6 +47,9 @@ import type { BoardSearch } from "@/lib/board-search";
 import type { JiraProjectKey } from "@/lib/projects";
 import { todayIso } from "@/lib/relatorio/search";
 import { boardErrorMessage } from "@/lib/board-errors";
+import { cardKeyMove, reorderGroup } from "@/lib/board-keys";
+import { replicaBlockReason } from "@/lib/replica";
+import { useFollowCardFocus } from "@/hooks/use-follow-card-focus";
 import {
   useAllocationsQuery,
   useCategoriesQuery,
@@ -248,23 +250,6 @@ export function BoardGrid({
   const allocations = useMemo(() => allocQ.data ?? [], [allocQ.data]);
   const categories = useMemo(() => categoriesQ.data ?? [], [categoriesQ.data]);
 
-  // Motivo de bloqueio da replicação, ou `null` se pode replicar. Compartilhado
-  // pelos dois gatilhos (ícone de hover e botão do diálogo) — nenhum dos dois
-  // reimplementa esta checagem. Usa `sprints` (lista completa, sem filtro de
-  // ano): a próxima sprint pode cair no ano seguinte.
-  const buildReplicaBlockReason = (allocation: Allocation): string | null => {
-    const nextSprint = resolveNextSprint(sprints, allocation.sprint_id);
-    if (!nextSprint) {
-      const current = sprints.find((s) => s.id === allocation.sprint_id);
-      return `Não há sprint cadastrada depois de ${current?.code ?? "desta sprint"}.`;
-    }
-    const dev = devs.find((d) => d.id === allocation.dev_id);
-    if (dev && !isDevAvailableInSprint(dev, nextSprint)) {
-      return `${dev.name} está fora da janela de disponibilidade em ${nextSprint.code}.`;
-    }
-    return null;
-  };
-
   // Insere uma cópia do card na próxima sprint sequencial, mesma pessoa.
   // `jira_project: project` é redundante em runtime — o trigger
   // `allocations_set_project` recalcula a coluna a partir de `dev_id` antes
@@ -275,7 +260,7 @@ export function BoardGrid({
   // (ou 0 se a célula estiver vazia).
   const replicate = useMutation({
     mutationFn: async (allocation: Allocation) => {
-      const blockReason = buildReplicaBlockReason(allocation);
+      const blockReason = replicaBlockReason(allocation, sprints, devsQ.data ?? []);
       if (blockReason) throw new Error(blockReason);
       const nextSprint = resolveNextSprint(sprints, allocation.sprint_id)!;
       const siblingPositions = allocations
@@ -489,6 +474,7 @@ export function BoardGrid({
       // Durante a gravação não reordena: as posições em cache ainda são
       // otimistas. Arrastar entre células continua liberado.
       if (!canEdit || reorderAllocations.isPending || !src || src.id === target.id) return;
+      if (busyIds.has(target.id)) return;
       if (src.sprint_id !== target.sprint_id || src.dev_id !== target.dev_id) return;
       if (!sameWeeks(src, target)) return;
       e.preventDefault();
@@ -513,31 +499,43 @@ export function BoardGrid({
       setCardDrop(null);
       const src = draggingAllocation.current;
       draggingAllocation.current = null;
-      if (!src) return;
-      const cell = (byCell.get(`${target.sprint_id}:${target.dev_id}`) ?? []).filter(
-        (a) => a.id !== src.id,
-      );
-      const at = cell.findIndex((a) => a.id === target.id);
-      if (at === -1) return;
-      cell.splice(at + (side === "after" ? 1 : 0), 0, src);
-      // Renumera a célula inteira: normaliza duplicatas e buracos herdados.
-      const changes = renumberChanges(cell);
-      if (changes.length > 0) reorderAllocations.mutate({ changes });
+      if (src) void placeBeside(src, target, side);
     },
   };
 
+  const [reorderingId, setReorderingId] = useState<string | null>(null);
+  const placeBeside = async (src: Allocation, target: Allocation, side: "before" | "after") => {
+    const cell = (byCell.get(`${target.sprint_id}:${target.dev_id}`) ?? []).filter(
+      (a) => a.id !== src.id,
+    );
+    const at = cell.findIndex((a) => a.id === target.id);
+    if (at === -1) return;
+    cell.splice(at + (side === "after" ? 1 : 0), 0, src);
+    // Renumera a célula inteira: normaliza duplicatas e buracos herdados.
+    const changes = renumberChanges(cell);
+    if (changes.length === 0) return;
+    setReorderingId(src.id);
+    try {
+      await reorderAllocations.mutateAsync({ changes });
+    } catch {
+      // Erro já tratado (toast) pelo hook.
+    } finally {
+      setReorderingId(null);
+    }
+  };
+
   // Mover entre células passa pela mesma pilha de Desfazer do Gantt (#132). As
-  // semanas vêm cortadas para a sprint de destino (#91).
+  // semanas vêm cortadas para a sprint de destino (#91). `true` se gravou o gesto.
   const moveCard = (id: string, sprint: Sprint, devId: string) => {
     const allocation = allocations.find((a) => a.id === id);
-    if (!allocation) return;
+    if (!allocation) return false;
     const { sprint_id, dev_id, week_start, week_end } = allocation;
     // Soltar na própria célula não move nada (#91).
-    if (sprint_id === sprint.id && dev_id === devId) return;
+    if (sprint_id === sprint.id && dev_id === devId) return false;
     // `apply` ignoraria o gesto em silêncio com outra gravação em andamento.
     if (history.isPending) {
       toast.error("Aguarde a gravação anterior terminar.");
-      return;
+      return false;
     }
     const to = { sprint_id: sprint.id, dev_id: devId, ...clampWeeksToSprint(allocation, sprint) };
     window.clearTimeout(movedTimer.current);
@@ -552,6 +550,44 @@ export function BoardGrid({
       },
       `Movida para ${sprint.code} · ${dev?.name}.`,
     );
+    return true;
+  };
+
+  const busyIds = new Set([...replicatingSet, ...history.pendingIds]);
+  if (reorderingId) busyIds.add(reorderingId);
+  const followCard = useFollowCardFocus(busyIds);
+
+  // Alt + setas no card (#140). `seq` recria o texto para o leitor de tela
+  // anunciar de novo um aviso repetido.
+  const [announcement, setAnnouncement] = useState({ seq: 0, text: "" });
+  const announce = (text: string) => setAnnouncement((a) => ({ seq: a.seq + 1, text }));
+  const onKeyMove = (e: React.KeyboardEvent, allocation: Allocation, sprint: Sprint) => {
+    const cell = byCell.get(`${allocation.sprint_id}:${allocation.dev_id}`) ?? [];
+    const move = cardKeyMove({
+      key: e.key,
+      allocation,
+      cell,
+      devs: visibleDevs,
+      sprint,
+    });
+    if (!move) return;
+    if (move.kind === "bloqueado") {
+      announce(move.reason);
+    } else if (move.kind === "mover") {
+      if (!moveCard(allocation.id, sprint, move.devId)) return;
+      followCard(allocation.id);
+      announce(`Movida para ${devs.find((d) => d.id === move.devId)?.name}.`);
+    } else if (reorderAllocations.isPending) {
+      // Como no arraste: as posições em cache ainda são otimistas.
+      announce("Aguarde a gravação anterior terminar.");
+    } else {
+      const group = reorderGroup(allocation, cell);
+      const from = group.findIndex((a) => a.id === allocation.id);
+      const side = move.toIndex > from ? "after" : "before";
+      followCard(allocation.id);
+      void placeBeside(allocation, group[move.toIndex]!, side);
+      announce(`Posição ${move.toIndex + 1} de ${group.length}.`);
+    }
   };
 
   // Ao abrir o Quadro, uma vez só: rola até a sprint atual, logo abaixo do
@@ -942,8 +978,8 @@ export function BoardGrid({
                             style={{
                               boxShadow: `inset 0 -3px 0 0 ${team?.color ?? "transparent"}`,
                             }}
-                            className={`group sticky top-0 z-30 flex overflow-hidden border-b border-r border-grid-line bg-surface-2 last:border-r-0 hover:bg-secondary ${
-                              canEdit ? "cursor-grab active:cursor-grabbing" : ""
+                            className={`group sticky top-0 z-30 flex overflow-hidden border-b border-r border-grid-line bg-surface-2 last:border-r-0 ${
+                              canEdit ? "cursor-grab hover:bg-secondary active:cursor-grabbing" : ""
                             } ${draggingDevId === d.id ? "opacity-50" : ""}`}
                           >
                             {dropSide ? (
@@ -955,40 +991,52 @@ export function BoardGrid({
                               />
                             ) : null}
                             {/* O wrapper `div` leva o arraste e o estilo; o botão
-                              interno abre o diálogo. O olho é irmão dele (não
-                              filho): `<button>` dentro de `<button>` é inválido. */}
-                            <button
-                              type="button"
-                              data-dev-focus={d.id}
-                              onClick={() => {
-                                if (!canEdit) return;
-                                setDevDialog({ open: true, dev: d });
-                              }}
-                              className="flex min-w-0 flex-1 flex-col px-3 py-2 text-left"
-                            >
-                              <span className="flex w-full items-center gap-2">
-                                <span
-                                  className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                                  style={{ backgroundColor: team?.color ?? "#94a3b8" }}
-                                >
-                                  {d.initials || d.name.slice(0, 2).toUpperCase()}
-                                </span>
-                                <span className="flex min-w-0 flex-col">
-                                  <span className="truncate text-sm font-medium">{d.name}</span>
-                                  {team ? (
-                                    <span className="truncate text-xs text-muted-foreground">
-                                      {team.name}
+                              interno abre o diálogo (o leitor só lê). O olho é
+                              irmão dele: `<button>` dentro de `<button>` é
+                              inválido. */}
+                            {(() => {
+                              const content = (
+                                <>
+                                  <span className="flex w-full items-center gap-2">
+                                    <span
+                                      className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                                      style={{ backgroundColor: team?.color ?? "#94a3b8" }}
+                                    >
+                                      {d.initials || d.name.slice(0, 2).toUpperCase()}
+                                    </span>
+                                    <span className="flex min-w-0 flex-col">
+                                      <span className="truncate text-sm font-medium">{d.name}</span>
+                                      {team ? (
+                                        <span className="truncate text-xs text-muted-foreground">
+                                          {team.name}
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                    {canEdit ? (
+                                      <Pencil className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
+                                    ) : null}
+                                  </span>
+                                  {headerSprint ? (
+                                    <span className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                                      {headerSprint.code}: {load}
                                     </span>
                                   ) : null}
-                                </span>
-                                <Pencil className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
-                              </span>
-                              {headerSprint ? (
-                                <span className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-                                  {headerSprint.code}: {load}
-                                </span>
-                              ) : null}
-                            </button>
+                                </>
+                              );
+                              const className = "flex min-w-0 flex-1 flex-col px-3 py-2 text-left";
+                              return canEdit ? (
+                                <button
+                                  type="button"
+                                  data-dev-focus={d.id}
+                                  onClick={() => setDevDialog({ open: true, dev: d })}
+                                  className={className}
+                                >
+                                  {content}
+                                </button>
+                              ) : (
+                                <div className={className}>{content}</div>
+                              );
+                            })()}
                             {/* Ocultar a pessoa (#124): vale para leitor e editor. Não
                               inicia arraste de coluna nem abre o diálogo. */}
                             {focus ? null : (
@@ -1044,7 +1092,7 @@ export function BoardGrid({
                       }}
                       onReplicate={(a) => {
                         if (!canEdit) return;
-                        const blockReason = buildReplicaBlockReason(a);
+                        const blockReason = replicaBlockReason(a, sprints, devs);
                         if (blockReason) {
                           toast.error(blockReason);
                           return;
@@ -1055,7 +1103,12 @@ export function BoardGrid({
                         if (canEdit) moveCard(id, s, devId);
                       }}
                       moved={moved}
-                      replicatingIds={replicatingSet}
+                      categories={categories}
+                      replicaBlock={(a) => replicaBlockReason(a, sprints, devs)}
+                      busyIds={busyIds}
+                      onKeyMove={(e, a) => {
+                        if (canEdit) onKeyMove(e, a, s);
+                      }}
                     />
                   ))}
                 </div>
@@ -1063,6 +1116,10 @@ export function BoardGrid({
             </div>
           )}
         </main>
+
+        <div aria-live="polite" className="sr-only">
+          <span key={announcement.seq}>{announcement.text}</span>
+        </div>
 
         {/* AllocationDialog fica fora do condicional: não depende de projeto
             (o cartão herda o da pessoa no banco) e envolvê-lo remontaria o
@@ -1088,7 +1145,7 @@ export function BoardGrid({
             draft?.id
               ? (() => {
                   const allocation = allocations.find((a) => a.id === draft.id);
-                  return allocation ? buildReplicaBlockReason(allocation) : null;
+                  return allocation ? replicaBlockReason(allocation, sprints, devs) : null;
                 })()
               : undefined
           }

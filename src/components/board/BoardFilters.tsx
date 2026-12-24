@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Check, CircleCheck, CircleDashed, ListFilter } from "lucide-react";
+import { Check, ListFilter } from "lucide-react";
 import { TipoIcon } from "@/components/board/BoardCard";
+import { STATUS_ICON } from "@/components/gantt/category";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -12,9 +13,6 @@ import {
   type AllocationTipo,
 } from "@/lib/board";
 import type { BoardSearch } from "@/lib/board-search";
-
-// Os mesmos ícones da legenda do Gantt: cor ali é categoria, não status (#266).
-const STATUS_ICON = { especificada: CircleCheck, nao_especificada: CircleDashed } as const;
 
 /** Tipo e Status num popover; o botão diz o que está ligado (#137). */
 export function BoardFilters({

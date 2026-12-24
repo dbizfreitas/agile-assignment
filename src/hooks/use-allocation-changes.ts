@@ -117,7 +117,10 @@ export function useAllocationChanges(project: JiraProjectKey) {
     });
   };
 
-  return { apply, undo, canUndo: depth > 0, isPending: mutation.isPending };
+  // Os cards que a gravação em andamento está mudando de lugar, Desfazer incluído.
+  const pendingIds = mutation.isPending ? mutation.variables.updates.map((u) => u.id) : [];
+
+  return { apply, undo, canUndo: depth > 0, isPending: mutation.isPending, pendingIds };
 }
 
 export type AllocationHistory = ReturnType<typeof useAllocationChanges>;

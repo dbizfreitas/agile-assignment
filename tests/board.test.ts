@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { currentSprint, normalizeSearchText, recentSprints, sanitizeTickets } from "@/lib/board";
+import {
+  cardName,
+  currentSprint,
+  normalizeSearchText,
+  recentSprints,
+  sanitizeTickets,
+} from "@/lib/board";
 import type { Sprint } from "@/lib/board";
 import { parseBoardSearch } from "@/lib/board-search";
 
@@ -55,5 +61,34 @@ test("filtro inválido na URL cai no padrão", () => {
     ano: 2027,
     q: "123",
     tipo: "bug",
+  });
+});
+
+describe("cardName (#150, #266, #141)", () => {
+  const card = {
+    title: "Exportar CSV",
+    tipo: "bug",
+    status: "especificada",
+    week_start: 1,
+    week_end: 2,
+  } as const;
+
+  test("tipo, nome, status, categoria escolhida e semana", () => {
+    expect(cardName(card, "Dívida técnica")).toBe(
+      "Bug, Exportar CSV, Especificada, categoria Dívida técnica, semanas 1 a 2",
+    );
+  });
+  test("sem categoria escolhida nem semana; uma semana só", () => {
+    expect(cardName({ ...card, week_start: null, week_end: null }, null)).toBe(
+      "Bug, Exportar CSV, Especificada",
+    );
+    expect(cardName({ ...card, week_end: null }, null)).toBe(
+      "Bug, Exportar CSV, Especificada, semana 1",
+    );
+  });
+  test("férias não têm status; fora do filtro vai no fim", () => {
+    expect(
+      cardName({ ...card, tipo: "ferias", week_start: null, week_end: null }, null, true),
+    ).toBe("Férias / ausência, Exportar CSV (fora do filtro)");
   });
 });

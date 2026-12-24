@@ -1,10 +1,12 @@
 import { Copy, Loader2 } from "lucide-react";
-import { TIPO_ICON } from "@/components/gantt/category";
+import { STATUS_ICON, TIPO_ICON } from "@/components/gantt/category";
 import { TicketSummary } from "@/components/TicketLinks";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isFocusGivenBack } from "@/hooks/use-return-focus";
 import {
   accentClassFor,
+  cardName,
   chipClassFor,
   hasSpecStatus,
   statusInfo,
@@ -14,6 +16,7 @@ import {
   type Allocation,
   type AllocationTipo,
 } from "@/lib/board";
+import type { CategoryView } from "@/lib/categories";
 
 export type CardDnd = {
   /** Lado do indicador de soltar neste card, ou `null` se ele não é o alvo. */
@@ -34,9 +37,12 @@ export function BoardCard({
   fill,
   canEdit,
   dnd,
+  category,
+  replicaBlock,
+  busy,
   onEdit,
   onReplicate,
-  isReplicating,
+  onKeyMove,
   highlighted,
 }: {
   allocation: Allocation;
@@ -47,9 +53,14 @@ export function BoardCard({
   fill: boolean;
   canEdit: boolean;
   dnd: CardDnd;
+  category: CategoryView;
+  /** Por que não dá para replicar, ou `null` se dá. */
+  replicaBlock: string | null;
+  /** Gravação deste card em andamento: não aceita outro gesto. */
+  busy: boolean;
   onEdit: () => void;
   onReplicate: () => void;
-  isReplicating: boolean;
+  onKeyMove: (e: React.KeyboardEvent) => void;
   /** Acabou de ser movido (#132). */
   highlighted: boolean;
 }) {
@@ -58,14 +69,39 @@ export function BoardCard({
   const accentClass = accentClassFor(allocation);
   const badge = weekBadge(allocation);
   const dropSide = dnd.dropSide(allocation.id);
+  const categoryName = category.chosen ? category.name : null;
+  const name = cardName(allocation, categoryName, dimmed);
+  const StatusIcon = hasSpecStatus(allocation.tipo) ? STATUS_ICON[allocation.status] : null;
+  const replicateTitle = busy
+    ? "Gravando…"
+    : replicaBlock
+      ? `Não é possível replicar: ${replicaBlock}`
+      : "Replicar na próxima sprint";
+  const title = (
+    <span
+      className={`text-sm font-medium leading-snug ${allowWrap ? "line-clamp-4" : "line-clamp-2"}`}
+    >
+      {badge ? (
+        <span aria-hidden className="float-right ml-1 text-xs tabular-nums">
+          {badge}
+        </span>
+      ) : null}
+      <TipoIcon tipo={allocation.tipo} className="mr-1 inline align-[-2px]" />
+      {StatusIcon ? <StatusIcon aria-hidden className="mr-1 inline size-3.5 align-[-2px]" /> : null}
+      {allocation.title}
+    </span>
+  );
   return (
     <HoverCard openDelay={300}>
       <HoverCardTrigger asChild>
         {/* group/chip: escopo próprio de hover, para não conflitar com
             group/cell (o "+ demanda" da célula) nem acender o ícone de outro
-            card na mesma célula. */}
+            card na mesma célula.
+            Quem edita tem o nome como botão e o resto do card só responde ao
+            mouse; o leitor foca o card inteiro, que não faz nada ao clicar. */}
         <div
-          draggable={canEdit}
+          data-card
+          draggable={canEdit && !busy}
           onDragStart={(e) => {
             e.dataTransfer.setData("text/allocation", allocation.id);
             dnd.start(allocation);
@@ -74,36 +110,50 @@ export function BoardCard({
           onDragOver={(e) => dnd.over(e, allocation)}
           onDragLeave={(e) => dnd.leave(e, allocation)}
           onDrop={(e) => dnd.drop(e, allocation)}
-          onClick={onEdit}
-          // Nem o foco por clique nem o devolvido por um diálogo abrem o cartão
-          // flutuante, que taparia a coluna ao lado. Pelo teclado ele abre.
-          onFocus={(e) => {
-            if (isFocusGivenBack(e.target) || !e.target.matches(":focus-visible"))
-              e.preventDefault();
+          onClick={(e) => {
+            const target = e.target as Element;
+            // O evento do React borbulha também dos portais (dica do Replicar).
+            if (!canEdit || busy || !e.currentTarget.contains(target)) return;
+            if (target.closest("a, button")) return;
+            onEdit();
           }}
-          // Teclado: o card é o gatilho de edição, então precisa ser focável e
-          // acionável por Enter/Espaço (o arrastar continua só com mouse; a
-          // alternativa por teclado é o Sprint/Pessoa do diálogo).
-          role="button"
-          tabIndex={0}
-          data-allocations={allocation.id}
-          aria-label={`Editar demanda: ${tipoInfo(allocation.tipo).label}, ${allocation.title}`}
           onKeyDown={(e) => {
-            // Só reage ao foco no próprio card: Enter/Espaço no "Replicar" ou
-            // no link do ticket (filhos) têm a ação nativa deles.
-            if (e.target !== e.currentTarget) return;
-            if (e.key === "Enter" || e.key === " ") {
-              // Sem isto o Espaço também rolaria a página.
-              e.preventDefault();
-              onEdit();
-            }
+            if (!canEdit || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+            if (!e.key.startsWith("Arrow")) return;
+            // Mesmo sem ter para onde ir: Alt+← é "voltar" no navegador.
+            e.preventDefault();
+            if (!busy) onKeyMove(e);
           }}
+          // O cartão flutuante abre com o foco do teclado no card, não no link
+          // nem no Replicar, nem por clique ou foco devolvido: ele taparia a
+          // coluna ao lado.
+          onFocus={(e) => {
+            const target = e.target as HTMLElement;
+            if (
+              !target.hasAttribute("data-allocations") ||
+              isFocusGivenBack(target) ||
+              !target.matches(":focus-visible")
+            )
+              e.preventDefault();
+          }}
+          {...(canEdit
+            ? {}
+            : {
+                role: "article",
+                tabIndex: 0,
+                "aria-label": name,
+                "data-allocations": allocation.id,
+              })}
+          aria-busy={busy || undefined}
           // `fill`: cresce (flex-1) para ocupar a altura que sobra (card único da
           // célula, ou último card do grupo de semanas).
-          className={`group/chip relative shrink-0 overflow-hidden rounded-md border-l-[3px] px-2 py-1.5 text-left text-foreground shadow-card transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          // `bg-surface` opaco por baixo do tom de status: sobre célula
+          // indisponível o texto perderia contraste.
+          className={`group/chip relative isolate shrink-0 overflow-hidden rounded-md border-l-[3px] bg-surface px-2 py-1.5 text-left text-foreground shadow-card transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring has-[[data-allocations]:focus-visible]:ring-2 has-[[data-allocations]:focus-visible]:ring-ring ${
             canEdit ? "cursor-grab active:cursor-grabbing" : "cursor-default"
-          } ${fill ? "flex-1" : ""} ${washClass} ${accentClass} ${dimmed ? "opacity-25" : ""} ${highlighted ? "ring-2 ring-primary" : ""}`}
+          } ${fill ? "flex-1" : ""} ${accentClass} ${dimmed ? "opacity-25" : ""} ${highlighted ? "ring-2 ring-primary" : ""}`}
         >
+          <span aria-hidden className={`pointer-events-none absolute inset-0 -z-10 ${washClass}`} />
           {dropSide ? (
             <span
               aria-hidden
@@ -112,52 +162,48 @@ export function BoardCard({
               }`}
             />
           ) : null}
-          {badge ? (
-            // Some no hover do card quando editável: o botão de replicar ocupa o
-            // mesmo canto.
-            <span
-              className={`pointer-events-none absolute right-1.5 top-1.5 text-xs font-medium tabular-nums text-foreground/70 transition-opacity ${
-                canEdit
-                  ? "group-hover/chip:opacity-0 group-focus-visible/chip:opacity-0 group-has-[:focus-visible]/chip:opacity-0"
-                  : ""
-              }`}
-            >
-              {badge}
-            </span>
-          ) : null}
           {canEdit ? (
-            <button
-              onClick={(e) => {
-                // Sem isto, o clique no ícone também dispara o onClick do
-                // card (linha acima) e abre o AllocationDialog junto.
-                e.stopPropagation();
-                // Replicação em andamento: ignora o clique (evita cópias
-                // duplicadas por cliques rápidos).
-                if (isReplicating) return;
-                onReplicate();
-              }}
-              aria-disabled={isReplicating}
-              title={isReplicating ? "Replicando…" : "Replicar na próxima sprint"}
-              aria-label={isReplicating ? "Replicando…" : "Replicar na próxima sprint"}
-              className={`absolute right-1 top-1.5 z-10 rounded p-0.5 text-foreground/60 transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/chip:opacity-100 group-focus-visible/chip:opacity-100 group-has-[:focus-visible]/chip:opacity-100 ${
-                isReplicating ? "cursor-wait opacity-100" : "opacity-0"
-              }`}
-            >
-              {isReplicating ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <Copy className="size-3" />
-              )}
-            </button>
-          ) : null}
-          <p
-            className={`text-sm font-medium leading-snug ${allowWrap ? "line-clamp-4" : "line-clamp-2"} ${!badge && canEdit ? "pr-4" : ""}`}
-          >
-            {/* Abre lugar para o selo só na primeira linha. */}
-            {badge ? <span aria-hidden className="float-right h-[1lh] w-11" /> : null}
-            <TipoIcon tipo={allocation.tipo} className="mr-1 inline align-[-2px]" />
-            {allocation.title}
-          </p>
+            <div className="flex items-start gap-0.5">
+              <button
+                type="button"
+                data-allocations={allocation.id}
+                aria-label={`Editar demanda: ${name}`}
+                aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight"
+                aria-disabled={busy || undefined}
+                onClick={() => {
+                  if (!busy) onEdit();
+                }}
+                className="min-w-0 flex-1 cursor-[inherit] text-left focus-visible:outline-none"
+              >
+                {title}
+              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!busy && !replicaBlock) onReplicate();
+                    }}
+                    aria-disabled={busy || !!replicaBlock}
+                    aria-label={replicateTitle}
+                    className={`-mr-1 -mt-0.5 flex size-6 shrink-0 items-center justify-center rounded transition-opacity hover:bg-background/60 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/chip:opacity-100 group-has-[:focus-visible]/chip:opacity-100 ${
+                      busy ? "cursor-wait opacity-100" : "opacity-0"
+                    } ${replicaBlock && !busy ? "cursor-not-allowed [&>svg]:opacity-40" : ""}`}
+                  >
+                    {busy ? (
+                      <Loader2 aria-hidden className="size-3.5 animate-spin" />
+                    ) : (
+                      <Copy aria-hidden className="size-3.5" />
+                    )}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>{replicateTitle}</TooltipContent>
+              </Tooltip>
+            </div>
+          ) : (
+            <p>{title}</p>
+          )}
+          {categoryName ? <p className="truncate text-xs">{categoryName}</p> : null}
           {allowWrap && (allocation.tickets.length > 0 || allocation.notes) ? (
             allocation.tickets.length > 1 ? (
               // Vários tickets: ocupam linha própria (todos visíveis, com quebra)
@@ -167,14 +213,12 @@ export function BoardCard({
                   tickets={allocation.tickets}
                   stopPropagation
                   showAll
-                  className="mt-1 text-xs opacity-80"
+                  className="mt-1 text-xs [&_a]:min-h-6"
                 />
-                {allocation.notes ? (
-                  <p className="truncate text-xs opacity-80">{allocation.notes}</p>
-                ) : null}
+                {allocation.notes ? <p className="truncate text-xs">{allocation.notes}</p> : null}
               </>
             ) : (
-              <div className="mt-1 flex items-center gap-1.5 text-xs opacity-80">
+              <div className="mt-1 flex items-center gap-1.5 text-xs [&_a]:min-h-6">
                 <TicketSummary tickets={allocation.tickets} stopPropagation />
                 {allocation.notes ? <span className="truncate">{allocation.notes}</span> : null}
               </div>
@@ -200,10 +244,18 @@ export function BoardCard({
             </span>
           ) : null}
         </div>
-        <TicketSummary tickets={allocation.tickets} className="text-xs" showAll />
+        <TicketSummary tickets={allocation.tickets} className="text-xs [&_a]:min-h-6" showAll />
         <p className="text-sm font-medium leading-snug">{allocation.title}</p>
         {allocation.notes ? (
           <p className="text-xs text-muted-foreground">{allocation.notes}</p>
+        ) : null}
+        {categoryName ? (
+          <p className="text-xs text-muted-foreground">Categoria: {categoryName}</p>
+        ) : null}
+        {canEdit ? (
+          <p className="text-xs text-muted-foreground">
+            Alt + ↑ ↓ reordena · Alt + ← → troca de pessoa
+          </p>
         ) : null}
       </HoverCardContent>
     </HoverCard>

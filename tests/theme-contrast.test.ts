@@ -70,3 +70,14 @@ test("fundo claro e cartão escuro são os da Way2", () => {
   expect(tokens(":root")["background"]).toBe("#f0f7fc");
   expect(tokens(".dark")["card"]).toBe("#203460");
 });
+
+// O card pinta o fundo de status sobre `surface` opaco, então não depende da
+// célula em que está (#151).
+describe.each([":root", ".dark"] as const)("texto do card em %s (#151)", (theme) => {
+  const t = tokens(theme);
+  test.each(["nao-especificada", "especificada", "bug", "ferias"])("sobre %s", (st) => {
+    expect(contrast(t["foreground"]!, over(t[`st-${st}`]!, t["card"]!))).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  });
+});
