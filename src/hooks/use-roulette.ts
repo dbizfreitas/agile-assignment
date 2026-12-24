@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { JiraProjectKey } from "@/lib/projects";
+import { drawOrder } from "@/lib/retrospectivas/participants";
 import type { RetroParticipant } from "./use-retro-participants";
 
 // SQLSTATE customizados das RPCs do sorteio (mesmo padrão de src/lib/admin-errors.ts).
@@ -158,11 +159,10 @@ export function useRoulette(
   const skipped = useMemo(() => new Set(shown?.skippedEmails ?? []), [shown?.skippedEmails]);
   const lastWinner = spinning ? null : (shown?.lastWinnerEmail ?? null);
 
-  const order = useMemo(() => {
-    const emails = new Set(participants.map((p) => p.email));
-    const present = (shown?.drawnEmails ?? []).filter((email) => emails.has(email));
-    return new Map(present.map((email, i) => [email, i + 1]));
-  }, [participants, shown?.drawnEmails]);
+  const order = useMemo(
+    () => drawOrder(participants, shown?.drawnEmails ?? []),
+    [participants, shown?.drawnEmails],
+  );
 
   const available = useMemo(
     () =>

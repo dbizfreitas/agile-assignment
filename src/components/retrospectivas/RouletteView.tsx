@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { RotateCcw, Shuffle } from "lucide-react";
 import {
   AlertDialog,
@@ -75,6 +75,23 @@ export function RouletteView() {
     if (list.failed) list.retry();
     if (roulette.failed) roulette.retry();
   };
+
+  // A seção em que está cada pessoa: quando ela muda, o card é remontado e o foco
+  // cai no `body`, onde o próximo Enter ou Espaço sortearia.
+  const sectionOf = (email: string) =>
+    groups.drawn.some((p) => p.email === email)
+      ? "drawn"
+      : groups.absent.some((p) => p.email === email)
+        ? "absent"
+        : "pool";
+  const moving = useRef<{ email: string; from: string } | null>(null);
+  useLayoutEffect(() => {
+    const move = moving.current;
+    if (!move || sectionOf(move.email) === move.from) return;
+    moving.current = null;
+    if (document.activeElement !== document.body) return;
+    document.querySelector<HTMLElement>(`[data-participant="${CSS.escape(move.email)}"]`)?.focus();
+  });
 
   // Espaço ou Enter sorteiam (#205).
   const spinButtonRef = useRef<HTMLButtonElement>(null);
@@ -248,6 +265,9 @@ export function RouletteView() {
                         onUnmark={() => roulette.unmark(p.email)}
                         onSkip={() => roulette.skip(p.email)}
                         onUnskip={() => roulette.unskip(p.email)}
+                        onKeyboardMove={() => {
+                          moving.current = { email: p.email, from: sectionOf(p.email) };
+                        }}
                       />
                     ))}
                   </ul>

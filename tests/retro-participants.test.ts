@@ -7,6 +7,7 @@ import {
   rouletteScreen,
   SKIPPED_COLOR,
   displayNames,
+  drawOrder,
   resetDescription,
 } from "@/lib/retrospectivas/participants";
 
@@ -128,5 +129,15 @@ describe("contraste das iniciais (#206)", () => {
     expect(avatarColor({ name: "", email: "", color: "#fde047" }, 0)).toBe("#fde047");
     expect(initialsColor("#fde047")).toBe("#1e1e1e");
     expect(initialsColor("#111827")).toBe("#ffffff");
+  });
+});
+
+describe("drawOrder", () => {
+  test("numera os sorteados na ordem do sorteio, sem quem já não é participante", () => {
+    const people = [{ email: "a@x" }, { email: "b@x" }];
+    expect([...drawOrder(people, ["b@x", "saiu@x", "a@x"])]).toEqual([
+      ["b@x", 1],
+      ["a@x", 2],
+    ]);
   });
 });

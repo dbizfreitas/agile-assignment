@@ -133,6 +133,16 @@ export function rouletteScreen(s: {
   return s.failed && !s.loading ? "erro" : "carregando";
 }
 
+// E-mail → 1º, 2º…, sem quem já não é participante: o número não salta.
+export function drawOrder(
+  participants: readonly { email: string }[],
+  drawnEmails: readonly string[],
+): Map<string, number> {
+  const emails = new Set(participants.map((p) => p.email));
+  const present = drawnEmails.filter((email) => emails.has(email));
+  return new Map(present.map((email, i) => [email, i + 1]));
+}
+
 // Separa por estado: os sorteados na ordem do sorteio, os demais na ordem recebida.
 export function groupByState<T extends { email: string }>(
   people: T[],

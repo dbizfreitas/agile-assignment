@@ -25,6 +25,8 @@ export type ParticipantCardProps = {
   onUnmark: () => void;
   onSkip: () => void;
   onUnskip: () => void;
+  /** Ação acionada pelo teclado: o card vai mudar de seção e o foco vai junto. */
+  onKeyboardMove: () => void;
 };
 
 export function ParticipantCard({
@@ -41,6 +43,7 @@ export function ParticipantCard({
   onUnmark,
   onSkip,
   onUnskip,
+  onKeyboardMove,
 }: ParticipantCardProps) {
   const drawn = order !== undefined;
   const pool = !drawn && !skipped;
@@ -89,7 +92,12 @@ export function ParticipantCard({
           variant="outline"
           size="sm"
           disabled={disabled}
-          onClick={drawn ? onUnmark : skipped ? onUnskip : onSkip}
+          data-participant={participant.email}
+          onClick={(e) => {
+            // `detail` 0 é clique de teclado.
+            if (e.detail === 0) onKeyboardMove();
+            (drawn ? onUnmark : skipped ? onUnskip : onSkip)();
+          }}
           aria-label={
             pool
               ? `Marcar ausente: ${participant.name}`
