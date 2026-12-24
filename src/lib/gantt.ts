@@ -315,6 +315,40 @@ export function barConflict(bar: GanttBar, dev: Dev): string | null {
 /** Cards que "aplicar à barra" alcança (#261). */
 export const barSiblingIds = (bar: GanttBar): string[] => bar.run;
 
+/**
+ * Os outros cards da mesma demanda do card aberto e as sprints que ela ocupa;
+ * `null` se ela não passa de uma sprint. As barras saem dos cards de agora, mas
+ * só vale quem ainda é a demanda como o card foi aberto: outra pessoa pode ter
+ * mudado nome, tipo ou categoria de um dos lados.
+ */
+export function demandSiblings(
+  card: Pick<Allocation, "id" | "sprint_id" | "title" | "tipo" | "category_id">,
+  dev: Dev,
+  project: string,
+  sprints: Sprint[],
+  allocations: Allocation[],
+  categoryKey: (a: Pick<Allocation, "tipo" | "category_id">) => string,
+): { ids: string[]; sprints: Sprint[] } | null {
+  const own = allocations.filter((a) => a.dev_id === dev.id && a.jira_project === project);
+  const rows = buildRows(buildQuarters(sprints), [dev], own, categoryKey);
+  const bar = [...rows.values()]
+    .flatMap((list) => list.flatMap((r) => r.bars))
+    .find((b) => b.segments.some((s) => s.allocation.id === card.id));
+  if (!bar) return null;
+  const run = new Set(barSiblingIds(bar));
+  const same = own.filter(
+    (a) =>
+      a.id !== card.id &&
+      run.has(a.id) &&
+      a.tipo === card.tipo &&
+      categoryKey(a) === categoryKey(card) &&
+      normalizeSearchText(a.title) === normalizeSearchText(card.title),
+  );
+  const ids = new Set([card.sprint_id, ...same.map((a) => a.sprint_id)]);
+  if (ids.size < 2) return null;
+  return { ids: same.map((a) => a.id), sprints: sprints.filter((s) => ids.has(s.id)) };
+}
+
 /** Disponíveis em alguma sprint do trimestre e sem card nele. */
 export function idleDevs(rows: GanttRow[]): Dev[] {
   return rows.filter((r) => r.bars.length === 0 && r.availableWeeks > 0).map((r) => r.dev);

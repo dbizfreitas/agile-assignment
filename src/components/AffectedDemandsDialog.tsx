@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,7 +28,11 @@ export function AffectedDemandsDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const count = affected?.length ?? 0;
+  // A lista segue na tela enquanto o diálogo some: sem isso, "0 demandas".
+  const [last, setLast] = useState<Allocation[]>([]);
+  if (affected && affected !== last) setLast(affected);
+  const items = affected ?? last;
+  const count = items.length;
   return (
     <AlertDialog open={affected != null} onOpenChange={(o) => !o && onCancel()}>
       <AlertDialogContent>
@@ -43,7 +48,7 @@ export function AffectedDemandsDialog({
           aria-label="Demandas afetadas"
           className="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring board-scroll"
         >
-          {affected?.map((a) => (
+          {items.map((a) => (
             <li key={a.id} className="flex min-h-8 items-center justify-between gap-3 px-2 py-1">
               <span className="min-w-0 break-words">{a.title}</span>
               <span className="shrink-0 text-xs text-muted-foreground">

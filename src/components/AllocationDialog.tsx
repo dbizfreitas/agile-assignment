@@ -148,6 +148,12 @@ export function AllocationDialog({
   const categories = useCategoriesQuery(project).data;
   const knownCategory = categories?.find((c) => c.id === categoryId) ?? null;
   const [applyToBar, setApplyToBar] = useState(false);
+  // Congelados na 1ª gravação com a caixa marcada: gravados os irmãos, uma falha
+  // no card editado faria eles deixarem de casar com o card como foi aberto, e a
+  // nova tentativa partiria a demanda.
+  const [frozen, setFrozen] = useState<typeof siblings>(null);
+  const siblingsSaved = useRef(false);
+  const demand = frozen ?? siblings;
   const [detailsOpen, setDetailsOpen] = useState(false);
   // Os valores com que o formulário abriu, já com as semanas cortadas: abrir e
   // fechar um card de sprint encurtada não é mudança.
@@ -172,6 +178,8 @@ export function AllocationDialog({
     setConfirming(false);
     if (!draft) return;
     setApplyToBar(false);
+    setFrozen(null);
+    siblingsSaved.current = false;
     setDetailsOpen(!!(draft.tickets?.length || draft.notes || draft.category_id));
     // Sprint editada depois pode ter menos semanas que o card guarda: exibe o
     // valor já cortado (salvar grava o cortado).
@@ -357,14 +365,16 @@ export function AllocationDialog({
         categories && !untouchedUnknown ? { category_id: knownCategory?.id ?? null } : {};
       // Primeiro os irmãos da barra (#261): se o card editado falhar depois, ele
       // ainda está na tela para tentar de novo.
-      if (draft.id && applyToBar && siblings && siblings.ids.length > 0) {
+      if (draft.id && applyToBar && demand && demand.ids.length > 0) {
+        setFrozen(demand);
         const others = await supabase
           .from("allocations")
           .update({ title: payload.title, tipo, ...category })
-          .in("id", siblings.ids)
+          .in("id", demand.ids)
           .eq("dev_id", draft.dev_id)
           .eq("jira_project", project);
         if (others.error) throw others.error;
+        siblingsSaved.current = true;
       }
       const res = draft.id
         ? await supabase
@@ -385,7 +395,13 @@ export function AllocationDialog({
       onOpenChange(false);
     },
     onError: (e: Error) => {
-      toast.error(boardErrorMessage(e, "allocation"));
+      const message = boardErrorMessage(e, "allocation");
+      const others = siblingsSaved.current && demand ? demand.sprints.length - 1 : 0;
+      toast.error(
+        others === 0
+          ? message
+          : `${message} ${others === 1 ? "A outra sprint já foi gravada" : `As outras ${others} sprints já foram gravadas`}: salve de novo para completar.`,
+      );
       // Os irmãos podem ter sido gravados antes da falha.
       qc.invalidateQueries({ queryKey: ["board", "allocations"] });
     },
@@ -506,11 +522,11 @@ export function AllocationDialog({
           </DialogHeader>
 
           <DialogBody className="space-y-4">
-            {siblings && sprint ? (
+            {demand && sprint ? (
               <div className="space-y-2 rounded-md border border-border bg-surface-2 p-3 text-sm">
                 <p>
                   {applyToBar
-                    ? `Nome, tipo e categoria valem para as ${siblings.sprints.length} sprints; o resto, só para a ${sprint.code}.`
+                    ? `Nome, tipo e categoria valem para as ${demand.sprints.length} sprints; o resto, só para a ${sprint.code}.`
                     : `Esta edição vale só para a ${sprint.code}.`}
                 </p>
                 <div className="flex items-start gap-2">
@@ -521,7 +537,7 @@ export function AllocationDialog({
                     className="mt-0.5"
                   />
                   <Label htmlFor="alloc-apply-bar" className="font-normal leading-snug">
-                    Aplicar nome, tipo e categoria às {siblings.sprints.length} sprints desta barra
+                    Aplicar nome, tipo e categoria às {demand.sprints.length} sprints desta demanda
                   </Label>
                 </div>
               </div>

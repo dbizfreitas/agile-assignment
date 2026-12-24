@@ -12,7 +12,7 @@ import { GanttView } from "@/components/gantt/GanttView";
 import { focusGridStop } from "@/components/gantt/grid-focus";
 import { SkipLink } from "@/components/SkipLink";
 import { headerLoad } from "@/lib/cell-load";
-import { barSiblingIds, buildQuarters, buildRows, sprintQuarterYear } from "@/lib/gantt";
+import { demandSiblings, sprintQuarterYear } from "@/lib/gantt";
 import { categoryOf } from "@/lib/categories";
 import { toast } from "sonner";
 import {
@@ -432,36 +432,26 @@ export function BoardGrid({
     return map;
   }, [allocations]);
 
-  // Os irmãos do card aberto (#261), pelo mesmo cálculo de barras do Gantt, com
-  // os cards de agora. Quem deixou de ser a mesma demanda do card como foi
-  // aberto (renomeado por outra pessoa, por exemplo) fica de fora.
+  // Os irmãos do card aberto (#261), pelo mesmo cálculo de barras do Gantt.
   const siblings = useMemo(() => {
-    if (!draft?.id) return null;
-    const dev = devs.find((d) => d.id === draft.dev_id);
-    if (!dev) return null;
-    const keyOf = (a: Allocation) => categoryOf(a, categories).key;
-    const rows = buildRows(buildQuarters(sprints), [dev], allocations, keyOf);
-    const bar = [...rows.values()]
-      .flatMap((list) => list.flatMap((r) => r.bars))
-      .find((b) => b.segments.some((s) => s.allocation.id === draft.id));
-    if (!bar) return null;
-    const run = new Set(barSiblingIds(bar));
-    const cards = allocations.filter((a) => run.has(a.id));
-    const opened = categoryOf(
-      { tipo: draft.tipo ?? "planejado", category_id: draft.category_id ?? null },
-      categories,
-    ).key;
-    const same = cards.filter(
-      (a) =>
-        a.id !== draft.id &&
-        a.tipo === draft.tipo &&
-        keyOf(a) === opened &&
-        normalizeSearchText(a.title) === normalizeSearchText(draft.title ?? ""),
+    const dev = devs.find((d) => d.id === draft?.dev_id);
+    if (!draft?.id || !dev) return null;
+    const card = {
+      id: draft.id,
+      sprint_id: draft.sprint_id,
+      title: draft.title ?? "",
+      tipo: draft.tipo ?? "planejado",
+      category_id: draft.category_id ?? null,
+    };
+    return demandSiblings(
+      card,
+      dev,
+      project,
+      sprints,
+      allocations,
+      (a) => categoryOf(a, categories).key,
     );
-    const sprintIds = new Set([draft.sprint_id, ...same.map((a) => a.sprint_id)]);
-    if (sprintIds.size < 2) return null;
-    return { ids: same.map((a) => a.id), sprints: sprints.filter((s) => sprintIds.has(s.id)) };
-  }, [draft, devs, allocations, categories, sprints]);
+  }, [draft, devs, project, allocations, categories, sprints]);
 
   const sprintsWithCards = useMemo(
     () => new Set(allocations.map((a) => a.sprint_id)),

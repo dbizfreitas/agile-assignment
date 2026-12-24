@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { affectedByAvailability, affectedBySprint } from "@/lib/affected";
 import type { Allocation, Dev, Sprint } from "@/lib/board";
-import { barConflict, barSiblingIds, buildQuarters, buildRows } from "@/lib/gantt";
+import { barConflict, barSiblingIds, buildQuarters, buildRows, demandSiblings } from "@/lib/gantt";
 
 const sprint = (id: string, start_date: string, end_date: string, quarter = "Q4") =>
   ({ id, code: id, quarter, start_date, end_date, position: 0 }) as Sprint;
@@ -125,5 +125,39 @@ describe("barras do Gantt (#265, #261)", () => {
     expect(bars).toHaveLength(2);
     expect(barSiblingIds(bars[0]!)).toEqual(["x", "y", "z"]);
     expect(barSiblingIds(bars[1]!)).toEqual(["x", "y", "z"]);
+  });
+});
+
+describe("demandSiblings (#261)", () => {
+  const sprints = [
+    sprint("26.3.6", "2026-09-28", "2026-10-02", "Q3"),
+    sprint("26.4.1", "2026-10-05", "2026-10-09"),
+    sprint("26.4.2", "2026-10-12", "2026-10-16"),
+  ];
+  const own = (id: string, sprint_id: string, over: Partial<Allocation> = {}) =>
+    card(id, sprint_id, null, null, { jira_project: "PIM", category_id: null, ...over });
+  const key = (a: Pick<Allocation, "category_id">) => a.category_id ?? "padrao";
+  const opened = own("y", "26.4.1");
+  const siblingsOf = (others: Allocation[], draft = opened) =>
+    demandSiblings(draft, dev("ana"), "PIM", sprints, [opened, ...others], key);
+
+  test("pega a demanda inteira, também o trecho em outro trimestre", () => {
+    const found = siblingsOf([own("x", "26.3.6"), own("z", "26.4.2")]);
+    expect(found?.ids).toEqual(["x", "z"]);
+    expect(found?.sprints.map((s) => s.id)).toEqual(["26.3.6", "26.4.1", "26.4.2"]);
+  });
+
+  test.each([
+    ["outra pessoa", { dev_id: "bia" }],
+    ["outro projeto", { jira_project: "PHUB" }],
+    ["outro título", { title: "Outra" }],
+    ["categoria diferente", { category_id: "cat" }],
+  ] as const)("fica de fora: %s", (_, over) => {
+    expect(siblingsOf([own("z", "26.4.2", over)])).toBeNull();
+  });
+
+  test("card renomeado por outra pessoa deixa de ter os irmãos de quando foi aberto", () => {
+    const renamed = [own("y", "26.4.1", { title: "Novo" }), own("z", "26.4.2", { title: "Novo" })];
+    expect(demandSiblings(opened, dev("ana"), "PIM", sprints, renamed, key)).toBeNull();
   });
 });
