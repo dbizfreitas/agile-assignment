@@ -1,12 +1,11 @@
-import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Info } from "lucide-react";
+import { Info } from "lucide-react";
 import { ChangeTimeline } from "@/components/relatorio/ChangeTimeline";
 import { ComparisonTable } from "@/components/relatorio/ComparisonTable";
 import { PlanningLockButton } from "@/components/relatorio/PlanningLockButton";
 import { LoadError } from "@/components/LoadError";
 import { Filter, Message } from "@/components/relatorio/ReportControls";
+import { ReportHeader } from "@/components/relatorio/ReportHeader";
 import { ReportSummary } from "@/components/relatorio/ReportSummary";
-import { Button } from "@/components/ui/button";
 import { useAllocationReport } from "@/hooks/use-allocation-report";
 import { useSprintsQuery } from "@/hooks/use-board-queries";
 import { formatRange, type Sprint } from "@/lib/board";
@@ -136,56 +135,43 @@ export function RelatorioView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      <div className="shrink-0 border-b border-border bg-surface-2">
-        <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-          <Button size="sm" variant="ghost" asChild>
-            <Link to="/alocacoes">
-              <ArrowLeft className="size-4" /> Voltar às Alocações
-            </Link>
-          </Button>
-
-          {sprint ? (
-            <>
-              <Filter
-                label="Sprint"
-                value={sprint.id}
-                onChange={(v) => onFiltersChange({ sprint: v })}
-                className="w-72"
-                options={sprints.map((s) => ({
-                  value: s.id,
-                  label: `${s.code} · ${formatRange(s.start_date, s.end_date)}`,
-                }))}
-              />
-              <Filter
-                label="Pessoa"
-                value={pessoa ?? ALL}
-                onChange={(v) => onFiltersChange({ pessoa: v === ALL ? undefined : v })}
-                className="w-44"
-                options={[
-                  { value: ALL, label: "Todos" },
-                  ...people.map((p) => ({ value: p.id, label: p.name })),
-                ]}
-              />
-              <Filter
-                label="Tipo de mudança"
-                value={tipo ?? ALL}
-                onChange={(v) =>
-                  onFiltersChange({ tipo: v === ALL ? undefined : (v as ChangeKind) })
-                }
-                className="w-48"
-                options={[{ value: ALL, label: "Todos" }, ...CHANGE_KINDS]}
-              />
-            </>
-          ) : null}
-        </div>
-
+      <ReportHeader current="relatorio" search={{ sprint: sprint?.id ?? filters.sprint, pessoa }}>
         {sprint ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2">
-            <p className="text-xs text-muted-foreground">{markText(sprint)}</p>
-            {canEdit ? <PlanningLockButton key={sprint.id} sprint={sprint} /> : null}
-          </div>
+          <>
+            <Filter
+              label="Sprint"
+              value={sprint.id}
+              onChange={(v) => onFiltersChange({ sprint: v })}
+              className="w-72"
+              options={sprints.map((s) => ({
+                value: s.id,
+                label: `${s.code} · ${formatRange(s.start_date, s.end_date)}`,
+              }))}
+            />
+            <Filter
+              label="Pessoa"
+              value={pessoa ?? ALL}
+              onChange={(v) => onFiltersChange({ pessoa: v === ALL ? undefined : v })}
+              className="w-44"
+              options={[
+                { value: ALL, label: "Todos" },
+                ...people.map((p) => ({ value: p.id, label: p.name })),
+              ]}
+            />
+            <Filter
+              label="Tipo de mudança"
+              value={tipo ?? ALL}
+              onChange={(v) => onFiltersChange({ tipo: v === ALL ? undefined : (v as ChangeKind) })}
+              className="w-48"
+              options={[{ value: ALL, label: "Todos" }, ...CHANGE_KINDS]}
+            />
+            <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+              <p className="text-xs text-muted-foreground">{markText(sprint)}</p>
+              {canEdit ? <PlanningLockButton key={sprint.id} sprint={sprint} /> : null}
+            </div>
+          </>
         ) : null}
-      </div>
+      </ReportHeader>
 
       <main className="min-h-0 flex-1 overflow-auto p-4">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">{renderBody()}</div>

@@ -37,6 +37,8 @@ export function AppShell({
   const visibleTabs = TABS.filter((t) => routes.has(t.id));
   // Usuários não é de um projeto.
   const adminPage = routeId === ADMIN_ROUTE_ID;
+  // Cada relatório tem o próprio `h1` (`ReportHeader`).
+  const Brand = routeId?.startsWith("/_shell/alocacoes_/") ? "p" : "h1";
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background">
@@ -51,7 +53,7 @@ export function AppShell({
           </span>
           {/* "Sprint Board" é o nome do PRODUTO e continua aqui: Alocações é
               uma das quatro coisas que ele faz, não o todo. */}
-          <h1 className="mr-auto text-base font-semibold leading-tight">Sprint Board</h1>
+          <Brand className="mr-auto text-base font-semibold leading-tight">Sprint Board</Brand>
 
           {adminPage ? null : (
             <ProjectSelect value={project} options={options} onChange={onProjectChange} />
