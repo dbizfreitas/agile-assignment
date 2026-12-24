@@ -8,9 +8,8 @@ import { ClipboardList, Dices, LayoutGrid, Timer, type LucideIcon } from "lucide
  *
  * A ordem é a do jira-live (`static/index.html` 112-115, no commit 7d6b618):
  * Compromisso → Cycle Time → Retrospectivas → Alocação. "Alocações" é a QUARTA
- * guia e agora mora em `/alocacoes`, como as outras três — `/` passou a ser só
- * um redirect para `/alocacoes` (ver `_shell/index.tsx`), preservado como alias
- * porque `admin`/`aceitar-convite`/404 apontam para `/`.
+ * guia e agora mora em `/alocacoes`, como as outras três — `/` só encaminha a
+ * pessoa para a guia inicial dela (ver `homeTab`).
  *
  * `id` existe para a marcação ARIA: cada guia recebe `id={"tab-" + id}` e o
  * `role="tabpanel"` aponta para o `id` da guia ativa via `aria-labelledby`.
@@ -33,3 +32,9 @@ export const TABS = [
 // public.app_route (supabase/migrations/20260828130000_route_access_foundation.sql).
 // Derivado em vez de redeclarado: TABS já é a fonte única da lista de guias.
 export type AppRoute = (typeof TABS)[number]["id"];
+
+/** Guia em que a pessoa começa: Alocações, se liberada; senão, a primeira da ordem acima. */
+export function homeTab(routes: ReadonlySet<AppRoute>): (typeof TABS)[number] | null {
+  const allowed = TABS.filter((t) => routes.has(t.id));
+  return allowed.find((t) => t.id === "alocacoes") ?? allowed[0] ?? null;
+}

@@ -2,13 +2,13 @@ import { CONFIG_ERROR_MARKER, isConfigError } from "./config-error";
 
 export function renderErrorPage(error?: unknown): string {
   const config = isConfigError(error);
-  const title = config ? "App nao configurado" : "This page didn't load";
+  const title = config ? "App não configurado" : "Esta página não carregou";
   const detail = config
     ? escapeHtml((error as Error).message.slice(CONFIG_ERROR_MARKER.length).trim())
-    : "Something went wrong on our end. You can try refreshing or head back home.";
+    : "Algo deu errado do nosso lado. Tente de novo ou volte para o início.";
 
   return `<!doctype html>
-<html lang="en">
+<html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
     <title>${title}</title>
@@ -29,8 +29,8 @@ export function renderErrorPage(error?: unknown): string {
       <h1>${title}</h1>
       <p>${detail}</p>
       <div class="actions">
-        <button class="primary" onclick="location.reload()">Try again</button>
-        <a class="secondary" href="/">Go home</a>
+        <button class="primary" onclick="location.reload()">Tentar de novo</button>
+        <a class="secondary" href="/">Ir para o início</a>
       </div>
     </div>
   </body>

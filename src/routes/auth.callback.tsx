@@ -4,6 +4,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { completeMicrosoftLogin } from "@/integrations/azure/sso.functions";
 import { AZURE_RETURN_KEY, AZURE_STATE_KEY, azureRedirectUri } from "@/integrations/azure/config";
 import { ErrorText } from "@/components/ErrorText";
+import { Button } from "@/components/ui/button";
+import { authErrorMessage } from "@/lib/auth-errors";
+import { isNetworkError } from "@/lib/network-errors";
 
 export const Route = createFileRoute("/auth/callback")({
   ssr: false,
@@ -36,8 +39,17 @@ function AuthCallback() {
     (async () => {
       try {
         const q = new URLSearchParams(window.location.search);
-        const err = q.get("error_description") ?? q.get("error");
-        if (err) throw new Error(err);
+        const urlError = q.get("error");
+        const description = q.get("error_description");
+        if (urlError || description) {
+          console.error("[sso]", urlError, description);
+          setError(
+            urlError === "access_denied"
+              ? "O login com a Microsoft foi cancelado."
+              : "A Microsoft recusou o login. Tente novamente.",
+          );
+          return;
+        }
         const code = q.get("code");
         const state = q.get("state");
         const stored = sessionStorage.getItem(AZURE_STATE_KEY);
@@ -52,15 +64,18 @@ function AuthCallback() {
           type: "magiclink",
           token_hash: tokenHash,
         });
-        if (otpError) throw otpError;
+        if (otpError) {
+          setError(authErrorMessage(otpError));
+          return;
+        }
 
         const back = safePath(sessionStorage.getItem(AZURE_RETURN_KEY));
         sessionStorage.removeItem(AZURE_RETURN_KEY);
         window.history.replaceState(null, "", "/");
         await navigate({ to: back as "/", replace: true });
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Não foi possível entrar");
-        setTimeout(() => navigate({ to: "/", replace: true }), 4000);
+        // As mensagens do servidor do SSO já são nossas e em português.
+        setError(e instanceof Error && !isNetworkError(e) ? e.message : authErrorMessage(e));
       }
     })();
   }, [navigate]);
@@ -70,8 +85,12 @@ function AuthCallback() {
       <div className="text-center">
         {error ? (
           <>
-            <ErrorText className="justify-center text-sm">{error}</ErrorText>
-            <p className="mt-2 text-xs text-muted-foreground">Voltando para o login...</p>
+            <ErrorText role="alert" className="justify-center text-sm">
+              {error}
+            </ErrorText>
+            <Button className="mt-4" onClick={() => navigate({ to: "/", replace: true })}>
+              Voltar ao login
+            </Button>
           </>
         ) : (
           <p className="text-sm text-muted-foreground">Concluindo login com Microsoft...</p>
