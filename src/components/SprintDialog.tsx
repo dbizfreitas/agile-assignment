@@ -31,13 +31,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Trash2 } from "lucide-react";
+import { Copy, Trash2 } from "lucide-react";
 import { PlanningLockButton } from "@/components/relatorio/PlanningLockButton";
 import { AffectedDemandsDialog } from "@/components/AffectedDemandsDialog";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { affectedBySprint } from "@/lib/affected";
-import { demandasPhrase, sprintWeeks, type Allocation, type Dev, type Sprint } from "@/lib/board";
+import {
+  demandasPhrase,
+  resolveNextSprint,
+  sprintWeeks,
+  type Allocation,
+  type Dev,
+  type Sprint,
+} from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
 import { boardErrorMessage } from "@/lib/board-errors";
 import { QUARTERS, isValidQuarter, sprintIssues } from "@/lib/sprint-validation";
@@ -66,6 +73,7 @@ export function SprintDialog({
   devs,
   project,
   onOpenChange,
+  onReplicate,
 }: {
   sprint: Sprint | null;
   open: boolean;
@@ -79,6 +87,8 @@ export function SprintDialog({
   devs: Dev[];
   project: JiraProjectKey;
   onOpenChange: (open: boolean) => void;
+  /** Abre a prévia do replicar em lote (#143). */
+  onReplicate: (sprint: Sprint) => void;
 }) {
   const qc = useQueryClient();
   const [code, setCode] = useState("");
@@ -171,6 +181,13 @@ export function SprintDialog({
   const close = () => {
     if (!busy) guard.requestClose();
   };
+
+  const next = sprint ? resolveNextSprint(sprints, sprint.id) : null;
+  const replicate = () =>
+    guard.requestClose(() => {
+      onOpenChange(false);
+      onReplicate(sprint!);
+    });
 
   // Sprint nova não tem demanda: só a edição avisa.
   const requestSave = () => {
@@ -294,6 +311,17 @@ export function SprintDialog({
                   </p>
                   <PlanningLockButton sprint={sprint} />
                 </div>
+              ) : null}
+              {next && allocationCount > 0 ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  disabled={busy}
+                  onClick={replicate}
+                >
+                  <Copy className="size-4" /> Replicar demandas para {next.code}
+                </Button>
               ) : null}
             </DialogBody>
 

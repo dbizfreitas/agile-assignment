@@ -90,6 +90,7 @@ import { AllocationDialog } from "./AllocationDialog";
 import { toDraft, type AllocationDraft } from "@/lib/allocation-draft";
 import { DevDialog } from "./DevDialog";
 import { SprintDialog } from "./SprintDialog";
+import { ReplicateSprintDialog } from "./ReplicateSprintDialog";
 import { TeamsDialog } from "./TeamsDialog";
 
 // Larguras mínimas das colunas (issue #48). Abaixo disso a grade rola na
@@ -157,6 +158,8 @@ export function BoardGrid({
     open: false,
     sprint: null,
   });
+  // Sprint cujas demandas vão ser replicadas na próxima (#143).
+  const [replicating, setReplicating] = useState<Sprint | null>(null);
   const [teamsDialog, setTeamsDialog] = useState(false);
   const [categoriesDialog, setCategoriesDialog] = useState(false);
   // Reordenação de colunas por arraste (#83).
@@ -1231,6 +1234,17 @@ export function BoardGrid({
             if (!o) returnFocus.watch({ allocationId: null, devId: "" });
             setSprintDialog({ open: o, sprint: o ? sprintDialog.sprint : null });
           }}
+          onReplicate={(s) => {
+            if (canEdit) setReplicating(s);
+          }}
+        />
+        <ReplicateSprintDialog
+          sprint={replicating}
+          allocations={allocations}
+          sprints={sprints}
+          devs={devs}
+          history={history}
+          onClose={() => setReplicating(null)}
         />
         <TeamsDialog open={teamsDialog} project={project} onOpenChange={setTeamsDialog} />
         <CategoriesDialog
