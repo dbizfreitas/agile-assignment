@@ -31,7 +31,8 @@ export function replicaCandidates(
   const next = resolveNextSprint(sprints, sprint.id);
   const order = new Map(devs.map((d, i) => [d.id, i]));
   return allocations
-    .filter((a) => a.sprint_id === sprint.id)
+    // Pessoa fora da lista não aparece na prévia: a demanda dela não vai escondida.
+    .filter((a) => a.sprint_id === sprint.id && order.has(a.dev_id))
     .sort((a, b) => order.get(a.dev_id)! - order.get(b.dev_id)! || compareAllocations(a, b))
     .map((allocation) => {
       const blocked = replicaBlockReason(allocation, sprints, devs);

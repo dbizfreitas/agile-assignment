@@ -38,6 +38,10 @@ describe("replicaCandidates (#143)", () => {
     ]);
   });
 
+  test("demanda de pessoa fora da lista não entra", () => {
+    expect(list([card("a", { dev_id: "d9" })])).toEqual([]);
+  });
+
   test("férias vêm desmarcadas", () => {
     expect(list([card("a", { tipo: "ferias" })])[0]).toMatchObject({
       checked: false,
