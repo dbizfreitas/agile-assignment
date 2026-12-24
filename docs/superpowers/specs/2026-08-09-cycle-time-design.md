@@ -428,6 +428,12 @@ Cabeçalhos ordenáveis reusam a forma de `SortableHead` (`ArrowUp`/`ArrowDown`/
 frente ao `IssuesTable`: lá a ordenação só liga com um status selecionado
 (`enabled={singleStatus}`); aqui é sempre ativa, como no original.
 
+> **24/12/2026 (issue #175):** as cores por faixa abaixo foram substituídas
+> pela regra do P85 e ficam aqui como histórico. Hoje só é destacado (etiqueta
+> âmbar com ícone) o valor acima do P85 da própria coluna, calculado sobre a
+> lista inteira, e maior que 1 dia na célula ou 3 dias no total. Colunas com
+> menos de 5 valores positivos não recebem destaque.
+
 Cores por faixa de tempo — limiares do original, tokens do destino:
 
 | Faixa (dias)   | Célula de status  | Total          | Classe                                    |

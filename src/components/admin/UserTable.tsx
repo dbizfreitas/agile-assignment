@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Link2, Trash2 } from "lucide-react";
@@ -9,6 +9,7 @@ import {
   listPlatformUsers,
 } from "@/integrations/supabase/admin-fns";
 import { adminErrorMessage } from "@/lib/admin-errors";
+import { confirmationCopy, needsConfirmation, roleLabel, type RoleChange } from "@/lib/role-change";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, type AppRole, type PlatformUser } from "@/lib/admin";
 import { TABS, type AppRoute } from "@/components/shell/tabs";
 import { Button } from "@/components/ui/button";
@@ -65,38 +66,79 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
   const [target, setTarget] = useState<PlatformUser | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
+  // Mesmo padrão do diálogo de exclusão: alvo e abertura separados.
+  const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
+  const [roleConfirmOpen, setRoleConfirmOpen] = useState(false);
+
+  // Aviso com "Desfazer" em aberto por usuário. Um aviso antigo desfaria por
+  // cima de uma mudança mais nova da mesma pessoa.
+  const undoToasts = useRef(new Map<string, string | number>());
+
   const usersQ = useQuery({
     queryKey: ["platform-users"],
     queryFn: () => listPlatformUsers(),
   });
 
-  const setRole = useMutation({
-    mutationFn: async (vars: { userId: string; role: AppRole | null }) => {
-      const { error } = await supabase.rpc("set_user_role", {
-        _target: vars.userId,
-        // `null` = revogar papel. A função aceita NULL no banco, mas os tipos
-        // gerados declaram o argumento como não anulável.
-        _role: vars.role as AppRole,
-      });
-      if (error) throw error;
+  async function writeRole(userId: string, role: AppRole | null) {
+    const { error } = await supabase.rpc("set_user_role", {
+      _target: userId,
+      // `null` = revogar papel. A função aceita NULL no banco, mas os tipos
+      // gerados declaram o argumento como não anulável.
+      _role: role as AppRole,
+    });
+    if (error) throw error;
+  }
+
+  async function writeRoutes(userId: string, routes: AppRoute[]) {
+    const { error } = await supabase.rpc("set_user_routes", {
+      _target: userId,
+      _routes: routes,
+    });
+    if (error) throw error;
+  }
+
+  function invalidateRole() {
+    void qc.invalidateQueries({ queryKey: ["platform-users"] });
+    void qc.invalidateQueries({ queryKey: ["role-audit"] });
+    void qc.invalidateQueries({ queryKey: ["user-role"] });
+    void qc.invalidateQueries({ queryKey: ["user-routes"] });
+  }
+
+  const undoRole = useMutation({
+    mutationFn: async (change: RoleChange) => {
+      await writeRole(change.userId, change.from);
+      // Revogar apagou as rotas no banco; devolver o papel não as traz de volta.
+      if (change.to === null && change.routes.length > 0) {
+        await writeRoutes(change.userId, change.routes);
+      }
     },
-    onSuccess: () => {
-      toast.success("Papel atualizado");
-      void qc.invalidateQueries({ queryKey: ["platform-users"] });
-      void qc.invalidateQueries({ queryKey: ["role-audit"] });
-      void qc.invalidateQueries({ queryKey: ["user-role"] });
+    onSuccess: () => toast.success("Alteração desfeita"),
+    onError: (error) => toast.error(adminErrorMessage(error)),
+    // Também no erro: as rotas podem falhar depois de o papel já ter voltado.
+    onSettled: invalidateRole,
+  });
+
+  const setRole = useMutation({
+    mutationFn: (change: RoleChange) => writeRole(change.userId, change.to),
+    onSuccess: (_data, change) => {
+      setRoleConfirmOpen(false);
+      const previous = undoToasts.current.get(change.userId);
+      if (previous !== undefined) toast.dismiss(previous);
+      undoToasts.current.set(
+        change.userId,
+        toast.success(`${change.email}: ${roleLabel(change.from)} → ${roleLabel(change.to)}`, {
+          duration: 10_000,
+          action: { label: "Desfazer", onClick: () => undoRole.mutate(change) },
+        }),
+      );
+      invalidateRole();
     },
     onError: (error) => toast.error(adminErrorMessage(error)),
   });
 
   const setRoutes = useMutation({
-    mutationFn: async (vars: { userId: string; routes: AppRoute[] }) => {
-      const { error } = await supabase.rpc("set_user_routes", {
-        _target: vars.userId,
-        _routes: vars.routes,
-      });
-      if (error) throw error;
-    },
+    mutationFn: (vars: { userId: string; routes: AppRoute[] }) =>
+      writeRoutes(vars.userId, vars.routes),
     onSuccess: () => {
       toast.success("Rotas atualizadas");
       void qc.invalidateQueries({ queryKey: ["platform-users"] });
@@ -149,6 +191,7 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
   }
 
   const users = usersQ.data ?? [];
+  const roleCopy = roleChange ? confirmationCopy(roleChange) : null;
 
   return (
     <>
@@ -178,13 +221,22 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
                 <TableCell>
                   <Select
                     value={u.role ?? NO_ROLE}
-                    disabled={setRole.isPending}
-                    onValueChange={(value) =>
-                      setRole.mutate({
+                    disabled={setRole.isPending || undoRole.isPending}
+                    onValueChange={(value) => {
+                      const change: RoleChange = {
                         userId: u.id,
-                        role: value === NO_ROLE ? null : (value as AppRole),
-                      })
-                    }
+                        email: u.email,
+                        from: u.role,
+                        to: value === NO_ROLE ? null : (value as AppRole),
+                        routes: u.routes,
+                      };
+                      if (needsConfirmation(change)) {
+                        setRoleChange(change);
+                        setRoleConfirmOpen(true);
+                      } else {
+                        setRole.mutate(change);
+                      }
+                    }}
                   >
                     <SelectTrigger className="h-8">
                       <SelectValue />
@@ -281,6 +333,33 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
           </TableBody>
         </Table>
       </div>
+
+      <AlertDialog open={roleConfirmOpen} onOpenChange={setRoleConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{roleCopy?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{roleCopy?.description}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={setRole.isPending}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={setRole.isPending}
+              className={
+                roleCopy?.destructive
+                  ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  : undefined
+              }
+              onClick={(event) => {
+                // Fecha só no sucesso (ver o diálogo de exclusão).
+                event.preventDefault();
+                if (roleChange) setRole.mutate(roleChange);
+              }}
+            >
+              {setRole.isPending ? "Salvando..." : roleCopy?.action}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
