@@ -1,0 +1,59 @@
+import { describe, expect, test } from "bun:test";
+import { currentSprint, normalizeSearchText, recentSprints, sanitizeTickets } from "@/lib/board";
+import type { Sprint } from "@/lib/board";
+import { parseBoardSearch } from "@/lib/board-search";
+
+const sprint = (code: string, start_date: string, end_date: string) =>
+  ({ id: code, code, start_date, end_date }) as Sprint;
+
+const SPRINTS = [
+  sprint("26.4.1", "2026-10-01", "2026-10-28"),
+  sprint("26.4.2", "2026-10-29", "2026-11-25"),
+  sprint("26.4.3", "2026-11-26", "2026-12-16"),
+  sprint("26.4.4", "2026-12-17", "2027-01-06"),
+  sprint("27.1.1", "2027-01-08", "2027-01-27"),
+  sprint("27.1.2", "2027-01-28", "2027-02-17"),
+];
+const codes = (today: string) => recentSprints(SPRINTS, today).map((s) => s.code);
+
+describe("janela padrão do Quadro (#127)", () => {
+  test.each(["2026-12-24", "2027-01-02", "2027-01-06"])(
+    "na virada do ano (%s), a sprint seguinte aparece",
+    (today) => {
+      expect(codes(today)).toEqual(["26.4.2", "26.4.3", "26.4.4", "27.1.1", "27.1.2"]);
+    },
+  );
+
+  test("num intervalo entre sprints, vale a próxima", () => {
+    expect(currentSprint(SPRINTS, "2027-01-07")?.code).toBe("27.1.1");
+    expect(codes("2027-01-07")).toEqual(["26.4.3", "26.4.4", "27.1.1", "27.1.2"]);
+  });
+
+  test("com tudo encerrado, ficam as 2 últimas; sem sprint, nada", () => {
+    expect(currentSprint(SPRINTS, "2027-03-01")).toBeNull();
+    expect(codes("2027-03-01")).toEqual(["27.1.1", "27.1.2"]);
+    expect(recentSprints([], "2027-03-01")).toEqual([]);
+  });
+});
+
+test("busca ignora acento, maiúscula e espaço repetido", () => {
+  expect(normalizeSearchText("  Alocação   ÚNICA ")).toBe("alocacao unica");
+});
+
+test("tickets legados do banco nunca chegam com chave nula", () => {
+  expect(sanitizeTickets([{ key: null, url: "https://x" }, null])).toEqual([
+    { key: "", url: "https://x" },
+    { key: "", url: null },
+  ]);
+  expect(sanitizeTickets("texto")).toEqual([]);
+});
+
+test("filtro inválido na URL cai no padrão", () => {
+  expect(parseBoardSearch({ visao: "x", ano: "abc", q: "  ", tipo: "x", status: 1 })).toEqual({});
+  expect(parseBoardSearch({ visao: "quadro", ano: "2027", q: 123, tipo: "bug" })).toEqual({
+    visao: "quadro",
+    ano: 2027,
+    q: "123",
+    tipo: "bug",
+  });
+});
