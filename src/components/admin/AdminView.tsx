@@ -20,7 +20,7 @@ export function AdminView({ currentUserId }: { currentUserId: string }) {
     <main className="min-h-0 flex-1 overflow-y-auto p-4">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="mr-auto">
-          <h1 className="text-base font-semibold leading-tight">Usuários</h1>
+          <h1 className="text-base font-semibold leading-tight">Acesso à plataforma</h1>
           <p className="text-xs text-muted-foreground">
             Quem acessa a plataforma e o que cada um pode fazer
           </p>

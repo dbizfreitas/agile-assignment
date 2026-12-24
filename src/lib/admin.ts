@@ -16,6 +16,14 @@ export type PlatformUser = {
   pendingInvite: boolean;
 };
 
+/** O que a coluna Situação mostra: o convite em aberto vale mais que a falta de papel. */
+export function userSituation(
+  u: Pick<PlatformUser, "role" | "pendingInvite">,
+): "Convite pendente" | "Sem acesso" | "Ativo" {
+  if (u.pendingInvite) return "Convite pendente";
+  return u.role === null ? "Sem acesso" : "Ativo";
+}
+
 export type AuditEntry = {
   id: string;
   action:
