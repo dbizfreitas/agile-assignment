@@ -6,6 +6,25 @@
  */
 import type { IssueResponse } from "./types";
 
+// ── Rejeitadas ────────────────────────────────────────────────────────────────
+const REJECTED_STATUSES = new Set([
+  "rejeitada",
+  "rejeitado",
+  "rejected",
+  "cancelada",
+  "cancelado",
+  "cancelled",
+  "canceled",
+  "won't do",
+  "wont do",
+  "descartada",
+  "descartado",
+]);
+
+export function isRejected(status: string): boolean {
+  return REJECTED_STATUSES.has(status.trim().toLowerCase());
+}
+
 // ── Compromisso da sprint ─────────────────────────────────────────────────────
 // "Compromisso" é a label genérica COMPROMISSO — sem escopo de sprint no nome
 // (o Jira grava, via changelog, o instante em que ela foi declarada). A issue
@@ -125,6 +144,11 @@ function versionedCommitmentLabel(sprintData?: SprintDataLike | null): string | 
   return normLabel(`${COMMIT_LABEL}-${v.join(".")}`);
 }
 
+// Rótulo que o time precisa aplicar no Jira, na grafia mostrada na tela.
+export function commitmentLabelFor(sprintData?: SprintDataLike | null): string {
+  return (versionedCommitmentLabel(sprintData) ?? COMMIT_LABEL).toUpperCase();
+}
+
 export function makeIsCommitmentIssueForSprint(sprintData?: SprintDataLike | null) {
   const override = sprintData ? SPRINT_COMMITMENT_OVERRIDES[sprintData.id] : undefined;
   if (override) {
@@ -156,6 +180,31 @@ export function getCommitmentIssues(
     commitment.filter((i) => i.parent && seen.has(i.parent)).map((i) => i.parent as string),
   );
   return commitment.filter((i) => !parentsInCommitment.has(i.key));
+}
+
+// Compromisso pronto para a tela: destaque, cards e burndown somam o `sp` desta
+// lista, sem recalcular, para os três números baterem. O `sp` de um cabeçalho é
+// ajustado aqui: zerado se as filhas já entram na conta (não somar duas vezes)
+// e, com rejeitadas ocultas, sem o SP das filhas rejeitadas.
+export function getCountedCommitment(
+  sprintData: SprintDataLike | null | undefined,
+  issues: IssueResponse[],
+  showRejected: boolean,
+): IssueResponse[] {
+  const commitment = getCommitmentIssues(sprintData, issues);
+  const committed = new Set(commitment.map((i) => i.key));
+  const counted = showRejected ? commitment : commitment.filter((i) => !isRejected(i.status));
+  return counted.map((item) => {
+    if (item.isSubtask || item.sp == null) return item;
+    const children = issues.filter((c) => c.parent === item.key && (c.isSubtask || c.sp != null));
+    if (!children.length) return item;
+    if (children.some((c) => committed.has(c.key))) return { ...item, sp: null };
+    if (showRejected) return item;
+    const rejected = children.filter((c) => isRejected(c.status));
+    if (rejected.length === children.length) return { ...item, sp: null };
+    const rejectedSP = rejected.reduce((s, c) => s + (c.sp ?? 0), 0);
+    return rejectedSP ? { ...item, sp: Math.max(0, item.sp - rejectedSP) } : item;
+  });
 }
 
 // ── Cabeçalhos / rollup de SP ──────────────────────────────────────────────────

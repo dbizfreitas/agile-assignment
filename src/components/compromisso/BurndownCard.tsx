@@ -10,7 +10,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { computeBurndownData } from "@/lib/compromisso/burndown";
-import type { SprintDataLike } from "@/lib/compromisso/calc";
+import { commitmentLabelFor, type SprintDataLike } from "@/lib/compromisso/calc";
 import type { IssueResponse } from "@/lib/compromisso/types";
 
 const chartConfig: ChartConfig = {
@@ -20,14 +20,32 @@ const chartConfig: ChartConfig = {
 
 export function BurndownCard({
   sprintData,
-  all,
+  commitment,
+  allRejected,
 }: {
   sprintData: SprintDataLike | null | undefined;
-  all: IssueResponse[];
+  commitment: IssueResponse[];
+  allRejected: boolean;
 }) {
-  const data = computeBurndownData(sprintData, all);
+  const data = computeBurndownData(sprintData, commitment);
   const [collapsed, setCollapsed] = useState(false);
-  if (!data) return null;
+  if (!data) {
+    const reason = !sprintData?.startDate
+      ? "A sprint não tem data de início no Jira."
+      : allRejected
+        ? "Todos os itens do compromisso foram rejeitados e estão fora da conta."
+        : `Nenhum item desta sprint está marcado como compromisso. No Jira, adicione ${commitmentLabelFor(sprintData)} em Categorias nos itens combinados no planejamento.`;
+    return (
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold">Burndown do Compromisso</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <p className="text-sm text-muted-foreground">{reason}</p>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card>

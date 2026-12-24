@@ -19,11 +19,9 @@ export function computeStatusChartData(vis: IssueResponse[]): StatusChartDatum[]
     counts.set(i.status, (counts.get(i.status) ?? 0) + 1);
     catMap.set(i.status, i.statusCategory);
   });
-  return [...counts.entries()].map(([status, count]) => ({
-    status,
-    count,
-    category: catMap.get(status) ?? "new",
-  }));
+  return [...counts.entries()]
+    .map(([status, count]) => ({ status, count, category: catMap.get(status) ?? "new" }))
+    .sort((a, b) => b.count - a.count || a.status.localeCompare(b.status, "pt-BR"));
 }
 
 export interface SPChartDatum {

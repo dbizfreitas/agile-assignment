@@ -3,13 +3,7 @@
  * jira-live/static/components/charts.js, sem a parte de renderização
  * (Chart.js lá, recharts aqui).
  */
-import {
-  doneDateOf,
-  isDoneInSprint,
-  getCommitmentIssues,
-  sprintDoneBound,
-  type SprintDataLike,
-} from "./calc";
+import { doneDateOf, isDoneInSprint, sprintDoneBound, type SprintDataLike } from "./calc";
 import type { IssueResponse } from "./types";
 
 interface BurndownKey {
@@ -32,15 +26,13 @@ export interface BurndownData {
 
 export function computeBurndownData(
   sprintData: SprintDataLike | null | undefined,
-  all: IssueResponse[],
+  commitment: IssueResponse[],
 ): BurndownData | null {
-  if (!sprintData?.startDate) return null;
-
-  const commitment = getCommitmentIssues(sprintData, all);
-  if (!commitment.length) return null;
+  if (!sprintData?.startDate || !commitment.length) return null;
 
   const totalSP = commitment.reduce((s, i) => s + (i.sp ?? 0), 0);
-  const isResolved = (i: IssueResponse) => i.statusCategory === "done";
+  const doneBound = sprintDoneBound(sprintData);
+  const isResolved = (i: IssueResponse) => isDoneInSprint(i, sprintData.startDate, doneBound);
 
   const keys: BurndownKey[] = [...commitment]
     .sort((a, b) => {
@@ -68,7 +60,6 @@ export function computeBurndownData(
     cur.setDate(cur.getDate() + 1);
   }
 
-  const doneBound = sprintDoneBound(sprintData);
   const lastIdx = Math.max(dates.length - 1, 1);
 
   const points: BurndownPoint[] = dates.map((d, idx) => {
@@ -78,12 +69,15 @@ export function computeBurndownData(
     const dayEnd = new Date(d);
     dayEnd.setHours(23, 59, 59, 999);
     if (dayEnd > cutoff) return { label, ideal, actual: null };
+    // Sprint ativa que passou do fim: o que foi concluído depois entra no último
+    // ponto, senão o gráfico fecha diferente do destaque.
+    const limit = idx === dates.length - 1 && !doneBound && today > endDate ? today : dayEnd;
 
     const burnedSP = commitment
       .filter((i) => {
-        if (!isDoneInSprint(i, sprintData.startDate, doneBound)) return false;
+        if (!isResolved(i)) return false;
         const dt = doneDateOf(i);
-        return dt ? new Date(dt) <= dayEnd : cutoff <= dayEnd;
+        return dt ? new Date(dt) <= limit : cutoff <= dayEnd;
       })
       .reduce((s, i) => s + (i.sp ?? 0), 0);
     return { label, ideal, actual: totalSP - burnedSP };

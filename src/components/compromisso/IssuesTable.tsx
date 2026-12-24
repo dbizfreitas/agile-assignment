@@ -9,14 +9,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { computeIssueGroups, isStoryType, makeIsHeader } from "@/lib/compromisso/calc";
+import { computeIssueGroups, isRejected, isStoryType, makeIsHeader } from "@/lib/compromisso/calc";
+import { statusTone, TONE_BADGE } from "@/lib/compromisso/status-tone";
 import type { IssueResponse } from "@/lib/compromisso/types";
-
-const CATEGORY_BADGE: Record<string, string> = {
-  done: "bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/30",
-  indeterminate: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30",
-  new: "bg-muted text-muted-foreground border-border",
-};
 
 const TYPE_BADGE: Record<string, string> = {
   story: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30",
@@ -93,7 +88,7 @@ function ChamadosCell({ values }: { values: string[] }) {
 function StatusPill({ status, category }: { status: string; category: string }) {
   return (
     <span
-      className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${CATEGORY_BADGE[category] ?? CATEGORY_BADGE["new"]}`}
+      className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${TONE_BADGE[statusTone(status, category)]}`}
     >
       {status}
     </span>
@@ -357,13 +352,16 @@ function buildRows(
   };
 
   function parentRow(parent: IssueResponse, visSubs: IssueResponse[], rowNum: string): ItemRow {
+    const subs = all.filter((i) => i.isSubtask && i.parent === parent.key);
+    // Com todas as filhas rejeitadas, o SP do pai não conta em lugar nenhum.
+    const onlyRejected = subs.length > 0 && subs.every((s) => isRejected(s.status));
     return {
       kind: "item",
       item: parent,
       rowNum,
       indent: false,
       isParent: true,
-      spCell: visSubs.length > 0 ? "—" : (parent.sp ?? "—"),
+      spCell: visSubs.length > 0 || onlyRejected ? "—" : (parent.sp ?? "—"),
     };
   }
 
