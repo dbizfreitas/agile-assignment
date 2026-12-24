@@ -417,3 +417,19 @@ export function sameWeeks(
 export function demandasPhrase(n: number) {
   return n === 1 ? "1 demanda" : `${n} demandas`;
 }
+
+/** Busca, tipo e status das Alocações, iguais no Gantt e no Quadro. */
+export function matchesBoardFilters(
+  a: Allocation,
+  f: { status?: AllocationStatus | undefined; tipo?: AllocationTipo | undefined; term: string },
+): boolean {
+  // Férias não tem status e nunca some por ele (#142): o SM precisa ver a ausência.
+  if (f.status && hasSpecStatus(a.tipo) && a.status !== f.status) return false;
+  if (f.tipo && a.tipo !== f.tipo) return false;
+  const term = normalizeSearchText(f.term);
+  return (
+    !term ||
+    normalizeSearchText(a.title).includes(term) ||
+    a.tickets.some((t) => normalizeSearchText(t.key).includes(term))
+  );
+}

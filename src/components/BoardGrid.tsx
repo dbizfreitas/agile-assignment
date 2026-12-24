@@ -30,6 +30,7 @@ import {
   Search,
   UserPlus,
   Users,
+  UserRound,
   Tags,
 } from "lucide-react";
 import {
@@ -43,7 +44,7 @@ import {
   getSprintYear,
   hasSpecStatus,
   isDevAvailableInSprint,
-  normalizeSearchText,
+  matchesBoardFilters,
   recentSprints,
   resolveNextSprint,
   sameWeeks,
@@ -76,12 +77,24 @@ import {
   useSprintsQuery,
   useTeamsQuery,
 } from "@/hooks/use-board-queries";
-import { useBoardVisibility } from "@/hooks/use-board-visibility";
-import { isDevHidden } from "@/lib/board-visibility";
+import { useSession } from "@/hooks/use-session";
+import { findOwnDev } from "@/lib/own-dev";
+import {
+  decodeVisibility,
+  encodeVisibility,
+  hideDev,
+  isDevHidden,
+  pruneVisibility,
+  showAll,
+  showDev,
+  toggleTeam,
+  type BoardVisibility,
+} from "@/lib/board-visibility";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -142,6 +155,7 @@ export function BoardGrid({
   project,
   filters,
   onFiltersChange,
+  storedMe,
   toolbarExtra,
 }: {
   canEdit: boolean;
@@ -155,14 +169,16 @@ export function BoardGrid({
    */
   project: JiraProjectKey;
   /**
-   * Ano, busca, tipo e status vivem na URL (issue #55); a rota é dona do
-   * estado e o board só o lê. Chave ausente = padrão.
+   * Ano, busca, tipo, status, pessoa e ocultos vivem na URL (issues #55, #139
+   * e #148); a rota é dona do estado e o board só o lê. Chave ausente = padrão.
    *
    * `onFiltersChange` recebe um patch parcial: valor padrão ("todos", busca
    * vazia) vai como `undefined`, o que remove a chave da URL.
    */
   filters: BoardSearch;
   onFiltersChange: (patch: Partial<BoardSearch>) => void;
+  /** Resposta guardada de "Quem é você?" (#148); o embed não guarda. */
+  storedMe?: { id: string | null; set: (id: string) => void };
   /** Conteúdo extra no fim da primeira linha da toolbar; o embed não passa. */
   toolbarExtra?: ReactNode;
 }) {
@@ -385,27 +401,52 @@ export function BoardGrid({
     });
   }, [devsQ.data, teamPosition]);
 
-  // Visibilidade das colunas (#124). `devs` segue sendo a lista COMPLETA: a
-  // reordenação por arraste, as contagens dos diálogos e o estado vazio
-  // dependem dela. Só o desenho da grade usa `hidden`/`visibleDevs`.
-  const visibility = useBoardVisibility(project);
-  const hidden = (d: Dev) => isDevHidden(d, visibility.vis);
-  const visibleDevs = devs.filter((d) => !hidden(d));
-  const hiddenDevs = devs.filter(hidden);
+  // Visibilidade das colunas (#124), lida da URL. A poda espera times e pessoas
+  // e não regrava a URL: id que não existe só não conta.
+  const vis =
+    teamsQ.data && devsQ.data
+      ? pruneVisibility(decodeVisibility(filters.ocultos), teams, devs)
+      : decodeVisibility(filters.ocultos);
+  const setVisibility = (next: BoardVisibility) =>
+    onFiltersChange({ ocultos: encodeVisibility(next) });
+  const teamDevsOf = (d: Dev) => devs.filter((x) => x.team_id === d.team_id);
+  const onShowDev = (d: Dev) => setVisibility(showDev(vis, d, teamDevsOf(d)));
+  const onHideDev = (id: string) => setVisibility(hideDev(vis, id));
+  const onShowAll = () => setVisibility(showAll());
+
+  // "Minhas alocações" (#148): só a pessoa escolhida, mesmo que oculta.
+  const focus = devs.find((d) => d.id === filters.pessoa) ?? null;
+  const { session } = useSession();
+  const [pickedMe, setPickedMe] = useState<string | null>(null);
+  const meId = pickedMe ?? storedMe?.id;
+  const me =
+    devs.find((d) => d.id === meId) ??
+    findOwnDev(devs, {
+      name: session?.user.user_metadata["full_name"] as string | undefined,
+      email: session?.user.email,
+    });
+  const pickMe = (id: string) => {
+    setPickedMe(id);
+    storedMe?.set(id);
+    onFiltersChange({ pessoa: id });
+  };
+  const forgetMe = () => {
+    setPickedMe(null);
+    storedMe?.set("");
+    onFiltersChange({ pessoa: undefined });
+  };
+
+  // `devs` segue sendo a lista COMPLETA: a reordenação por arraste, as contagens
+  // dos diálogos e o estado vazio dependem dela. Só o desenho da grade usa
+  // `gridDevs`/`hidden`/`visibleDevs`.
+  const gridDevs = focus ? [focus] : devs;
+  const hidden = (d: Dev) => !focus && isDevHidden(d, vis);
+  const visibleDevs = gridDevs.filter((d) => !hidden(d));
+  const hiddenDevs = gridDevs.filter(hidden);
   const headerSprint = currentSprint(sprints, today);
 
-  const term = normalizeSearchText(search);
-  const matches = (a: Allocation) => {
-    // Férias não tem status: some quando há filtro de status específico.
-    const okStatus =
-      statusFilter === "todos" || (hasSpecStatus(a.tipo) && a.status === statusFilter);
-    const okTipo = tipoFilter === "todos" || a.tipo === tipoFilter;
-    const okTerm =
-      !term ||
-      normalizeSearchText(a.title).includes(term) ||
-      a.tickets.some((t) => normalizeSearchText(t.key).includes(term));
-    return okStatus && okTipo && okTerm;
-  };
+  const matches = (a: Allocation) =>
+    matchesBoardFilters(a, { status: filters.status, tipo: filters.tipo, term: search });
 
   const byCell = useMemo(() => {
     const map = new Map<string, Allocation[]>();
@@ -605,6 +646,38 @@ export function BoardGrid({
               />
             </div>
 
+            {me || focus ? (
+              <Button
+                size="sm"
+                variant={focus ? "default" : "secondary"}
+                aria-pressed={!!focus}
+                onClick={() => onFiltersChange({ pessoa: focus ? undefined : me?.id })}
+              >
+                <UserRound className="size-4" /> Minhas alocações
+              </Button>
+            ) : (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    aria-pressed={false}
+                    disabled={devs.length === 0}
+                  >
+                    <UserRound className="size-4" /> Minhas alocações
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="max-h-80 overflow-y-auto">
+                  <DropdownMenuLabel>Quem é você?</DropdownMenuLabel>
+                  {devs.map((d) => (
+                    <DropdownMenuItem key={d.id} onSelect={() => pickMe(d.id)}>
+                      {d.name}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+
             {canEdit ? (
               <>
                 {/* Times primeiro: é a raiz do eixo de colunas, e a ordem na
@@ -667,17 +740,17 @@ export function BoardGrid({
                 <span className="text-xs font-medium text-muted-foreground">Times</span>
                 {teams.map((t) => {
                   const teamDevs = devs.filter((d) => d.team_id === t.id);
-                  const teamHidden = visibility.vis.teams.includes(t.id);
+                  const teamHidden = vis.teams.includes(t.id);
                   // Time visível, mas com parte das pessoas ocultas.
                   const partial = teamHidden
                     ? 0
-                    : teamDevs.filter((d) => visibility.vis.devs.includes(d.id)).length;
+                    : teamDevs.filter((d) => vis.devs.includes(d.id)).length;
                   return (
                     <button
                       key={t.id}
                       type="button"
                       aria-pressed={!teamHidden}
-                      onClick={() => visibility.toggleTeam(t.id, teamDevs)}
+                      onClick={() => setVisibility(toggleTeam(vis, t.id, teamDevs))}
                       className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs font-medium hover:bg-secondary ${
                         teamHidden ? "text-muted-foreground line-through" : ""
                       }`}
@@ -695,32 +768,6 @@ export function BoardGrid({
                     </button>
                   );
                 })}
-                {hiddenDevs.length > 0 ? (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger className="text-xs font-medium text-foreground underline underline-offset-2">
-                      Ocultas ({hiddenDevs.length})
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent>
-                      {hiddenDevs.map((d) => (
-                        <DropdownMenuItem
-                          key={d.id}
-                          onSelect={() =>
-                            visibility.showDev(
-                              d,
-                              devs.filter((x) => x.team_id === d.team_id),
-                            )
-                          }
-                        >
-                          Exibir {d.name}
-                        </DropdownMenuItem>
-                      ))}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={visibility.showAll}>
-                        Exibir todos
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                ) : null}
               </div>
             ) : null}
 
@@ -791,6 +838,61 @@ export function BoardGrid({
           </div>
         ) : null}
 
+        {!failed && !loading && focus ? (
+          <div
+            role="status"
+            className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface px-4 py-2 text-sm"
+          >
+            <UserRound className="size-4 shrink-0 text-muted-foreground" />
+            <p>Mostrando só {focus.name}</p>
+            <button
+              type="button"
+              onClick={() => onFiltersChange({ pessoa: undefined })}
+              className="font-medium underline underline-offset-2"
+            >
+              Mostrar todas
+            </button>
+            {focus.id === meId ? (
+              <button
+                type="button"
+                onClick={forgetMe}
+                className="text-muted-foreground underline underline-offset-2"
+              >
+                Não sou eu
+              </button>
+            ) : null}
+          </div>
+        ) : !failed && !loading && hiddenDevs.length > 0 ? (
+          <div
+            role="status"
+            className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface px-4 py-2 text-sm"
+          >
+            <EyeOff className="size-4 shrink-0 text-muted-foreground" />
+            <p>
+              {hiddenDevs.length === 1 ? "1 pessoa oculta" : `${hiddenDevs.length} pessoas ocultas`}
+            </p>
+            <button
+              type="button"
+              onClick={onShowAll}
+              className="font-medium underline underline-offset-2"
+            >
+              Exibir todas
+            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger className="font-medium underline underline-offset-2">
+                Exibir uma
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="max-h-80 overflow-y-auto">
+                {hiddenDevs.map((d) => (
+                  <DropdownMenuItem key={d.id} onSelect={() => onShowDev(d)}>
+                    Exibir {d.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ) : null}
+
         <main className="min-h-[26rem] flex-1 p-4">
           {failed ? (
             <LoadError message="Não foi possível carregar as alocações." onRetry={retry} />
@@ -821,10 +923,10 @@ export function BoardGrid({
                 Todas as pessoas estão ocultas.{" "}
                 <button
                   type="button"
-                  onClick={visibility.showAll}
+                  onClick={onShowAll}
                   className="font-medium text-foreground underline underline-offset-2"
                 >
-                  Exibir todos
+                  Exibir todas
                 </button>
               </p>
             ) : (
@@ -850,7 +952,7 @@ export function BoardGrid({
                 onEditDev={(d) => {
                   if (canEdit) setDevDialog({ open: true, dev: d });
                 }}
-                onHideDev={visibility.hideDev}
+                onHideDev={focus ? undefined : onHideDev}
               />
             )
           ) : (
@@ -872,7 +974,7 @@ export function BoardGrid({
                     hiddenDevs.length * HIDDEN_COL_PX,
                   gridTemplateColumns: [
                     `minmax(${SPRINT_COL_MIN_PX}px, 1fr)`,
-                    ...devs.map((d) =>
+                    ...gridDevs.map((d) =>
                       hidden(d) ? `${HIDDEN_COL_PX}px` : `minmax(${DEV_COL_MIN_PX}px, 1fr)`,
                     ),
                   ].join(" "),
@@ -894,7 +996,7 @@ export function BoardGrid({
                 >
                   Sprint
                 </div>
-                {devs.map((d, colIndex) => {
+                {gridDevs.map((d, colIndex) => {
                   const team = teamById.get(d.team_id);
                   const availability = formatAvailability(d);
                   const load = headerSprint
@@ -914,19 +1016,14 @@ export function BoardGrid({
                       >
                         <button
                           type="button"
-                          onClick={() =>
-                            visibility.showDev(
-                              d,
-                              devs.filter((x) => x.team_id === d.team_id),
-                            )
-                          }
+                          onClick={() => onShowDev(d)}
                           title={`Exibir ${d.name}`}
                           aria-label={`Exibir ${d.name}`}
                           style={{ boxShadow: `inset 0 -3px 0 0 ${team?.color ?? "transparent"}` }}
                           className="flex w-full min-w-0 flex-col items-center gap-2 overflow-hidden bg-surface-2 py-2 hover:bg-secondary"
                         >
                           <EyeOff className="size-3.5 shrink-0 text-muted-foreground" />
-                          <span className="min-h-0 truncate text-xs text-muted-foreground [writing-mode:vertical-rl] rotate-180">
+                          <span className="min-h-0 truncate text-xs font-medium text-foreground [writing-mode:vertical-rl] rotate-180">
                             {d.name}
                           </span>
                         </button>
@@ -1047,18 +1144,20 @@ export function BoardGrid({
                           </button>
                           {/* Ocultar a pessoa (#124): vale para leitor e editor. Não
                               inicia arraste de coluna nem abre o diálogo. */}
-                          <button
-                            type="button"
-                            draggable={false}
-                            aria-label={`Ocultar ${d.name}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              visibility.hideDev(d.id);
-                            }}
-                            className="absolute right-7 top-4 rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-60"
-                          >
-                            <Eye className="size-3.5" />
-                          </button>
+                          {focus ? null : (
+                            <button
+                              type="button"
+                              draggable={false}
+                              aria-label={`Ocultar ${d.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onHideDev(d.id);
+                              }}
+                              className="absolute right-7 top-4 rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-60"
+                            >
+                              <Eye className="size-3.5" />
+                            </button>
+                          )}
                         </div>
                       </TooltipTrigger>
                       <TooltipContent>

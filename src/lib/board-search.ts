@@ -1,3 +1,4 @@
+import { decodeVisibility, encodeVisibility } from "@/lib/board-visibility";
 import { STATUS_LIST, TIPO_LIST, type AllocationStatus, type AllocationTipo } from "@/lib/board";
 
 /**
@@ -14,10 +15,15 @@ export type BoardSearch = {
   q?: string | undefined;
   tipo?: AllocationTipo | undefined;
   status?: AllocationStatus | undefined;
+  /** "Minhas alocações" (#148): id da única pessoa desenhada. */
+  pessoa?: string | undefined;
+  /** Times e pessoas ocultos (#139): `t:<uuid>,p:<uuid>`. */
+  ocultos?: string | undefined;
 };
 
 const ANO_MIN = 2000;
 const ANO_MAX = 2100;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
  * Valida os search params do board. Valor inválido vira `undefined` (cai no
@@ -59,6 +65,15 @@ export function parseBoardSearch(search: Record<string, unknown>): BoardSearch {
   if (typeof rawStatus === "string") {
     const status = STATUS_LIST.find((s) => s.value === rawStatus);
     if (status) result.status = status.value;
+  }
+
+  const pessoa = search["pessoa"];
+  if (typeof pessoa === "string" && UUID.test(pessoa)) result.pessoa = pessoa;
+
+  const rawOcultos = search["ocultos"];
+  if (typeof rawOcultos === "string") {
+    const ocultos = encodeVisibility(decodeVisibility(rawOcultos));
+    if (ocultos) result.ocultos = ocultos;
   }
 
   return result;

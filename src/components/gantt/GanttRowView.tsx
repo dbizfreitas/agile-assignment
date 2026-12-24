@@ -37,7 +37,8 @@ export type GanttRowActions = {
     week_end: number;
   }) => void;
   onEditDev: (d: Dev) => void;
-  onHideDev: (id: string) => void;
+  /** Sem ele não há olho para ocultar ("Minhas alocações"). */
+  onHideDev?: ((id: string) => void) | undefined;
 };
 
 export function GanttRowView({
@@ -120,14 +121,16 @@ export function GanttRowView({
             </span>
           </span>
         </div>
-        <button
-          type="button"
-          aria-label={`Ocultar ${dev.name}`}
-          onClick={() => onHideDev(dev.id)}
-          className="shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-60"
-        >
-          <Eye className="size-3.5" />
-        </button>
+        {onHideDev ? (
+          <button
+            type="button"
+            aria-label={`Ocultar ${dev.name}`}
+            onClick={() => onHideDev(dev.id)}
+            className="shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-60"
+          >
+            <Eye className="size-3.5" />
+          </button>
+        ) : null}
       </div>
 
       {quarter.sprints.map(({ sprint, from, to }) => {
