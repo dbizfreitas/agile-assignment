@@ -4,6 +4,8 @@ import {
   commitmentLabelFor,
   computeContabilizados,
   computeIssueGroups,
+  headersNote,
+  ignoredSPLabel,
   computeSPSummaryData,
   getCountedCommitment,
   isRejected,
@@ -18,7 +20,7 @@ import {
   wrapName,
 } from "@/lib/compromisso/charts-data";
 import { daysTone } from "@/lib/compromisso/days-tone";
-import { keepAvailable, restorableAssignees } from "@/lib/compromisso/filters";
+import { assigneeName, keepAvailable, restorableAssignees } from "@/lib/compromisso/filters";
 import { buildRows } from "@/lib/compromisso/rows";
 import { statusTone } from "@/lib/compromisso/status-tone";
 import { computeCommitmentSummary, splitDone, sprintProgress } from "@/lib/compromisso/summary";
@@ -504,5 +506,35 @@ describe("gráfico de SP: mesma conta do resumo e decimais em pt-BR (#167, #272)
     expect(chartSummary([{ assignee: "Ana", done: 1.5, resto: 2 }])).toBe(
       "1 pessoa, 3,5 SP no total, 1,5 concluídos.",
     );
+  });
+});
+
+describe("responsável sem nome (#167)", () => {
+  test("o valor antigo e o vazio viram Sem responsável", () => {
+    expect(assigneeName("—")).toBe("Sem responsável");
+    expect(assigneeName(undefined)).toBe("Sem responsável");
+    expect(assigneeName("Ana")).toBe("Ana");
+  });
+
+  test("filtro salvo com o travessão continua valendo", () => {
+    expect(restorableAssignees(new Set(), ["—"], ["Sem responsável"], false)).toEqual([
+      "Sem responsável",
+    ]);
+  });
+});
+
+describe("textos do resumo de SP (#163)", () => {
+  test("singular e plural, sem jargão", () => {
+    expect(headersNote(1)).toBe("1 item não entra na conta: quem conta são as filhas");
+    expect(headersNote(2)).toBe("2 itens não entram na conta: quem conta são as filhas");
+  });
+
+  test("o SP ignorado usa o tipo certo", () => {
+    expect(ignoredSPLabel(["Epic"])).toBe("SP do épico");
+    expect(ignoredSPLabel(["Épico", "Epic"])).toBe("SP dos épicos");
+    expect(ignoredSPLabel(["História"])).toBe("SP da história");
+    expect(ignoredSPLabel(["Story", "Story"])).toBe("SP das histórias");
+    expect(ignoredSPLabel(["Story", "Epic"])).toBe("SP dos itens com filhas");
+    expect(ignoredSPLabel([])).toBe("SP dos itens com filhas");
   });
 });

@@ -16,5 +16,10 @@ export function restorableAssignees(
   touched: boolean,
 ): string[] {
   if (touched && selected.size > 0) return [];
-  return saved.filter((a) => options.includes(a));
+  return saved.map(assigneeName).filter((a) => options.includes(a));
 }
+
+export const UNASSIGNED = "Sem responsável";
+
+/** O servidor manda "—" para item sem responsável, e há filtro salvo assim (#167). */
+export const assigneeName = (raw: string | undefined) => (raw && raw !== "—" ? raw : UNASSIGNED);

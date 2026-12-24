@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
 import { JiraError } from "@/components/JiraError";
+import { jiraErrorInfo } from "@/lib/jira-errors";
 import { Button } from "@/components/ui/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -13,7 +14,7 @@ import {
   isRejected,
   sprintDoneBound,
 } from "@/lib/compromisso/calc";
-import { keepAvailable, restorableAssignees } from "@/lib/compromisso/filters";
+import { keepAvailable, restorableAssignees, assigneeName } from "@/lib/compromisso/filters";
 import { computeCommitmentSummary } from "@/lib/compromisso/summary";
 import type { IssueResponse, SprintResponse } from "@/lib/compromisso/types";
 import { useShell } from "@/components/shell/shell-context";
@@ -101,7 +102,11 @@ export function CompromissoView() {
   }, []);
 
   const sprintData = sprintQ.data;
-  const issues = useMemo(() => issuesQ.data ?? [], [issuesQ.data]);
+  // Traduzido aqui, uma vez: chips, tabela, resumo e gráfico leem o mesmo nome.
+  const issues = useMemo(
+    () => (issuesQ.data ?? []).map((i) => ({ ...i, assignee: assigneeName(i.assignee) })),
+    [issuesQ.data],
+  );
 
   // `issues` (tudo) só serve para reconhecer cabeçalhos; o que entra na conta é
   // `counted`.
@@ -286,7 +291,8 @@ export function CompromissoView() {
           {loadError && hasData ? (
             <ErrorText role="status" className="flex-wrap items-center text-sm">
               <span className="mr-2">
-                Não foi possível atualizar. Os dados são de{" "}
+                Não foi possível atualizar: {jiraErrorInfo(loadError).title}.{" "}
+                {jiraErrorInfo(loadError).hint} Os dados são de{" "}
                 {new Date(dataAt).toLocaleTimeString("pt-BR", {
                   hour: "2-digit",
                   minute: "2-digit",

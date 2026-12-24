@@ -83,8 +83,11 @@ export function CompromissoSidebar({
           Sprint
         </div>
         <Select
-          {...(sprintId != null ? { value: String(sprintId) } : {})}
-          onValueChange={(v) => onSprintChange(Number(v))}
+          // Sempre controlado: "" mostra o placeholder.
+          value={sprintId != null ? String(sprintId) : ""}
+          onValueChange={(v) => {
+            if (v) onSprintChange(Number(v));
+          }}
           disabled={sprintsLoading || sprints.length === 0}
         >
           <SelectTrigger aria-label="Sprint">
@@ -206,7 +209,8 @@ function FilterChipGroup({
               className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                 active
                   ? "bg-primary/15 text-foreground ring-1 ring-inset ring-primary/40"
-                  : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
+                  : // No escuro `muted` é a cor da barra: o chip sumiria.
+                    "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground dark:bg-card"
               }`}
             >
               {opt}

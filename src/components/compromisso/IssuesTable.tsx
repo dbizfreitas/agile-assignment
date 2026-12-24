@@ -211,7 +211,7 @@ export function IssuesTable({
                     <TableCell colSpan={colCount}>
                       <StatusPill status={row.status} category={row.category} />
                       <span className="ml-2 text-xs text-muted-foreground">
-                        {row.count} iten{row.count !== 1 ? "s" : ""}
+                        {row.count} {row.count === 1 ? "item" : "itens"}
                       </span>
                     </TableCell>
                   </TableRow>

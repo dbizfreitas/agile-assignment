@@ -260,6 +260,8 @@ export interface SPSummaryData {
   rows: SPSummaryRow[];
   totalSP: number;
   ignoredSP: number;
+  /** Tipos dos itens cujo SP ficou de fora. */
+  ignoredTypes: string[];
   noSPItems: IssueResponse[];
   headers: number;
   countable: number;
@@ -280,6 +282,7 @@ export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[])
 
   let totalSP = 0;
   let ignoredSP = 0;
+  const ignoredTypes: string[] = [];
   const rows: SPSummaryRow[] = [];
   const handledSubs = new Set<string>();
 
@@ -304,12 +307,18 @@ export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[])
       sp: subSP,
     });
     totalSP += subSP;
-    if (parent.sp) ignoredSP += parent.sp;
+    if (parent.sp) {
+      ignoredSP += parent.sp;
+      ignoredTypes.push(parent.type);
+    }
   });
 
   const rollupHeaders = vis.filter((i) => isHeader(i) && !parentsWithSubs.has(i.key));
   rollupHeaders.forEach((h) => {
-    if (h.sp) ignoredSP += h.sp;
+    if (h.sp) {
+      ignoredSP += h.sp;
+      ignoredTypes.push(h.type);
+    }
   });
 
   const orphanSubs = vis.filter((i) => i.isSubtask && !handledSubs.has(i.key));
@@ -363,7 +372,15 @@ export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[])
   // time — não entra como gap.
   const noSPItems = vis.filter((i) => i.sp == null && !isHeader(i) && i.type !== "Bug");
   const headers = doneParents.length + rollupHeaders.length;
-  return { rows, totalSP, ignoredSP, noSPItems, headers, countable: vis.length - headers };
+  return {
+    rows,
+    totalSP,
+    ignoredSP,
+    ignoredTypes,
+    noSPItems,
+    headers,
+    countable: vis.length - headers,
+  };
 }
 
 const SPRINT_DAY = new Intl.DateTimeFormat("pt-BR", {
@@ -390,4 +407,21 @@ export function fmtRelativeTime(ts: number | null): string {
   const h = Math.floor(min / 60);
   const remMin = min % 60;
   return remMin === 0 ? `há ${h}h` : `há ${h}h${remMin}min`;
+}
+
+const EPIC_TYPES = ["Epic", "Épico", "Epico"];
+
+/** "SP do épico", "SP das histórias"…, conforme o que ficou fora da conta. */
+export function ignoredSPLabel(types: string[]): string {
+  const many = types.length > 1;
+  if (types.length > 0 && types.every((t) => EPIC_TYPES.includes(t)))
+    return many ? "SP dos épicos" : "SP do épico";
+  if (types.length > 0 && types.every(isStoryType))
+    return many ? "SP das histórias" : "SP da história";
+  return "SP dos itens com filhas";
+}
+
+export function headersNote(n: number): string {
+  const subject = n === 1 ? "1 item não entra" : `${n} itens não entram`;
+  return `${subject} na conta: quem conta são as filhas`;
 }

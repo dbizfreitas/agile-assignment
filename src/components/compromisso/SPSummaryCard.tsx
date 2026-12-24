@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { computeSPSummaryData } from "@/lib/compromisso/calc";
+import { computeSPSummaryData, headersNote, ignoredSPLabel } from "@/lib/compromisso/calc";
 import { fmtSP } from "@/lib/compromisso/charts-data";
 import type { IssueResponse } from "@/lib/compromisso/types";
 import type { ViewMode } from "./CompromissoSidebar";
@@ -24,7 +24,7 @@ export function SPSummaryCard({
   all: IssueResponse[];
   viewMode: ViewMode;
 }) {
-  const { rows, totalSP, ignoredSP, noSPItems, headers, countable } = computeSPSummaryData(
+  const { rows, totalSP, ignoredSP, ignoredTypes, noSPItems, headers } = computeSPSummaryData(
     vis,
     all,
   );
@@ -43,7 +43,7 @@ export function SPSummaryCard({
           <Total
             label="Total de itens"
             value={vis.length}
-            sub={`${countable} contáveis + ${headers} cabeçalhos`}
+            {...(headers > 0 ? { sub: headersNote(headers) } : {})}
           />
           <Total label="SP contabilizados" value={`${fmtSP(totalSP)} SP`} />
           <Total
@@ -111,7 +111,7 @@ export function SPSummaryCard({
               </TableBody>
             </Table>
             <p className="text-sm">
-              SP da história que não entra na conta:{" "}
+              {ignoredSPLabel(ignoredTypes)} que não entra na conta:{" "}
               <span className="font-semibold">{fmtSP(ignoredSP)} SP</span>
             </p>
           </CollapsibleContent>

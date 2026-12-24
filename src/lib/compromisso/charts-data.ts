@@ -3,6 +3,7 @@
  * Responsável — port de renderStatusChart/renderSPChart em
  * jira-live/static/components/charts.js.
  */
+import { assigneeName, UNASSIGNED } from "./filters";
 import {
   computeIssueGroups,
   isDoneInSprint,
@@ -30,8 +31,6 @@ export function computeStatusChartData(vis: IssueResponse[]): StatusChartDatum[]
     .sort((a, b) => b.count - a.count || a.status.localeCompare(b.status, "pt-BR"));
 }
 
-const UNASSIGNED = "Sem responsável";
-
 export interface SPChartDatum {
   assignee: string;
   done: number;
@@ -48,7 +47,7 @@ export function computeSPChartData(
   const doneBound = sprintDoneBound(sprintData);
   vis.forEach((i) => {
     if (!i.sp || isHeader(i)) return;
-    const assignee = i.assignee && i.assignee !== "—" ? i.assignee : UNASSIGNED;
+    const assignee = assigneeName(i.assignee);
     const bucket = byA.get(assignee) ?? { total: 0, done: 0 };
     bucket.total += i.sp;
     if (isDoneInSprint(i, sprintData?.startDate, doneBound)) bucket.done += i.sp;
