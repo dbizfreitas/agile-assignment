@@ -70,8 +70,14 @@ export function AppShell({
             </Button>
           ) : null}
           <ThemeToggle />
-          <Button size="sm" variant="ghost" onClick={() => supabase.auth.signOut()} title={email}>
-            <LogOut className="size-4" />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => supabase.auth.signOut()}
+            aria-label="Sair"
+            title={`Sair (${email})`}
+          >
+            <LogOut aria-hidden="true" className="size-4" />
           </Button>
         </div>
 
