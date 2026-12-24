@@ -577,11 +577,14 @@ export function BoardGrid({
       if (!moveCard(allocation.id, sprint, move.devId)) return;
       followCard(allocation.id);
       announce(`Movida para ${devs.find((d) => d.id === move.devId)?.name}.`);
-    } else if (reorderAllocations.isPending) {
-      // Como no arraste: as posições em cache ainda são otimistas.
-      announce("Aguarde a gravação anterior terminar.");
     } else {
       const group = reorderGroup(allocation, cell);
+      // Como no arraste: nem sobre vizinho em gravação, nem com posições ainda
+      // otimistas em cache.
+      if (reorderAllocations.isPending || busyIds.has(group[move.toIndex]!.id)) {
+        announce("Aguarde a gravação anterior terminar.");
+        return;
+      }
       const from = group.findIndex((a) => a.id === allocation.id);
       const side = move.toIndex > from ? "after" : "before";
       followCard(allocation.id);

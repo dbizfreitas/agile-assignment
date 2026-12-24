@@ -33,7 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { Copy, Plus, Trash2, ExternalLink } from "lucide-react";
 import {
   STATUS_LIST,
   TIPO_LIST,
@@ -623,6 +623,18 @@ export function AllocationDialog({
                               data-field="url"
                             />
                           </div>
+                          {t.url?.trim() && ticketUrlProblem(t.url) === null ? (
+                            <a
+                              href={t.url.trim()}
+                              target="_blank"
+                              rel="noreferrer"
+                              aria-label={`Abrir ${t.key.trim() || "ticket"}`}
+                              title={`Abrir ${t.key.trim() || "ticket"}`}
+                              className="flex size-6 shrink-0 items-center justify-center self-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <ExternalLink aria-hidden className="size-4" />
+                            </a>
+                          ) : null}
                           <Button
                             variant="ghost"
                             size="icon"

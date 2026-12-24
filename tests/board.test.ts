@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  cardDescription,
   cardName,
   currentSprint,
   normalizeSearchText,
@@ -90,5 +91,19 @@ describe("cardName (#150, #266, #141)", () => {
     expect(
       cardName({ ...card, tipo: "ferias", week_start: null, week_end: null }, null, true),
     ).toBe("Férias / ausência, Exportar CSV (fora do filtro)");
+  });
+});
+
+describe("cardDescription", () => {
+  const ticket = (key: string) => ({ key, url: null });
+  test("todos os tickets e as observações", () => {
+    expect(
+      cardDescription({ tickets: [ticket("PIM-1"), ticket("PIM-2")], notes: "depende do SSO" }),
+    ).toBe("Tickets: PIM-1, PIM-2. Observações: depende do SSO");
+  });
+  test("só um dos dois, ou nada; chave vazia sai", () => {
+    expect(cardDescription({ tickets: [ticket("")], notes: "x" })).toBe("Observações: x");
+    expect(cardDescription({ tickets: [ticket("PIM-1")], notes: null })).toBe("Tickets: PIM-1");
+    expect(cardDescription({ tickets: [], notes: "" })).toBeNull();
   });
 });

@@ -392,6 +392,16 @@ export function cardName(
   return parts.filter(Boolean).join(", ") + (dimmed ? " (fora do filtro)" : "");
 }
 
+/** Descrição acessível do card: o que só o mouse alcança no cartão flutuante. */
+export function cardDescription(a: Pick<Allocation, "tickets" | "notes">): string | null {
+  const keys = a.tickets.map((t) => t.key).filter(Boolean);
+  const parts = [
+    keys.length > 0 ? `Tickets: ${keys.join(", ")}` : null,
+    a.notes ? `Observações: ${a.notes}` : null,
+  ].filter(Boolean);
+  return parts.join(". ") || null;
+}
+
 /**
  * Ordem dos cards na célula (#91): semana inicial (sem semana por último),
  * depois semana final efetiva (a que termina antes vem primeiro) e por fim a

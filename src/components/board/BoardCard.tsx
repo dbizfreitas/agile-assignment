@@ -1,11 +1,13 @@
+import { useId } from "react";
 import { Copy, Loader2 } from "lucide-react";
 import { STATUS_ICON, TIPO_ICON } from "@/components/gantt/category";
 import { TicketSummary } from "@/components/TicketLinks";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { isFocusGivenBack } from "@/hooks/use-return-focus";
+import { giveFocusBack, isFocusGivenBack } from "@/hooks/use-return-focus";
 import {
   accentClassFor,
+  cardDescription,
   cardName,
   chipClassFor,
   hasSpecStatus,
@@ -71,6 +73,9 @@ export function BoardCard({
   const dropSide = dnd.dropSide(allocation.id);
   const categoryName = category.chosen ? category.name : null;
   const name = cardName(allocation, categoryName, dimmed);
+  const description = cardDescription(allocation);
+  const descriptionId = useId();
+  const describedBy = description ? descriptionId : undefined;
   const StatusIcon = hasSpecStatus(allocation.tipo) ? STATUS_ICON[allocation.status] : null;
   const replicateTitle = busy
     ? "Gravando…"
@@ -115,6 +120,10 @@ export function BoardCard({
             // O evento do React borbulha também dos portais (dica do Replicar).
             if (!canEdit || busy || !e.currentTarget.contains(target)) return;
             if (target.closest("a, button")) return;
+            // O botão do nome não recebe o mouse: o foco vai para ele aqui, e
+            // volta para ele quando o diálogo fechar.
+            const main = e.currentTarget.querySelector<HTMLElement>("[data-allocations]");
+            if (main) giveFocusBack(main, { preventScroll: true });
             onEdit();
           }}
           onKeyDown={(e) => {
@@ -142,6 +151,7 @@ export function BoardCard({
                 role: "article",
                 tabIndex: 0,
                 "aria-label": name,
+                "aria-describedby": describedBy,
                 "data-allocations": allocation.id,
               })}
           aria-busy={busy || undefined}
@@ -168,12 +178,15 @@ export function BoardCard({
                 type="button"
                 data-allocations={allocation.id}
                 aria-label={`Editar demanda: ${name}`}
+                aria-describedby={describedBy}
                 aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight"
                 aria-disabled={busy || undefined}
                 onClick={() => {
                   if (!busy) onEdit();
                 }}
-                className="min-w-0 flex-1 cursor-[inherit] text-left focus-visible:outline-none"
+                // O Firefox não arrasta o card a partir de um `button`: o mouse
+                // atravessa para o contêiner, que edita e arrasta.
+                className="pointer-events-none min-w-0 flex-1 text-left focus-visible:outline-none"
               >
                 {title}
               </button>
@@ -223,6 +236,15 @@ export function BoardCard({
                 {allocation.notes ? <span className="truncate">{allocation.notes}</span> : null}
               </div>
             )
+          ) : allocation.tickets.length > 0 ? (
+            <div className="mt-1 text-xs [&_a]:min-h-6">
+              <TicketSummary tickets={allocation.tickets} stopPropagation />
+            </div>
+          ) : null}
+          {description ? (
+            <span id={descriptionId} className="sr-only">
+              {description}
+            </span>
           ) : null}
         </div>
       </HoverCardTrigger>
