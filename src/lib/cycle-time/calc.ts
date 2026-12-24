@@ -160,8 +160,15 @@ export function durationStats(values: number[]): DurationStats | null {
 export const CELL_MIN_DAYS = 1;
 export const TOTAL_MIN_DAYS = 3;
 
-export function isOutlier(days: number, stats: DurationStats | null, minDays: number): boolean {
-  return stats !== null && days > stats.p85 && days > minDays;
+/** `fmt` é o da tela: o que aparece igual ao P85 ou ao piso não está acima dele. */
+export function isOutlier(
+  days: number,
+  stats: DurationStats | null,
+  minDays: number,
+  fmt: (d: number) => string = fmtDays,
+): boolean {
+  const above = (limit: number) => days > limit && fmt(days) !== fmt(limit);
+  return stats !== null && above(stats.p85) && above(minDays);
 }
 
 /**
@@ -295,6 +302,9 @@ export function sortIssues(issues: CycleTimeIssue[], sort: CycleTimeSort | null)
   });
 }
 
+// Grafias que viram o mesmo rótulo na tela: sem fundir, sairiam duas colunas iguais.
+const SPELLINGS = { emanalise: "emanálise", waitingpriorization: "waitingprioritization" };
+
 /**
  * Uma entrada por sub-visão. Os aliases são os mesmos do original: "Em
  * Andamento" funde pouca coisa; "Histórico Completo" colapsa toda a
@@ -303,7 +313,7 @@ export function sortIssues(issues: CycleTimeIssue[], sort: CycleTimeSort | null)
  */
 export const CYCLE_TIME_CONFIG: Record<CycleTimeMode, CycleTimeViewConfig> = {
   standard: {
-    aliases: { emandamento: "inprogress", intest: "test", qa: "test" },
+    aliases: { ...SPELLINGS, emandamento: "inprogress", intest: "test", qa: "test" },
     excludedCols: CT_EXCLUDED_COLS,
     colOrder: CT_COL_ORDER,
     requirePositive: false,
@@ -312,6 +322,7 @@ export const CYCLE_TIME_CONFIG: Record<CycleTimeMode, CycleTimeViewConfig> = {
   },
   full: {
     aliases: {
+      ...SPELLINGS,
       tarefaspendentes: "todo",
       backlog: "todo",
       toresearch: "todo",

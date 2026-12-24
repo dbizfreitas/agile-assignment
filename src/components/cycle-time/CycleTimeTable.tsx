@@ -50,12 +50,7 @@ import {
   type CycleTimeFilter,
 } from "@/lib/cycle-time/filter";
 import { statusLabel } from "@/lib/cycle-time/labels";
-import {
-  CYCLE_TIME_MAX_PAGES,
-  CYCLE_TIME_PAGE_ITEMS,
-  type CycleTimeIssue,
-  type CycleTimeMode,
-} from "@/lib/cycle-time/types";
+import type { CycleTimeIssue, CycleTimeMode } from "@/lib/cycle-time/types";
 import { cn } from "@/lib/utils";
 import { CycleTimeFilters } from "./CycleTimeFilters";
 import { CycleTimeOverview } from "./CycleTimeOverview";
@@ -176,9 +171,8 @@ export function CycleTimeTable({
           <p role="status" className="flex items-start gap-1.5 pb-2 text-sm">
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>
-              A lista está incompleta: o Jira tem mais itens do que o limite de{" "}
-              {(CYCLE_TIME_MAX_PAGES[mode] * CYCLE_TIME_PAGE_ITEMS).toLocaleString("pt-BR")}. A
-              mediana e o P85 são parciais.
+              A lista está incompleta: a busca parou no limite antes de trazer todos os itens do
+              Jira. A mediana e o P85 são parciais.
             </span>
           </p>
         ) : null}
@@ -387,7 +381,8 @@ function HowItWorks() {
             vindas ao mesmo status somam.
           </li>
           <li>
-            “&lt;1h” é quem passou pelo status por menos de uma hora; “—” é quem não passou por ele.
+            Os tempos aparecem arredondados para horas: “&lt;1h” é quem passou pelo status por menos
+            de meia hora; “—” é quem não passou por ele.
           </li>
           <li>O Total soma os status contados.</li>
           <li>
@@ -403,7 +398,7 @@ function HowItWorks() {
           <li>
             Destaque âmbar: acima do P85 da coluna (85% dos itens levam isso ou menos) e de mais de{" "}
             {CELL_MIN_DAYS} dia num status ou {TOTAL_MIN_DAYS} dias no total. Só há destaque com
-            pelo menos 5 itens na coluna.
+            pelo menos 5 itens na coluna, e não quando o valor aparece igual ao limite.
           </li>
           <li>
             Itens com mais de {AGED_DAYS} dias no total ficam fora da mediana, do P85 e do resumo.
@@ -516,7 +511,7 @@ function DurationCell({
   className?: string;
 }) {
   const text = fmt(days);
-  const outlier = isOutlier(days, stats, minDays);
+  const outlier = isOutlier(days, stats, minDays, fmt);
   const detail = stats ? ` · mediana ${fmt(stats.p50)} · P85 ${fmt(stats.p85)}` : "";
   return (
     <TableCell

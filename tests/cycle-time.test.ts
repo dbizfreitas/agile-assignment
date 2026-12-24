@@ -214,8 +214,8 @@ describe("fetchCycleTime (#291)", () => {
     }
   });
 
-  /** Jira falso com `pages` páginas de 1 item cada. */
-  function stubJira(pages: number) {
+  /** Jira falso com `pages` páginas de `size` itens cada. */
+  function stubJira(pages: number, size = 1) {
     process.env["JIRA_EMAIL"] = "a@b.test";
     process.env["JIRA_API_TOKEN"] = "x";
     let searches = 0;
@@ -226,7 +226,10 @@ describe("fetchCycleTime (#291)", () => {
       searches++;
       const created = new Date(Date.now() - 3 * 3600_000).toISOString();
       return Response.json({
-        issues: [{ key: `PIM-${n}`, fields: { status: { name: "Test" }, created } }],
+        issues: Array.from({ length: size }, (_, i) => ({
+          key: `PIM-${n}-${i}`,
+          fields: { status: { name: "Test" }, created },
+        })),
         nextPageToken: n + 1 < pages ? String(n + 1) : undefined,
       });
     }) as unknown as typeof fetch;
@@ -247,15 +250,57 @@ describe("fetchCycleTime (#291)", () => {
     expect((await fetchCycleTime("PIM", "standard", false)).generated_at).toBe(r.generated_at);
   });
 
-  test("para em 20 páginas e avisa que há mais", async () => {
-    const searches = stubJira(25);
+  test("com páginas menores que 100, segue além de 20 páginas", async () => {
+    const searches = stubJira(30, 50);
+    const r = await fetchCycleTime("PIM", "standard", true);
+    expect(searches()).toBe(30);
+    expect(r.issues).toHaveLength(1500);
+    expect(r.truncated).toBe(false);
+  });
+
+  test("para ao atingir 2000 itens e avisa que há mais", async () => {
+    const searches = stubJira(25, 100);
     const r = await fetchCycleTime("PIM", "standard", true);
     expect(searches()).toBe(20);
+    expect(r.issues).toHaveLength(2000);
     expect(r.truncated).toBe(true);
   });
 
-  test("exatamente 20 páginas não é lista incompleta", async () => {
-    stubJira(20);
+  test("exatamente 2000 itens sem página sobrando não é lista incompleta", async () => {
+    stubJira(20, 100);
     expect((await fetchCycleTime("PIM", "standard", true)).truncated).toBe(false);
+  });
+
+  test("a guarda de 100 páginas corta o que não chega a 2000 itens", async () => {
+    const searches = stubJira(105);
+    const r = await fetchCycleTime("PIM", "standard", true);
+    expect(searches()).toBe(100);
+    expect(r.truncated).toBe(true);
+  });
+});
+
+describe("colunas e destaque com a mesma resolução da tela", () => {
+  test.each(["standard", "full"] as const)("grafias fundidas em %s", (mode) => {
+    const rows = mergeStatusVariants(
+      [
+        issue("A-1", { "Em Análise": 1, "Em Analise": 2, "Waiting Priorization": 1 }),
+        issue("A-2", { "Waiting Prioritization": 1 }),
+      ],
+      [],
+      CYCLE_TIME_CONFIG[mode].aliases,
+    );
+    expect(rows[0]!.status_days["Em Análise"]).toBe(3);
+    expect(Object.keys(rows[1]!.status_days)).toEqual(["Waiting Priorization"]);
+  });
+
+  test("não destaca o que aparece igual ao P85 ou ao piso", () => {
+    const s = { p50: 1, p85: 3, count: 10 };
+    expect(isOutlier(3.01, s, 1)).toBe(false);
+    expect(isOutlier(3.05, s, 1)).toBe(true);
+    expect(isOutlier(1.01, { p50: 0.1, p85: 0.5, count: 5 }, CELL_MIN_DAYS)).toBe(false);
+    // Acima de um ano o histórico não mostra horas.
+    const year = { p50: 1, p85: 400, count: 10 };
+    expect(isOutlier(400.5, year, 1, CYCLE_TIME_CONFIG.full.fmt)).toBe(false);
+    expect(isOutlier(401, year, 1, CYCLE_TIME_CONFIG.full.fmt)).toBe(true);
   });
 });

@@ -15,10 +15,16 @@
 export type CycleTimeMode = "standard" | "full";
 
 /**
- * Teto de páginas buscadas no Jira: protege o servidor e a cota da API. Acima
- * dele a resposta sai marcada como `truncated`.
+ * Limites da busca no Jira: protegem o servidor e a cota da API. Parar num
+ * deles com página sobrando marca a resposta como `truncated`. O de itens é o
+ * que vale em "Em Andamento"; o de páginas é a guarda, folgada porque o Jira
+ * pode devolver menos itens do que os pedidos por página.
  */
-export const CYCLE_TIME_MAX_PAGES: Record<CycleTimeMode, number> = { standard: 20, full: 200 };
+export const CYCLE_TIME_MAX_ITEMS: Record<CycleTimeMode, number> = {
+  standard: 2000,
+  full: Infinity,
+};
+export const CYCLE_TIME_MAX_PAGES: Record<CycleTimeMode, number> = { standard: 100, full: 200 };
 export const CYCLE_TIME_PAGE_ITEMS = 100;
 
 export interface CycleTimeIssue {
@@ -42,6 +48,6 @@ export interface CycleTimeResponse {
   issues: CycleTimeIssue[];
   /** ISO do momento em que o servidor montou a resposta (o cache não o muda). */
   generated_at: string;
-  /** Ainda havia itens no Jira quando a busca parou no teto de páginas. */
+  /** Ainda havia itens no Jira quando a busca parou num dos limites. */
   truncated: boolean;
 }

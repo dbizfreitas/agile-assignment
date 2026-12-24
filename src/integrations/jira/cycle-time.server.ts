@@ -7,6 +7,7 @@ import { getCache, setCache, withCacheCoalescing } from "./cache.server";
 import { withConcurrencyGate } from "./concurrency-gate.server";
 import { ALLOWED_PROJECTS, JIRA_BASE } from "./config.server";
 import {
+  CYCLE_TIME_MAX_ITEMS,
   CYCLE_TIME_MAX_PAGES,
   CYCLE_TIME_PAGE_ITEMS,
   type CycleTimeIssue,
@@ -103,14 +104,15 @@ async function fetchCycleTimeIssues(
   jqlExclude: string,
   mode: CycleTimeMode,
 ): Promise<{ issues: CycleTimeIssueRaw[]; truncated: boolean }> {
-  // ORDER BY created ASC (não updated DESC): se o teto de páginas cortar, sobram
+  // ORDER BY created ASC (não updated DESC): se um limite cortar, sobram
   // os itens mais ANTIGOS ainda abertos, que são os "mais parados".
   const jql = `project = "${project}" AND status NOT IN (${jqlExclude}) ORDER BY created ASC`;
   const out: CycleTimeIssueRaw[] = [];
   let nextToken: string | undefined;
 
   const maxPages = CYCLE_TIME_MAX_PAGES[mode];
-  for (let pageNum = 0; pageNum < maxPages; pageNum++) {
+  const maxItems = CYCLE_TIME_MAX_ITEMS[mode];
+  for (let pageNum = 0; pageNum < maxPages && out.length < maxItems; pageNum++) {
     const params: Record<string, string> = {
       jql,
       fields: "summary,status,issuetype,assignee,created,fixVersions",
@@ -131,7 +133,7 @@ async function fetchCycleTimeIssues(
   const truncated = nextToken !== undefined;
   if (truncated) {
     console.error(
-      `[jira/cycle-time] fetchCycleTimeIssues("${project}", ${mode}) atingiu o limite de ${maxPages} páginas — resultado incompleto.`,
+      `[jira/cycle-time] fetchCycleTimeIssues("${project}", ${mode}) parou no limite de busca (${out.length} itens) — resultado incompleto.`,
     );
   }
   return { issues: out, truncated };
