@@ -109,3 +109,22 @@ test("rótulo de carga sobre a célula indisponível no escuro", () => {
   expect(contrast(t["foreground"]!, cell)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(t["foreground"]!, tint(stripe, cell))).toBeGreaterThanOrEqual(4.5);
 });
+
+test("item marcado dos grupos usa os tokens do tema, sem cor fixa", () => {
+  const toggle = readFileSync(new URL("../src/components/ui/toggle.tsx", import.meta.url), "utf8");
+  expect(toggle).toContain("data-[state=on]:bg-primary");
+  expect(toggle).toContain("data-[state=on]:text-primary-foreground");
+  expect(toggle).not.toMatch(/(hsl|rgb)\(|#[0-9a-f]{6}/i);
+});
+
+// Os fundos são os do `richColors` do sonner no claro.
+test.each([
+  ["success", "#ecfdf3"],
+  ["info", "#f0f8ff"],
+  ["warning", "#fffcf0"],
+  ["error", "#fff0f0"],
+])("texto do toast %s no claro", (kind, bg) => {
+  const block = CSS.match(/data-sonner-theme="light"\] \{([^}]*)\}/)?.[1] ?? "";
+  const color = block.match(new RegExp(`--${kind}-text:\\s*(#[0-9a-f]{6})`))?.[1] ?? "";
+  expect(contrast(color, bg)).toBeGreaterThanOrEqual(4.5);
+});

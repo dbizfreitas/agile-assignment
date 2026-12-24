@@ -256,3 +256,12 @@
     color-mix(in oklab, var(--color-muted-foreground) 15%, transparent)
   );
 }
+
+/* Os textos do `richColors` ficam abaixo de 4,5:1 no claro. O `html` vence o CSS
+   que o sonner injeta. */
+html [data-sonner-toaster][data-sonner-theme="light"] {
+  --success-text: #00691f;
+  --info-text: #0a62b0;
+  --warning-text: #9a4a00;
+  --error-text: #c0121f;
+}
