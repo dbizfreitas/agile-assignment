@@ -8,7 +8,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { fmtRelativeTime } from "@/lib/compromisso/calc";
 import type { SprintResponse } from "@/lib/compromisso/types";
 
 export type ViewMode = "all" | "done";
@@ -28,7 +27,7 @@ interface CompromissoSidebarProps {
   onToggleAssignee: (a: string) => void;
   onRefresh: () => void;
   refreshing: boolean;
-  lastUpdate: number | null;
+  updatedLabel: string;
 }
 
 export function CompromissoSidebar({
@@ -46,7 +45,7 @@ export function CompromissoSidebar({
   onToggleAssignee,
   onRefresh,
   refreshing,
-  lastUpdate,
+  updatedLabel,
 }: CompromissoSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -173,9 +172,7 @@ export function CompromissoSidebar({
         >
           <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} /> Atualizar dados
         </Button>
-        <span className="text-center text-xs text-muted-foreground">
-          {lastUpdate ? `Atualizado ${fmtRelativeTime(lastUpdate)}` : ""}
-        </span>
+        <span className="text-center text-xs text-muted-foreground">{updatedLabel}</span>
       </div>
     </nav>
   );

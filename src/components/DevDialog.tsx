@@ -34,6 +34,7 @@ import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { AffectedDemandsDialog } from "@/components/AffectedDemandsDialog";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { affectedByAvailability } from "@/lib/affected";
 import {
   TEAM_COLORS,
@@ -229,6 +230,9 @@ export function DevDialog({
     },
   });
 
+  const lock = useSubmitLock();
+  const write = () => lock.run(() => save.mutateAsync());
+
   // Comparação de strings `YYYY-MM-DD`, mesma técnica de `isDevAvailableInSprint`.
   const windowInverted = Boolean(availableFrom && availableTo && availableTo < availableFrom);
 
@@ -284,7 +288,7 @@ export function DevDialog({
         )
       : [];
     if (out.length > 0) setAffected(out);
-    else save.mutate();
+    else write();
   };
 
   return (
@@ -453,7 +457,7 @@ export function DevDialog({
         devs={devs}
         sprints={sprints}
         onCancel={() => setAffected(null)}
-        onConfirm={() => save.mutate()}
+        onConfirm={write}
       />
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>

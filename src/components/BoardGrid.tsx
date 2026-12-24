@@ -31,6 +31,7 @@ import {
   currentSprint,
   formatAvailability,
   getSprintYear,
+  isDevAvailableInSprint,
   matchesBoardFilters,
   normalizeSearchText,
   recentSprints,
@@ -52,6 +53,9 @@ import { todayIso } from "@/lib/relatorio/search";
 import { boardErrorMessage } from "@/lib/board-errors";
 import { cardKeyMove, reorderGroup } from "@/lib/board-keys";
 import { replicaBlockReason } from "@/lib/replica";
+import { shortcutFor } from "@/lib/board-shortcuts";
+import { ls, save } from "@/lib/local-storage";
+import { ShortcutsDialog } from "@/components/board/ShortcutsDialog";
 import { useFollowCardFocus } from "@/hooks/use-follow-card-focus";
 import {
   useAllocationsQuery,
@@ -90,13 +94,21 @@ import { AllocationDialog } from "./AllocationDialog";
 import { toDraft, type AllocationDraft } from "@/lib/allocation-draft";
 import { DevDialog } from "./DevDialog";
 import { SprintDialog } from "./SprintDialog";
+import { ReplicateSprintDialog } from "./ReplicateSprintDialog";
 import { TeamsDialog } from "./TeamsDialog";
+
+/** Preferência das teclas soltas (#149); ausente = ligadas. */
+const SINGLE_KEYS = "atalhosDeUmaTecla";
+// Onde uma tecla é texto ou escolhe opção; o Esc ainda limpa a partir de um seletor.
+const TEXT_FIELD = 'input, textarea, select, [contenteditable="true"]';
+const OPEN_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
 // Larguras mínimas das colunas (issue #48). Abaixo disso a grade rola na
 // horizontal, em vez de espremer os cards até ficarem ilegíveis. 160px
 // garante o período da sprint em uma linha (#94).
 const SPRINT_COL_MIN_PX = 160;
-const DEV_COL_MIN_PX = 152;
+// Na coluna da pessoa, o "+" e a carga da célula dividem a faixa de baixo (#147).
+const DEV_COL_MIN_PX = 160;
 // Pessoa oculta (#124) vira uma faixa estreita, não some: a faixa avisa que há
 // uma coluna ali e é o clique para exibi-la de volta.
 const HIDDEN_COL_PX = 28;
@@ -156,6 +168,8 @@ export function BoardGrid({
     open: false,
     sprint: null,
   });
+  // Sprint cujas demandas vão ser replicadas na próxima (#143).
+  const [replicating, setReplicating] = useState<Sprint | null>(null);
   const [teamsDialog, setTeamsDialog] = useState(false);
   const [categoriesDialog, setCategoriesDialog] = useState(false);
   // Reordenação de colunas por arraste (#83).
@@ -673,6 +687,49 @@ export function BoardGrid({
     // O botão some junto com o aviso.
     searchRef.current?.focus();
   };
+  // Atalhos (#149).
+  const [singleKeys, setSingleKeys] = useState(() => ls(SINGLE_KEYS) !== "off");
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const clearFilters = () => {
+    setSearch("");
+    pushedQ.current.add("");
+    onFiltersChange({ q: undefined, tipo: undefined, status: undefined });
+  };
+  // Nova demanda na sprint e na pessoa do que está em foco.
+  const newDemandAtFocus = () => {
+    const mark = document.activeElement?.closest<HTMLElement>("[data-new-demand]");
+    const [sprintId, devId] = mark?.dataset["newDemand"]?.split(":") ?? [];
+    const sprint = sprints.find((s) => s.id === sprintId);
+    const dev = devs.find((d) => d.id === devId);
+    if (!sprint || !dev) toast.info("Vá até uma célula ou demanda e aperte N.");
+    else if (!isDevAvailableInSprint(dev, sprint)) {
+      toast.error(`${dev.name} está fora da janela de disponibilidade em ${sprint.code}.`);
+    } else setDraft({ sprint_id: sprint.id, dev_id: dev.id });
+  };
+  const onShortcut = useRef<(e: KeyboardEvent) => void>(undefined);
+  onShortcut.current = (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    const field = e.key === "Escape" ? TEXT_FIELD : `${TEXT_FIELD}, [role="combobox"]`;
+    const action = shortcutFor(e, {
+      typing: !!target?.closest(field),
+      overlay: !!document.querySelector(OPEN_LAYER),
+      enabled: singleKeys,
+      filtering: !!(search || filters.tipo || filters.status),
+    });
+    if (!action || (action === "nova" && !canEdit)) return;
+    // Senão a tecla iria parar no campo que ganha o foco.
+    e.preventDefault();
+    if (action === "buscar") searchRef.current?.focus();
+    else if (action === "nova") newDemandAtFocus();
+    else if (action === "limpar") clearFilters();
+    else setShortcutsOpen(true);
+  };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => onShortcut.current?.(e);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   // No fluxo, acima da grade: flutuando, cobria o conteúdo dela.
   const noResults =
     found === 0 ? (
@@ -709,6 +766,9 @@ export function BoardGrid({
           search={search}
           onSearchChange={onSearchChange}
           searchRef={searchRef}
+          onClearFilters={clearFilters}
+          onShowShortcuts={() => setShortcutsOpen(true)}
+          singleKeys={singleKeys}
           found={found}
           year={yearFilter}
           yearOptions={view === "gantt" ? ganttYears : years}
@@ -1230,6 +1290,27 @@ export function BoardGrid({
             if (!o) returnFocus.watch({ allocationId: null, devId: "" });
             setSprintDialog({ open: o, sprint: o ? sprintDialog.sprint : null });
           }}
+          onReplicate={(s) => {
+            if (canEdit) setReplicating(s);
+          }}
+        />
+        <ReplicateSprintDialog
+          sprint={replicating}
+          allocations={allocations}
+          sprints={sprints}
+          devs={devs}
+          history={history}
+          onClose={() => setReplicating(null)}
+        />
+        <ShortcutsDialog
+          open={shortcutsOpen}
+          canEdit={canEdit}
+          enabled={singleKeys}
+          onEnabledChange={(on) => {
+            setSingleKeys(on);
+            save(SINGLE_KEYS, on ? "on" : "off");
+          }}
+          onOpenChange={setShortcutsOpen}
         />
         <TeamsDialog open={teamsDialog} project={project} onOpenChange={setTeamsDialog} />
         <CategoriesDialog

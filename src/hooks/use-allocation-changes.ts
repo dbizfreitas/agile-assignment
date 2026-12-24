@@ -100,9 +100,10 @@ export function useAllocationChanges(project: JiraProjectKey) {
     if (result.saved || result.error.code === "W6101") drop(entry);
   };
 
+  /** `false` se não gravou: falhou (o aviso já saiu) ou havia outro gesto gravando. */
   const apply = async (changes: AllocationChanges, description: string) => {
     const result = await run(changes);
-    if (!result?.saved) return;
+    if (!result?.saved) return false;
     const entry = { inverse: invertChanges(changes, result.saved) };
     stack.current = [...stack.current, entry].slice(-UNDO_LIMIT);
     setDepth(stack.current.length);
@@ -115,6 +116,7 @@ export function useAllocationChanges(project: JiraProjectKey) {
         },
       },
     });
+    return true;
   };
 
   // Os cards que a gravação em andamento está mudando de lugar, Desfazer incluído.

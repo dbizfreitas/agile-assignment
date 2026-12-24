@@ -85,6 +85,7 @@ export function CycleTimeView() {
       ]);
       qc.setQueryData(["jira", "cycle-time", project, "standard"], novoStd);
       qc.setQueryData(["jira", "cycle-time", project, "full"], novoFull);
+      toast.success("Cycle Time recalculado.");
     } catch (e) {
       // A tabela que já está na tela continua.
       const { title, hint } = jiraErrorInfo(e);
@@ -128,8 +129,7 @@ export function CycleTimeView() {
               issues={std.issues}
               columns={std.columns}
               mode="standard"
-              title="Cycle Time da esteira de produção"
-              subtitle={null}
+              title="Tempo em cada status da esteira"
             />
           </TabsContent>
 
@@ -140,8 +140,7 @@ export function CycleTimeView() {
               issues={full.issues}
               columns={full.columns}
               mode="full"
-              title="Histórico Completo"
-              subtitle="todos os statuses do projeto"
+              title="Tempo em cada status desde a criação"
             />
           </TabsContent>
         </Tabs>
@@ -157,7 +156,6 @@ function CycleTimePane({
   columns,
   mode,
   title,
-  subtitle,
 }: {
   // Não anulável: a casca garante. O ramo "Selecione um projeto." que existia
   // aqui era defesa contra um estado que não existe mais.
@@ -167,7 +165,6 @@ function CycleTimePane({
   columns: string[];
   mode: CycleTimeMode;
   title: string;
-  subtitle: string | null;
 }) {
   const { data, error, isFetching, refetch } = query;
   if (!data) {
@@ -193,7 +190,6 @@ function CycleTimePane({
       <CycleTimeTable
         key={project}
         title={title}
-        subtitle={subtitle}
         issues={issues}
         columns={columns}
         mode={mode}

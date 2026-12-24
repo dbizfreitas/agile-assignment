@@ -8,10 +8,13 @@ export function RouteChips({
   disabled = false,
   label,
   labelledBy,
+  describedBy,
 }: {
   value: AppRoute[];
   onChange: (next: AppRoute[]) => void;
   disabled?: boolean;
+  /** Id do texto de ajuda. */
+  describedBy?: string;
 } & (
   | { label: string; labelledBy?: never }
   /** Id do rótulo visível. */
@@ -24,6 +27,7 @@ export function RouteChips({
       className="flex-wrap justify-start"
       aria-label={label}
       aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
       value={value}
       disabled={disabled}
       onValueChange={(next) => onChange(next as AppRoute[])}

@@ -160,3 +160,9 @@ export function groupByState<T extends { email: string }>(
     absent: people.filter((p) => !order.has(p.email) && skipped.has(p.email)),
   };
 }
+
+// A rodada termina quando não sobra ninguém na lista: todos sorteados ou
+// ausentes, com ao menos um sorteado (#208).
+export function roundComplete(s: { drawn: number; available: number; spinning: boolean }): boolean {
+  return !s.spinning && s.available === 0 && s.drawn > 0;
+}

@@ -226,7 +226,8 @@ export function IssuesTable({
                         className={`inline-flex items-center gap-1 underline-offset-2 hover:underline ${row.indent ? "pl-4" : ""}`}
                       >
                         {row.item.key}
-                        <ExternalLink className="size-2.5 opacity-50" />
+                        <ExternalLink className="size-2.5 opacity-50" aria-hidden />
+                        <span className="sr-only"> (abre no Jira)</span>
                       </a>
                     </TableCell>
                     <TableCell>

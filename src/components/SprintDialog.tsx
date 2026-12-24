@@ -31,12 +31,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Trash2 } from "lucide-react";
+import { Copy, Trash2 } from "lucide-react";
 import { PlanningLockButton } from "@/components/relatorio/PlanningLockButton";
 import { AffectedDemandsDialog } from "@/components/AffectedDemandsDialog";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { affectedBySprint } from "@/lib/affected";
-import { demandasPhrase, sprintWeeks, type Allocation, type Dev, type Sprint } from "@/lib/board";
+import {
+  demandasPhrase,
+  resolveNextSprint,
+  sprintWeeks,
+  type Allocation,
+  type Dev,
+  type Sprint,
+} from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
 import { boardErrorMessage } from "@/lib/board-errors";
 import { QUARTERS, isValidQuarter, sprintIssues } from "@/lib/sprint-validation";
@@ -65,6 +73,7 @@ export function SprintDialog({
   devs,
   project,
   onOpenChange,
+  onReplicate,
 }: {
   sprint: Sprint | null;
   open: boolean;
@@ -78,6 +87,8 @@ export function SprintDialog({
   devs: Dev[];
   project: JiraProjectKey;
   onOpenChange: (open: boolean) => void;
+  /** Abre a prévia do replicar em lote (#143). */
+  onReplicate: (sprint: Sprint) => void;
 }) {
   const qc = useQueryClient();
   const [code, setCode] = useState("");
@@ -155,6 +166,9 @@ export function SprintDialog({
     onError: (e: Error) => toast.error(boardErrorMessage(e)),
   });
 
+  const lock = useSubmitLock();
+  const write = () => lock.run(() => save.mutateAsync());
+
   const issues = sprintIssues({ id: sprint?.id ?? null, code, start, end }, sprints);
   // Sobreposição só avisa: não entra no canSave.
   const canSave = Boolean(code.trim() && start && end) && !issues.inverted && !issues.duplicate;
@@ -168,13 +182,20 @@ export function SprintDialog({
     if (!busy) guard.requestClose();
   };
 
+  const next = sprint ? resolveNextSprint(sprints, sprint.id) : null;
+  const replicate = () =>
+    guard.requestClose(() => {
+      onOpenChange(false);
+      onReplicate(sprint!);
+    });
+
   // Sprint nova não tem demanda: só a edição avisa.
   const requestSave = () => {
     const out = sprint
       ? affectedBySprint(sprint, { start_date: start, end_date: end }, allocations, devs)
       : [];
     if (out.length > 0) setAffected(out);
-    else save.mutate();
+    else write();
   };
   const weekCount = start && end ? sprintWeeks({ start_date: start, end_date: end }).length : 0;
 
@@ -291,6 +312,17 @@ export function SprintDialog({
                   <PlanningLockButton sprint={sprint} />
                 </div>
               ) : null}
+              {next && allocationCount > 0 ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  disabled={busy}
+                  onClick={replicate}
+                >
+                  <Copy className="size-4" /> Replicar demandas para {next.code}
+                </Button>
+              ) : null}
             </DialogBody>
 
             <DialogFooter className="sm:justify-between">
@@ -328,7 +360,7 @@ export function SprintDialog({
         devs={devs}
         sprints={sprints}
         onCancel={() => setAffected(null)}
-        onConfirm={() => save.mutate()}
+        onConfirm={write}
       />
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>

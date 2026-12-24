@@ -165,9 +165,18 @@ export function InviteDialog() {
             </div>
             <div className="space-y-1.5">
               <span id="invite-routes-label" className="block text-sm font-medium leading-none">
-                Guias liberadas
+                Guias que a pessoa vê
               </span>
-              <RouteChips labelledBy="invite-routes-label" value={routes} onChange={setRoutes} />
+              <p id="invite-routes-help" className="text-xs text-muted-foreground">
+                O papel define o que a pessoa pode fazer. As guias definem onde ela entra, e valem
+                também para administradores.
+              </p>
+              <RouteChips
+                labelledBy="invite-routes-label"
+                describedBy="invite-routes-help"
+                value={routes}
+                onChange={setRoutes}
+              />
               {routes.length === 0 ? (
                 <ErrorText className="text-xs">Escolha ao menos uma guia.</ErrorText>
               ) : null}
