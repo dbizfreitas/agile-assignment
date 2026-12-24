@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -170,7 +171,7 @@ export function CategoriesDialog({
           <DialogTitle>Categorias · {project}</DialogTitle>
         </DialogHeader>
 
-        <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+        <DialogBody className="space-y-2">
           {categoriesQ.isLoading ? (
             <p className="text-sm text-muted-foreground">Carregando categorias…</p>
           ) : !categoriesQ.data ? (
@@ -254,7 +255,7 @@ export function CategoriesDialog({
             })
           )}
           {editing === NEW_CATEGORY ? renderForm(NEW_CATEGORY) : null}
-        </div>
+        </DialogBody>
 
         <DialogFooter className="sm:justify-between">
           {editing === null && categoriesQ.data ? (

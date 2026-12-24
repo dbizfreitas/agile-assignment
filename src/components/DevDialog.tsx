@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -220,7 +221,7 @@ export function DevDialog({
             <DialogTitle>{dev ? "Editar pessoa" : "Nova pessoa"}</DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-4">
+          <DialogBody className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="dname">Nome</Label>
               <Input
@@ -327,7 +328,7 @@ export function DevDialog({
                 </p>
               )}
             </div>
-          </div>
+          </DialogBody>
 
           <DialogFooter className="sm:justify-between">
             {dev ? (

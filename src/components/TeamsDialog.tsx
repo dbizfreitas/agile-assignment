@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -271,7 +272,7 @@ export function TeamsDialog({
           <DialogTitle>Times · {project}</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-2">
+        <DialogBody className="space-y-2">
           {failed ? (
             <LoadError
               message="Não foi possível carregar os times."
@@ -337,7 +338,7 @@ export function TeamsDialog({
             )
           )}
           {editing === NEW_TEAM ? renderForm(NEW_TEAM) : null}
-        </div>
+        </DialogBody>
 
         <DialogFooter className="sm:justify-between">
           {editing === null && ready ? (

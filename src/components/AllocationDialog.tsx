@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -415,12 +416,12 @@ export function AllocationDialog({
   return (
     <>
       <Dialog open={!!draft} onOpenChange={onOpenChange}>
-        <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{draft?.id ? "Editar demanda" : "Nova demanda"}</DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-4">
+          <DialogBody className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="title">Demanda</Label>
               <Input
@@ -713,7 +714,7 @@ export function AllocationDialog({
                 placeholder="Contexto, dependências, riscos..."
               />
             </div>
-          </div>
+          </DialogBody>
 
           <DialogFooter className="sm:justify-between">
             {draft?.id ? (
