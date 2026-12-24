@@ -1,7 +1,5 @@
 import { SSO_ERRORS } from "@/integrations/azure/sso-errors";
-import { isNetworkError } from "./network-errors";
-
-const OFFLINE = "Sem conexão com o servidor. Verifique a internet e tente de novo.";
+import { isNetworkError, OFFLINE_MESSAGE } from "./network-errors";
 
 const BY_CODE: Record<string, string> = {
   invalid_credentials: "E-mail ou senha incorretos.",
@@ -19,7 +17,7 @@ export function authErrorMessage(
   // O auth-js não lança o TypeError do fetch: entrega este erro, com status 0.
   // Com status 5xx o servidor respondeu, então não é a conexão da pessoa.
   if (isNetworkError(error) || (e?.name === "AuthRetryableFetchError" && e.status === 0)) {
-    return OFFLINE;
+    return OFFLINE_MESSAGE;
   }
   if (typeof e?.code === "string" && Object.hasOwn(BY_CODE, e.code)) return BY_CODE[e.code]!;
   console.error(error);

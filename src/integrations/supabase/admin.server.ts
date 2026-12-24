@@ -8,6 +8,7 @@ import { supabaseAdmin } from "./client.server";
 import type { Database } from "./types";
 import type { AppRole, PlatformUser } from "@/lib/admin";
 import type { AppRoute } from "@/components/shell/tabs";
+import { ADMIN_SERVER_ERRORS as ERRORS } from "@/lib/admin-errors";
 
 // Reconfirma o papel usando o client do PRÓPRIO usuário (sob RLS), antes de
 // qualquer uso da service_role. Não é spoofável pelo cliente.
@@ -18,8 +19,8 @@ export async function assertAdmin(client: SupabaseClient<Database>, userId: stri
     .eq("user_id", userId)
     .maybeSingle();
 
-  if (error) throw new Error("Não foi possível validar suas permissões");
-  if (data?.role !== "admin") throw new Error("Sem permissão");
+  if (error) throw new Error(ERRORS.permissionCheck);
+  if (data?.role !== "admin") throw new Error(ERRORS.forbidden);
 }
 
 const PER_PAGE = 200;
@@ -31,7 +32,7 @@ export async function fetchPlatformUsers(): Promise<PlatformUser[]> {
   });
   if (error) {
     console.error("[admin] listUsers falhou:", error);
-    throw new Error("Não foi possível carregar a lista de usuários");
+    throw new Error(ERRORS.listUsers);
   }
 
   if (data.users.length === PER_PAGE) {
@@ -45,7 +46,7 @@ export async function fetchPlatformUsers(): Promise<PlatformUser[]> {
     .select("user_id, role");
   if (rolesError) {
     console.error("[admin] leitura de user_roles falhou:", rolesError);
-    throw new Error("Não foi possível carregar os papéis dos usuários");
+    throw new Error(ERRORS.listRoles);
   }
 
   const { data: routeRows, error: routesError } = await supabaseAdmin
@@ -53,7 +54,7 @@ export async function fetchPlatformUsers(): Promise<PlatformUser[]> {
     .select("user_id, route");
   if (routesError) {
     console.error("[admin] leitura de user_route_access falhou:", routesError);
-    throw new Error("Não foi possível carregar as guias dos usuários");
+    throw new Error(ERRORS.listRoutes);
   }
 
   const roleByUser = new Map<string, AppRole>(roles.map((r) => [r.user_id, r.role as AppRole]));
@@ -93,7 +94,7 @@ export async function createInviteLink(input: {
 }): Promise<{ link: string }> {
   // A origem vem do próprio request, nunca do cliente: evita open redirect.
   const origin = getRequest()?.headers.get("origin");
-  if (!origin) throw new Error("Origem da requisição não identificada");
+  if (!origin) throw new Error(ERRORS.origin);
 
   const email = input.email.toLowerCase().trim();
   const options = { redirectTo: `${origin}/aceitar-convite` };
@@ -105,11 +106,11 @@ export async function createInviteLink(input: {
 
   if (error) {
     console.error("[admin] generateLink falhou:", error);
-    throw new Error("Não foi possível gerar o link de convite");
+    throw new Error(ERRORS.generateLink);
   }
 
   const link = data.properties?.action_link;
-  if (!link) throw new Error("O Supabase não retornou o link de convite");
+  if (!link) throw new Error(ERRORS.emptyLink);
 
   return { link };
 }
@@ -126,6 +127,6 @@ export async function deleteAuthUser(targetId: string): Promise<void> {
     // A mensagem descreve o estado real: a RPC já comitou, então o acesso
     // está revogado mesmo com a conta ainda listada. Dizer só "não foi
     // possível excluir" faria o admin achar que nada aconteceu.
-    throw new Error("O acesso foi revogado, mas a conta não pôde ser removida. Tente novamente.");
+    throw new Error(ERRORS.deleteAccount);
   }
 }

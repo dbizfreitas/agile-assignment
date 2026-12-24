@@ -25,16 +25,24 @@ export function blockedRoleReason({
   from,
   to,
   adminCount,
+  roleWritePending = false,
 }: {
   isSelf: boolean;
   from: AppRole | null;
   to: AppRole | null;
   adminCount: number;
+  /** Com outra gravação de papel em curso, a contagem de administradores está velha. */
+  roleWritePending?: boolean;
 }): string | null {
   if (from !== "admin" || to === "admin") return null;
   if (isSelf) return "Você não pode remover seu próprio acesso de administrador.";
   if (adminCount <= 1) return "É necessário ao menos um administrador na plataforma.";
+  if (roleWritePending) return "Aguarde: outra mudança de papel está sendo gravada.";
   return null;
+}
+
+export function roleChangedMessage(email: string, to: AppRole | null): string {
+  return to === null ? `${email} ficou sem acesso` : `${email} agora é ${roleLabel(to)}`;
 }
 
 /** Só faz sentido para mudanças em que `needsConfirmation` é verdadeiro. */

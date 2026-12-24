@@ -3,6 +3,7 @@ import {
   blockedRoleReason,
   confirmationCopy,
   needsConfirmation,
+  roleChangedMessage,
   roleLabel,
   type RoleChange,
 } from "@/lib/role-change";
@@ -79,4 +80,19 @@ test("blockedRoleReason", () => {
   );
   expect(blockedRoleReason({ ...base, isSelf: true, to: "admin" })).toBeNull();
   expect(blockedRoleReason({ ...base, from: "editor", to: null, adminCount: 1 })).toBeNull();
+});
+
+test("com um papel sendo gravado, a opção que tira um administrador fica indisponível", () => {
+  const base = { isSelf: false, adminCount: 2, roleWritePending: true } as const;
+  expect(blockedRoleReason({ ...base, from: "admin", to: "editor" })).toBe(
+    "Aguarde: outra mudança de papel está sendo gravada.",
+  );
+  expect(blockedRoleReason({ ...base, from: "admin", to: null })).not.toBeNull();
+  expect(blockedRoleReason({ ...base, from: "admin", to: "admin" })).toBeNull();
+  expect(blockedRoleReason({ ...base, from: "viewer", to: "editor" })).toBeNull();
+});
+
+test("roleChangedMessage diz quem e o quê", () => {
+  expect(roleChangedMessage("a@b.com", "viewer")).toBe("a@b.com agora é Leitor");
+  expect(roleChangedMessage("a@b.com", null)).toBe("a@b.com ficou sem acesso");
 });
