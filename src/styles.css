@@ -262,6 +262,15 @@
   background-attachment: fixed;
 }
 
+/* Palco do sorteio: superfície escura da marca nos dois temas (use com `dark`),
+   com o brilho ciano atrás de quem aparece. */
+@utility bg-stage {
+  background-color: #0a1730;
+  background-image:
+    radial-gradient(46% 62% at 50% 34%, rgba(0, 203, 254, 0.18) 0%, transparent 70%),
+    linear-gradient(135deg, #0a1730 0%, #203460 100%);
+}
+
 @utility board-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--grid-line) transparent;
