@@ -20,6 +20,8 @@ export const ADMIN_SERVER_ERRORS = {
   listRoutes: "Não foi possível carregar as guias dos usuários",
   origin: "Origem da requisição não identificada",
   generateLink: "Não foi possível gerar o link de acesso",
+  recordLink: "O link não foi gerado porque o registro no histórico falhou. Tente novamente.",
+  unknownAccount: "Não há conta com este e-mail. Recarregue a página.",
   emptyLink: "O Supabase não retornou o link de acesso",
   deleteAccount: "O acesso foi revogado, mas a conta não pôde ser removida. Tente novamente.",
 } as const;

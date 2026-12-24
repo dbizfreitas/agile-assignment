@@ -396,6 +396,8 @@ function UserRow({
       onManualCopy(email, value);
     },
     onError: (error) => toast.error(adminErrorMessage(error)),
+    // O registro é gravado antes do link: o histórico muda mesmo se a geração falhar.
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["role-audit"] }),
   });
 
   const removeUser = useMutation({

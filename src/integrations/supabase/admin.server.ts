@@ -5,6 +5,7 @@
 import { getRequest } from "@tanstack/react-start/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "./client.server";
+import { recordAccessLink, type AccessLinkRequest } from "./access-link";
 import type { Database } from "./types";
 import type { AppRole, PlatformUser } from "@/lib/admin";
 import type { AppRoute } from "@/components/shell/tabs";
@@ -88,16 +89,18 @@ export async function fetchPlatformUsers(): Promise<PlatformUser[]> {
     .sort((a, b) => a.email.localeCompare(b.email, "pt-BR"));
 }
 
-export async function createInviteLink(input: {
-  email: string;
-  kind: "invite" | "magiclink";
-}): Promise<{ link: string }> {
+export async function createInviteLink(
+  client: SupabaseClient<Database>,
+  input: AccessLinkRequest,
+): Promise<{ link: string }> {
   // A origem vem do próprio request, nunca do cliente: evita open redirect.
   const origin = getRequest()?.headers.get("origin");
   if (!origin) throw new Error(ERRORS.origin);
 
   const email = input.email.toLowerCase().trim();
   const options = { redirectTo: `${origin}/aceitar-convite` };
+
+  await recordAccessLink(client, { email, kind: input.kind });
 
   const { data, error } =
     input.kind === "invite"
