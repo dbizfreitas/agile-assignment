@@ -40,6 +40,7 @@ import {
   type AllocationChanges,
   type BarEdit,
 } from "@/lib/gantt-edit";
+import { nextNavItem, type NavKey } from "@/lib/gantt-nav";
 import { todayIso } from "@/lib/relatorio/search";
 import { ContextBar, type PanelSize, type Selected } from "./ContextBar";
 import { GanttLegend } from "./GanttLegend";
@@ -47,6 +48,31 @@ import { GanttQuarterSection } from "./GanttQuarterSection";
 import type { GanttGhost, GanttRowActions } from "./GanttRowView";
 import { DEV_COL_PX, STICKY_TOP_PX, WEEK_MIN_PX } from "./layout";
 import { useBarDrag } from "./use-bar-drag";
+
+const NAV_KEYS: readonly string[] = [
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+];
+
+/** Os itens da grade como estão na tela: trimestre recolhido não tem nenhum. */
+function navItems(container: HTMLElement | null) {
+  return [...(container?.querySelectorAll("[data-dev]") ?? [])].flatMap((line, row) =>
+    [...line.querySelectorAll<HTMLElement>("[data-nav]")]
+      .map((element) => ({
+        element,
+        id: element.dataset["nav"]!,
+        row,
+        from: Number(element.dataset["navFrom"]),
+        to: Number(element.dataset["navTo"]),
+      }))
+      // No empate de coluna, a barra vem antes do que está atrás dela.
+      .sort((a, b) => Number("bar" in b.element.dataset) - Number("bar" in a.element.dataset)),
+  );
+}
 
 /** A barra que contém o primeiro dos cards que ainda existir. */
 function findBar(
@@ -147,6 +173,10 @@ export function GanttView({
       found.get(key) ?? 0,
       closedAt.get(key),
     );
+  // Sem busca não há o que lembrar: repetir a mesma busca reabre o trimestre.
+  useEffect(() => {
+    if (!term) setClosedAt((prev) => (prev.size ? new Map() : prev));
+  }, [term]);
   const setCollapsed = (key: string, collapsed: boolean) => {
     setToggled((prev) => new Map(prev).set(key, collapsed));
     setClosedAt((prev) => {
@@ -177,6 +207,39 @@ export function GanttView({
   }, []);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // A grade tem uma só parada de Tab (#269). O atual pode sumir (barra movida,
+  // trimestre recolhido, pessoa oculta): aí a parada vai à primeira barra.
+  const navId = useRef<string | null>(null);
+  const syncTabStop = () => {
+    const items = navItems(scrollRef.current);
+    const stop =
+      items.find((i) => i.id === navId.current) ??
+      items.find((i) => "bar" in i.element.dataset) ??
+      items[0];
+    for (const item of items) item.element.tabIndex = item === stop ? 0 : -1;
+  };
+  useLayoutEffect(syncTabStop);
+  const makeCurrent = (target: EventTarget) => {
+    const id = (target as Element).closest<HTMLElement>("[data-nav]")?.dataset["nav"];
+    if (!id) return;
+    navId.current = id;
+    syncTabStop();
+  };
+  // Só com o foco num item: fora da grade, as setas continuam rolando a tela.
+  const moveFocus = (e: React.KeyboardEvent) => {
+    if (!NAV_KEYS.includes(e.key) || e.defaultPrevented) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const from = (e.target as Element).closest<HTMLElement>("[data-nav]");
+    if (!from) return;
+    e.preventDefault();
+    const items = navItems(scrollRef.current);
+    const next = nextNavItem(items, from.dataset["nav"]!, e.key as NavKey);
+    const target = items.find((i) => i.id === next)?.element;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+
   const timeline = useMemo(() => buildTimeline(sprints), [sprints]);
   const weeks = useMemo(() => timeline.sprints.flatMap((s) => sprintWeeks(s.sprint)), [timeline]);
   const columns = useMemo(() => {
@@ -471,6 +534,7 @@ export function GanttView({
     <div className="flex h-full min-h-0 flex-col gap-2">
       <GanttLegend categories={categories} />
       <p id="gantt-keys" className="sr-only">
+        Setas, Home e End percorrem a grade.{" "}
         {actions.canEdit ? "M move a demanda e R redimensiona. " : null}D abre os detalhes.
       </p>
       <div className="relative min-h-0 flex-1">
@@ -478,7 +542,13 @@ export function GanttView({
           ref={scrollRef}
           className="h-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
           style={{ scrollPaddingBottom: covered }}
-          onClickCapture={holdForDoubleClick}
+          onClickCapture={(e) => {
+            holdForDoubleClick(e);
+            // Nem todo navegador foca o botão clicado. Clique barrado pelo painel não conta.
+            if (!e.defaultPrevented) makeCurrent(e.target);
+          }}
+          onFocusCapture={(e) => makeCurrent(e.target)}
+          onKeyDown={moveFocus}
           onDoubleClickCapture={swallow}
           // Sem arraste nem troca de foco pelo que está escondido sob o painel.
           onPointerDownCapture={(e) => throughPanel(e) && e.stopPropagation()}

@@ -6,7 +6,7 @@ import { categoryOf, type AllocationCategory } from "@/lib/categories";
 import type { GanttBar, GanttQuarter, GanttSegment } from "@/lib/gantt";
 import type { BarEdit } from "@/lib/gantt-edit";
 import { TIPO_ICON } from "./category";
-import { DEV_COL_PX, STICKY_TOP_PX } from "./layout";
+import { DEV_COL_PX, NAV_SCROLL_MARGIN } from "./layout";
 
 /** Semanas do segmento dentro da própria sprint: `sem. 1–2`. */
 function segmentWeeks(quarter: GanttQuarter, segment: GanttSegment) {
@@ -76,6 +76,8 @@ export function GanttBarView({
   const start = quarter.slots[bar.from]!.week.start;
   const end = quarter.slots[bar.to]!.week.end;
   const period = formatRange(start, end);
+  // Até uma semana: ícones empilhados e o nome em duas linhas (#268).
+  const short = bar.from === bar.to;
 
   const label = [
     bar.title,
@@ -88,6 +90,8 @@ export function GanttBarView({
   ]
     .filter(Boolean)
     .join(", ");
+  // Esmaecer é só visual: o leitor de tela precisa do texto (#141).
+  const name = dimmed ? `${label} (fora do filtro)` : label;
 
   const activeSegment = bar.segments.find((s) => s.allocation.id === activeId) ?? bar.segments[0]!;
 
@@ -109,9 +113,13 @@ export function GanttBarView({
         <button
           type="button"
           data-bar={bar.id}
+          data-nav={`bar:${bar.id}`}
+          data-nav-from={bar.from}
+          data-nav-to={bar.to}
+          tabIndex={-1}
           data-allocations={bar.segments.map((s) => s.allocation.id).join(" ")}
           aria-pressed={selected}
-          aria-label={label}
+          aria-label={name}
           aria-keyshortcuts={canEdit ? "M R D" : "D"}
           aria-describedby="gantt-keys"
           // Em espalhamento: um `undefined` explícito apagaria o do tooltip.
@@ -145,12 +153,11 @@ export function GanttBarView({
           style={{
             gridColumn: `${bar.from + 2} / ${bar.to + 3}`,
             gridRow: row,
-            // O foco por Tab não pode parar sob os cabeçalhos fixos.
-            scrollMarginTop: STICKY_TOP_PX,
+            ...NAV_SCROLL_MARGIN,
             borderColor: category.color,
             backgroundColor: `color-mix(in oklab, ${category.color} 18%, var(--surface))`,
           }}
-          className={`relative z-[2] mx-0.5 flex h-7 min-w-0 select-none items-center gap-1 self-center overflow-clip rounded-md border px-1 text-left text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          className={`relative z-[2] mx-0.5 flex ${short ? "h-10" : "h-7"} min-w-0 select-none items-center gap-1 self-center overflow-clip rounded-md border px-1 text-left text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             selected ? "ring-2 ring-ring" : ""
           } ${bar.continuesBefore ? "rounded-l-none" : ""} ${
             bar.continuesAfter ? "rounded-r-none" : ""
@@ -163,11 +170,17 @@ export function GanttBarView({
             className="sticky flex min-w-0 max-w-full items-center gap-1"
             style={{ left: DEV_COL_PX + 8 }}
           >
-            <TipoIcon aria-hidden className="size-3.5 shrink-0" />
-            {hasSpecStatus(bar.tipo) ? (
-              <StatusIcon aria-hidden className="size-3.5 shrink-0" />
-            ) : null}
-            <span className="min-w-0 truncate">
+            <span className={`flex shrink-0 gap-1 ${short ? "flex-col gap-0.5" : ""}`}>
+              <TipoIcon aria-hidden className="size-3.5 shrink-0" />
+              {hasSpecStatus(bar.tipo) ? (
+                <StatusIcon aria-hidden className="size-3.5 shrink-0" />
+              ) : null}
+            </span>
+            <span
+              className={
+                short ? "line-clamp-2 min-w-0 break-words text-xs leading-4" : "min-w-0 truncate"
+              }
+            >
               {bar.title}
               {chosen ? <span className="text-xs"> · {category.name}</span> : null}
             </span>

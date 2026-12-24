@@ -39,6 +39,18 @@ export function AppShell({
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background">
+      {/* Primeira parada do Tab, visível só com foco (#269). Sem mexer na URL,
+          que guarda os filtros da guia. */}
+      <a
+        href="#conteudo"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("conteudo")?.focus();
+        }}
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+      >
+        Pular para o conteúdo
+      </a>
       <header className="shrink-0 border-b border-border bg-header text-header-foreground">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary/15 text-primary">
@@ -110,9 +122,11 @@ export function AppShell({
           painel controla a própria rolagem. É o que permite tirar o `h-screen`
           dos quatro painéis sem produzir barra de rolagem dupla. */}
       <div
+        id="conteudo"
+        tabIndex={-1}
         // `/admin` não é uma das guias: sem guia ativa não há painel de guia.
         {...(activeTab ? { role: "tabpanel", "aria-labelledby": `tab-${activeTab.id}` } : {})}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden focus:outline-none"
       >
         {children}
       </div>

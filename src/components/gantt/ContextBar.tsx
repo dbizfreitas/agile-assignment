@@ -1,7 +1,13 @@
 import { useLayoutEffect, useRef } from "react";
-import { Undo2, X } from "lucide-react";
+import { ChevronDown, Undo2, X } from "lucide-react";
 import { TicketSummary } from "@/components/TicketLinks";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { formatRange, hasSpecStatus, tipoInfo, type Allocation } from "@/lib/board";
 import { categoryOf, type AllocationCategory } from "@/lib/categories";
 import type { GanttBar, GanttQuarter, GanttRow } from "@/lib/gantt";
@@ -95,6 +101,17 @@ export function ContextBar({
 
   if (!visible) return null;
 
+  const segments = selected?.bar.segments ?? [];
+  // Dois cards na mesma sprint: a semana distingue as opções.
+  const cards = segments.map((s) => {
+    const repeated = segments.filter((o) => o.sprint.id === s.sprint.id).length > 1;
+    const week = selected!.quarter.slots[s.from]!.week.number;
+    return {
+      allocation: s.allocation,
+      label: repeated ? `${s.sprint.code} (sem. ${week})` : s.sprint.code,
+    };
+  });
+
   let summary = null;
   let details = null;
   if (preview) {
@@ -185,52 +202,63 @@ export function ContextBar({
           </Button>
         </>
       ) : (
-        // Muitos "Editar" rolam aqui sem tomar o lugar dos detalhes.
-        <div className="flex max-h-[4.25rem] shrink-0 flex-wrap gap-2 overflow-y-auto p-0.5 board-scroll">
-          {selected && canEdit ? (
-            <>
-              <Button
-                size="sm"
-                variant="secondary"
-                className="h-7 shrink-0"
-                disabled={pending}
-                onClick={() => onStart("mover")}
-              >
-                Mover (M)
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                className="h-7 shrink-0"
-                disabled={pending}
-                onClick={() => onStart("redimensionar")}
-              >
-                Redimensionar (R)
-              </Button>
-              {selected.bar.segments.map((s) => {
-                // Dois cards na mesma sprint: a semana distingue os botões.
-                const repeated =
-                  selected.bar.segments.filter((o) => o.sprint.id === s.sprint.id).length > 1;
-                const week = selected.quarter.slots[s.from]!.week.number;
-                return (
+        <div className="flex shrink-0 items-end gap-2">
+          {/* Em janela estreita quebra e rola aqui; Desfazer e Limpar não saem da vista. */}
+          <div className="flex max-h-[4.25rem] min-w-0 flex-1 flex-wrap gap-2 overflow-y-auto p-0.5 board-scroll">
+            {selected && canEdit ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-7 shrink-0"
+                  disabled={pending}
+                  onClick={() => onStart("mover")}
+                >
+                  Mover (M)
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-7 shrink-0"
+                  disabled={pending}
+                  onClick={() => onStart("redimensionar")}
+                >
+                  Redimensionar (R)
+                </Button>
+                {cards.length === 1 ? (
                   <Button
-                    key={s.allocation.id}
                     size="sm"
                     variant="secondary"
                     className="h-7 shrink-0"
-                    onClick={() => onEdit(s.allocation)}
+                    onClick={() => onEdit(cards[0]!.allocation)}
                   >
-                    Editar {s.sprint.code}
-                    {repeated ? ` (sem. ${week})` : ""}
+                    Editar {cards[0]!.label}
                   </Button>
-                );
-              })}
-            </>
-          ) : null}
-          {selected ? (
-            <span className="self-center text-xs text-muted-foreground">D na barra: detalhes</span>
-          ) : null}
-          <div className="ml-auto flex shrink-0 gap-2">
+                ) : (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="sm" variant="secondary" className="h-7 shrink-0">
+                        Editar <ChevronDown aria-hidden className="size-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      {cards.map(({ allocation, label }) => (
+                        <DropdownMenuItem key={allocation.id} onSelect={() => onEdit(allocation)}>
+                          {label}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </>
+            ) : null}
+            {selected ? (
+              <span className="self-center text-xs text-muted-foreground">
+                D na barra: detalhes
+              </span>
+            ) : null}
+          </div>
+          <div className="ml-auto flex shrink-0 gap-2 py-0.5">
             {undoable ? (
               <Button
                 size="sm"

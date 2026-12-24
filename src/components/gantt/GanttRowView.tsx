@@ -11,7 +11,14 @@ import {
 import type { AllocationCategory } from "@/lib/categories";
 import type { GanttQuarter, GanttRow } from "@/lib/gantt";
 import { GanttBarView, type BarGesture } from "./GanttBarView";
-import { DEV_COL_PX, gridColumns, HATCH, STICKY_TOP_PX } from "./layout";
+import {
+  DEV_COL_PX,
+  gridColumns,
+  HATCH,
+  laneHeight,
+  NAV_SCROLL_MARGIN,
+  STICKY_TOP_PX,
+} from "./layout";
 
 export type GanttSelection = { barId: string; allocationId: string };
 
@@ -67,6 +74,7 @@ export function GanttRowView({
 } & GanttRowActions) {
   const { dev } = row;
   const availability = formatAvailability(dev);
+  const lane = laneHeight(row);
 
   return (
     <div
@@ -76,7 +84,7 @@ export function GanttRowView({
         gridTemplateColumns: gridColumns(quarter.slots.length),
         // Respiro em cima, uma faixa por barra simultânea e uma sobra embaixo,
         // para sempre haver onde clicar.
-        gridTemplateRows: `4px repeat(${row.lanes}, 32px) minmax(16px, 1fr)`,
+        gridTemplateRows: `4px repeat(${row.lanes}, ${lane}px) minmax(16px, 1fr)`,
       }}
     >
       <div
@@ -92,6 +100,11 @@ export function GanttRowView({
             <button
               type="button"
               data-dev-focus={dev.id}
+              data-nav={`dev:${quarter.key}:${dev.id}`}
+              data-nav-from={-2}
+              data-nav-to={-2}
+              tabIndex={-1}
+              style={{ scrollMarginTop: STICKY_TOP_PX }}
               onClick={() => onEditDev(dev)}
               title={availability ?? dev.name}
               className="block max-w-full truncate text-left text-sm font-medium hover:underline"
@@ -124,6 +137,11 @@ export function GanttRowView({
         {onHideDev ? (
           <button
             type="button"
+            data-nav={`hide:${quarter.key}:${dev.id}`}
+            data-nav-from={-1}
+            data-nav-to={-1}
+            tabIndex={-1}
+            style={{ scrollMarginTop: STICKY_TOP_PX }}
             aria-label={`Ocultar ${dev.name}`}
             onClick={() => onHideDev(dev.id)}
             className="shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-60"
@@ -159,6 +177,10 @@ export function GanttRowView({
           <button
             key={sprint.id}
             type="button"
+            data-nav={`add:${quarter.key}:${dev.id}:${sprint.id}`}
+            data-nav-from={from}
+            data-nav-to={to}
+            tabIndex={-1}
             aria-label={`Adicionar demanda para ${dev.name} em ${sprint.code}`}
             onClick={(e) => {
               // A semana sai da posição do clique; pelo teclado, a primeira.
@@ -175,7 +197,7 @@ export function GanttRowView({
                 week_end: week,
               });
             }}
-            style={place}
+            style={{ ...place, ...NAV_SCROLL_MARGIN }}
             className={`group/add ${className} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
           >
             {weeks}
@@ -193,13 +215,17 @@ export function GanttRowView({
           <Tooltip key={u.from} disableHoverableContent>
             <TooltipTrigger asChild>
               <div
-                tabIndex={0}
+                data-nav={`off:${quarter.key}:${dev.id}:${u.from}`}
+                data-nav-from={u.from}
+                data-nav-to={u.to}
+                tabIndex={-1}
                 role="note"
                 aria-label={text}
                 style={{
                   gridColumn: `${u.from + 2} / ${u.to + 3}`,
                   gridRow: "1 / -1",
                   backgroundImage: HATCH,
+                  ...NAV_SCROLL_MARGIN,
                 }}
                 className="relative z-[1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               />
@@ -241,14 +267,16 @@ export function GanttRowView({
             scrollMargin: `${STICKY_TOP_PX}px 0 0 ${DEV_COL_PX}px`,
           }}
           title={ghost.reason ?? ghost.period}
-          className={`pointer-events-none z-[3] mx-0.5 flex h-7 min-w-0 items-center gap-1 self-center rounded-md border-2 border-dashed bg-surface/90 px-1 text-xs ${
+          className={`pointer-events-none z-[3] mx-0.5 flex ${lane === 44 ? "h-10" : "h-7"} min-w-0 items-center gap-1 self-center rounded-md border-2 border-dashed bg-surface/90 px-1 text-xs ${
             ghost.reason ? "border-destructive" : "border-primary"
           }`}
         >
           {ghost.reason ? (
             <Ban aria-hidden className="size-3.5 shrink-0 text-destructive-text" />
           ) : null}
-          <span className="truncate">{ghost.reason ?? ghost.period}</span>
+          <span className={lane === 44 ? "line-clamp-2 min-w-0 break-words" : "truncate"}>
+            {ghost.reason ?? ghost.period}
+          </span>
         </div>
       ) : null}
     </div>
