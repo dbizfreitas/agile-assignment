@@ -6,6 +6,10 @@ export type ReportSearch = {
   sprint?: string | undefined;
   pessoa?: string | undefined;
   tipo?: ChangeKind | undefined;
+  /** De outro relatório, para a volta; "Mudanças na sprint" não consulta com eles. */
+  de?: string | undefined;
+  ate?: string | undefined;
+  time?: string | undefined;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,6 +28,11 @@ export function parseReportSearch(search: Record<string, unknown>): ReportSearch
 
   const tipo = CHANGE_KINDS.find((k) => k.value === search["tipo"]);
   if (tipo) result.tipo = tipo.value;
+
+  for (const key of ["de", "ate", "time"] as const) {
+    const value = uuid(search[key]);
+    if (value) result[key] = value;
+  }
 
   return result;
 }
