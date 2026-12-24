@@ -2,7 +2,6 @@ import { Ban, CirclePause, Undo2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   avatarColor,
-  firstName,
   getInitials,
   DRAWN_COLOR,
   SKIPPED_COLOR,
@@ -12,11 +11,13 @@ import { cn } from "@/lib/utils";
 
 export type ParticipantCardProps = {
   participant: Participant;
+  displayName: string;
   index: number;
   photoUrl: string | undefined;
   drawn: boolean;
   skipped: boolean;
   highlighted: boolean;
+  winner: boolean; // último sorteado, fora do giro
   disabled: boolean; // true enquanto a roleta gira
   onUnmark: () => void;
   onSkip: () => void;
@@ -32,26 +33,31 @@ const OVERLAY_BUTTON =
 
 export function ParticipantCard({
   participant,
+  displayName,
   index,
   photoUrl,
   drawn,
   skipped,
   highlighted,
+  winner,
   disabled,
   onUnmark,
   onSkip,
   onUnskip,
 }: ParticipantCardProps) {
-  // Mesma regra do legado, incluindo os estados: cinza para sorteado, âmbar para
-  // ausente, senão a cor da pessoa. Vai em style porque vem de dado — Tailwind
-  // não gera classe para valor dinâmico.
-  const color = drawn ? DRAWN_COLOR : skipped ? SKIPPED_COLOR : avatarColor(participant, index);
+  // Cinza para sorteado, âmbar para ausente, senão a cor da pessoa; o último
+  // sorteado mantém a própria cor até o próximo giro. Vai em style porque vem de
+  // dado — Tailwind não gera classe para valor dinâmico.
+  const dimmed = drawn && !winner;
+  const color = dimmed ? DRAWN_COLOR : skipped ? SKIPPED_COLOR : avatarColor(participant, index);
 
   return (
     <div
+      title={participant.name}
       className={cn(
         "group relative flex flex-col items-center gap-2 rounded-lg border bg-card p-3 transition",
-        drawn && "opacity-40 [&_img]:grayscale",
+        dimmed && "opacity-40 [&_img]:grayscale",
+        winner && "ring-2 ring-primary",
         skipped && "border-amber-500/60 bg-amber-500/10",
         highlighted && "bg-primary/15 ring-2 ring-primary",
       )}
@@ -68,11 +74,12 @@ export function ParticipantCard({
 
       <span
         className={cn(
-          "max-w-full truncate text-xs font-medium",
+          // Quebra em vez de cortar: o que distingue homônimos fica no fim.
+          "max-w-full break-words text-center text-sm font-medium leading-tight",
           skipped && "text-amber-600 dark:text-amber-400",
         )}
       >
-        {firstName(participant.name)}
+        {displayName}
       </span>
 
       {drawn ? (
