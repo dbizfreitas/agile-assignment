@@ -13,9 +13,8 @@
  * changelog cru, que nunca cruza a fronteira — igual computeDoneAt fica em
  * issues.server.ts.
  */
+import { normKey, statusLabel } from "./labels";
 import type { CycleTimeIssue, CycleTimeMode } from "./types";
-
-const normKey = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, "");
 
 /** Colunas escondidas na sub-visão "Em Andamento". */
 const CT_EXCLUDED_COLS = new Set([
@@ -97,18 +96,17 @@ const CT_COL_ORDER2 = [
   "qa approved",
 ];
 
-/**
- * "3d 4h". `—` quando não há valor.
- *
- * O original testa `if (!d && d !== 0)`; aqui a checagem é explícita por
- * `undefined`/`NaN` para que o TypeScript estreite o tipo — o resultado é o
- * mesmo em todos os valores possíveis (0 continua virando "0h").
- */
+/** Arredonda para horas antes de separar os dias: senão 2,99 sairia "2d 24h". */
+function splitDays(d: number): { days: number; hours: number } {
+  const total = Math.round(d * 24);
+  return { days: Math.floor(total / 24), hours: total % 24 };
+}
+
+/** "3d 4h". "<1h" é quem passou e quase não ficou; `—` é quem não tem o valor. */
 function fmtDays(d: number | undefined): string {
   if (d === undefined || Number.isNaN(d)) return "—";
-  const days = Math.floor(d);
-  const hours = Math.round((d - days) * 24);
-  if (days === 0) return `${hours}h`;
+  const { days, hours } = splitDays(d);
+  if (days === 0) return hours === 0 ? "<1h" : `${hours}h`;
   if (hours === 0) return `${days}d`;
   return `${days}d ${hours}h`;
 }
@@ -116,9 +114,8 @@ function fmtDays(d: number | undefined): string {
 /** Igual a fmtDays, mas colapsa acima de 365 dias em "2a 130d". */
 function fmtDays2(d: number | undefined): string {
   if (d === undefined || Number.isNaN(d)) return "—";
-  const totalDays = Math.floor(d);
-  const hours = Math.round((d - totalDays) * 24);
-  if (totalDays === 0) return `${hours}h`;
+  const { days: totalDays, hours } = splitDays(d);
+  if (totalDays === 0) return hours === 0 ? "<1h" : `${hours}h`;
   if (totalDays < 365) return hours === 0 ? `${totalDays}d` : `${totalDays}d ${hours}h`;
   const years = Math.floor(totalDays / 365);
   const remDays = totalDays % 365;
@@ -145,7 +142,8 @@ export function percentile(sortedAsc: number[], p: number): number {
 const MIN_SAMPLE = 5;
 
 export function durationStats(values: number[]): DurationStats | null {
-  // Zero é "não passou por aqui" — entraria puxando os percentis para baixo.
+  // Zero é quem não passou por aqui (ou passou em minutos): entraria puxando os
+  // percentis para baixo.
   const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
   if (sorted.length < MIN_SAMPLE) return null;
   return {
@@ -191,7 +189,7 @@ export function mergeStatusVariants(
     const merged: Record<string, number> = {};
     for (const [st, days] of Object.entries(row.status_days)) {
       const key = canonical.get(resolve(normKey(st))) ?? st;
-      merged[key] = Math.round(((merged[key] ?? 0) + days) * 10) / 10;
+      merged[key] = Math.round(((merged[key] ?? 0) + days) * 100) / 100;
     }
     return { ...row, status_days: merged };
   });
@@ -228,12 +226,11 @@ export interface CycleTimeViewConfig {
   /**
    * "Histórico Completo" só mostra coluna com algum valor > 0; "Em Andamento"
    * aceita a chave existir. É assim no original, e a diferença importa: com o
-   * arredondamento a 1 casa, um status de poucos minutos vira 0.
+   * arredondamento a 2 casas, um status de poucos minutos vira 0.
    */
   requirePositive: boolean;
   fmt: (d: number | undefined) => string;
-  /** `null` = sem paginação (no modo standard o servidor já corta em 200). */
-  pageSize: number | null;
+  pageSize: number;
 }
 
 export function buildColumns(
@@ -268,19 +265,31 @@ export type CycleTimeSort =
   | { kind: "fixed"; col: CycleTimeFixedCol; dir: 1 | -1 }
   | { kind: "status"; col: string; dir: 1 | -1 };
 
+type SortTarget = { kind: "fixed"; col: CycleTimeFixedCol } | { kind: "status"; col: string };
+
+/** Clique no cabeçalho: crescente → decrescente → sem ordenação. */
+export function nextSort(current: CycleTimeSort | null, clicked: SortTarget): CycleTimeSort | null {
+  if (current?.kind !== clicked.kind || current.col !== clicked.col) return { ...clicked, dir: 1 };
+  return current.dir === 1 ? { ...clicked, dir: -1 } : null;
+}
+
 export function sortIssues(issues: CycleTimeIssue[], sort: CycleTimeSort | null): CycleTimeIssue[] {
   if (!sort) return issues;
-  const value = (i: CycleTimeIssue): string | number => {
-    if (sort.kind === "status") return i.status_days[sort.col] ?? 0;
+  const value = (i: CycleTimeIssue): string | number | undefined => {
+    if (sort.kind === "status") return i.status_days[sort.col];
     if (sort.col === "key") return i.key;
     if (sort.col === "summary") return i.summary;
-    if (sort.col === "current_status") return i.current_status;
+    if (sort.col === "current_status") return statusLabel(i.current_status);
     if (sort.col === "fix_versions") return i.fix_versions;
     return i.total_days;
   };
   return [...issues].sort((a, b) => {
     const va = value(a);
     const vb = value(b);
+    // Quem nunca passou pelo status fica no fim nas duas direções.
+    if (va === undefined || vb === undefined) {
+      return Number(va === undefined) - Number(vb === undefined);
+    }
     if (typeof va === "string") return sort.dir * va.localeCompare(String(vb), "pt-BR");
     return sort.dir * (va - Number(vb));
   });
@@ -299,7 +308,7 @@ export const CYCLE_TIME_CONFIG: Record<CycleTimeMode, CycleTimeViewConfig> = {
     colOrder: CT_COL_ORDER,
     requirePositive: false,
     fmt: fmtDays,
-    pageSize: null,
+    pageSize: 100,
   },
   full: {
     aliases: {
@@ -330,3 +339,11 @@ export const CYCLE_TIME_CONFIG: Record<CycleTimeMode, CycleTimeViewConfig> = {
     pageSize: 100,
   },
 };
+
+/** Cabeçalho de coluna: no histórico, a coluna fundida `todo` leva o nome do que junta. */
+export function columnLabel(status: string, mode: CycleTimeMode): string {
+  const key = normKey(status);
+  return mode === "full" && (CYCLE_TIME_CONFIG.full.aliases[key] ?? key) === "todo"
+    ? "Antes da esteira"
+    : statusLabel(status);
+}

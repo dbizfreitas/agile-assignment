@@ -6,10 +6,18 @@ import {
   CircleHelp,
   ExternalLink,
   TrendingUp,
+  TriangleAlert,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -20,9 +28,12 @@ import {
 } from "@/components/ui/table";
 import {
   CELL_MIN_DAYS,
+  CYCLE_TIME_CONFIG,
   TOTAL_MIN_DAYS,
+  columnLabel,
   durationStats,
   isOutlier,
+  nextSort,
   sortIssues,
   type CycleTimeFixedCol,
   type CycleTimeSort,
@@ -35,11 +46,19 @@ import {
   statusOptions,
   versionOptions,
   withSelected,
+  withSelectedStatus,
   type CycleTimeFilter,
 } from "@/lib/cycle-time/filter";
-import type { CycleTimeIssue } from "@/lib/cycle-time/types";
+import { statusLabel } from "@/lib/cycle-time/labels";
+import {
+  CYCLE_TIME_MAX_PAGES,
+  CYCLE_TIME_PAGE_ITEMS,
+  type CycleTimeIssue,
+  type CycleTimeMode,
+} from "@/lib/cycle-time/types";
 import { cn } from "@/lib/utils";
 import { CycleTimeFilters } from "./CycleTimeFilters";
+import { CycleTimeOverview } from "./CycleTimeOverview";
 
 const OUTLIER_CLASS =
   "inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-950 dark:text-amber-200";
@@ -58,17 +77,17 @@ export function CycleTimeTable({
   subtitle,
   issues,
   columns,
-  fmt,
-  pageSize,
+  mode,
+  truncated,
 }: {
   title: string;
   subtitle: string | null;
   issues: CycleTimeIssue[];
   columns: string[];
-  fmt: (d: number | undefined) => string;
-  /** `null` desliga a paginação — é o caso da sub-visão "Em Andamento". */
-  pageSize: number | null;
+  mode: CycleTimeMode;
+  truncated: boolean;
 }) {
+  const { fmt, pageSize } = CYCLE_TIME_CONFIG[mode];
   const [sort, setSort] = useState<CycleTimeSort | null>(null);
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState<CycleTimeFilter>(NO_FILTER);
@@ -102,11 +121,10 @@ export function CycleTimeTable({
   const totalStats = useMemo(() => durationStats(baseline.map((i) => i.total_days)), [baseline]);
 
   const total = sorted.length;
-  const paginated = pageSize != null && total > pageSize;
-  const pages = paginated && pageSize != null ? Math.ceil(total / pageSize) : 1;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, pages - 1);
-  const start = paginated && pageSize != null ? safePage * pageSize : 0;
-  const rows = paginated && pageSize != null ? sorted.slice(start, start + pageSize) : sorted;
+  const start = safePage * pageSize;
+  const rows = sorted.slice(start, start + pageSize);
 
   useEffect(() => {
     // A rolagem é do contêiner que o <Table> cria em volta da tabela.
@@ -123,28 +141,20 @@ export function CycleTimeTable({
     setShowAged((v) => !v);
   }
 
-  function toggleFixed(col: CycleTimeFixedCol) {
-    // Trocar de coluna de ordenação volta para a página 1 — igual ao original.
+  function toggleSort(clicked: Parameters<typeof nextSort>[1]) {
+    // Mexer na ordenação volta para a página 1 — igual ao original.
     setPage(0);
-    setSort((s) =>
-      s && s.kind === "fixed" && s.col === col
-        ? { kind: "fixed", col, dir: (s.dir * -1) as 1 | -1 }
-        : { kind: "fixed", col, dir: 1 },
-    );
+    setSort((s) => nextSort(s, clicked));
   }
 
-  function toggleStatus(col: string) {
-    setPage(0);
-    setSort((s) =>
-      s && s.kind === "status" && s.col === col
-        ? { kind: "status", col, dir: (s.dir * -1) as 1 | -1 }
-        : { kind: "status", col, dir: 1 },
-    );
+  function sortDir(kind: CycleTimeSort["kind"], col: string): 1 | -1 | null {
+    return sort?.kind === kind && sort.col === col ? sort.dir : null;
   }
 
-  const info = paginated
-    ? `Página ${safePage + 1} de ${pages} · itens ${start + 1}–${Math.min(start + rows.length, total)} de ${total}`
-    : "";
+  const fixedHead = (col: CycleTimeFixedCol) => ({
+    dir: sortDir("fixed", col),
+    onClick: () => toggleSort({ kind: "fixed", col }),
+  });
 
   return (
     <Card className="flex flex-1 flex-col">
@@ -162,23 +172,27 @@ export function CycleTimeTable({
         </div>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col pt-0">
+        {truncated ? (
+          <p role="status" className="flex items-start gap-1.5 pb-2 text-sm">
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span>
+              A lista está incompleta: o Jira tem mais itens do que o limite de{" "}
+              {(CYCLE_TIME_MAX_PAGES[mode] * CYCLE_TIME_PAGE_ITEMS).toLocaleString("pt-BR")}. A
+              mediana e o P85 são parciais.
+            </span>
+          </p>
+        ) : null}
+        {issues.length > 0 ? (
+          <CycleTimeOverview mode={mode} baseline={baseline} columns={columns} />
+        ) : null}
         {issues.length > 0 ? (
           <CycleTimeFilters
             filter={filter}
-            statuses={withSelected(statusOptions(issues), filter.status)}
+            statuses={withSelectedStatus(statusOptions(issues), filter.status)}
             versions={withSelected(versionOptions(issues), filter.version)}
             active={filtering}
             onChange={changeFilter}
             onClear={() => changeFilter(NO_FILTER)}
-          />
-        ) : null}
-        {paginated ? (
-          <PaginationBar
-            info={info}
-            atFirst={safePage === 0}
-            atLast={safePage >= pages - 1}
-            onPrev={() => setPage(Math.max(0, safePage - 1))}
-            onNext={() => setPage(Math.min(pages - 1, safePage + 1))}
           />
         ) : null}
         {issues.length > 0 ? (
@@ -202,7 +216,11 @@ export function CycleTimeTable({
           // Fora da tabela: numa tabela larga, a célula central ficaria fora da tela.
           <div className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground">
             {issues.length === 0 ? (
-              <p>Nenhum item em andamento</p>
+              <p>
+                {mode === "full"
+                  ? "Nenhum item aberto no histórico deste projeto."
+                  : "Nenhum item em andamento neste projeto."}
+              </p>
             ) : matches.length === 0 ? (
               <>
                 <p>Nenhum item com esses filtros.</p>
@@ -231,46 +249,22 @@ export function CycleTimeTable({
               <TableHeader>
                 <TableRow>
                   <TableHead className={`w-8 ${HEAD_CLASS}`}>#</TableHead>
-                  <SortHead
-                    label="Chave"
-                    active={sort?.kind === "fixed" && sort.col === "key"}
-                    dir={sort?.dir ?? 1}
-                    onClick={() => toggleFixed("key")}
-                    className={`${PIN_LEFT} z-30`}
-                  />
-                  <SortHead
-                    label="Resumo"
-                    active={sort?.kind === "fixed" && sort.col === "summary"}
-                    dir={sort?.dir ?? 1}
-                    onClick={() => toggleFixed("summary")}
-                  />
-                  <SortHead
-                    label="Status atual"
-                    active={sort?.kind === "fixed" && sort.col === "current_status"}
-                    dir={sort?.dir ?? 1}
-                    onClick={() => toggleFixed("current_status")}
-                  />
-                  <SortHead
-                    label="Versões corrigidas"
-                    active={sort?.kind === "fixed" && sort.col === "fix_versions"}
-                    dir={sort?.dir ?? 1}
-                    onClick={() => toggleFixed("fix_versions")}
-                  />
+                  <SortHead label="Chave" {...fixedHead("key")} className={`${PIN_LEFT} z-30`} />
+                  <SortHead label="Resumo" {...fixedHead("summary")} />
+                  <SortHead label="Status atual" {...fixedHead("current_status")} />
+                  <SortHead label="Versões corrigidas" {...fixedHead("fix_versions")} />
                   {columns.map((st) => (
                     <SortHead
                       key={st}
-                      label={st}
-                      active={sort?.kind === "status" && sort.col === st}
-                      dir={sort?.dir ?? 1}
-                      onClick={() => toggleStatus(st)}
+                      label={columnLabel(st, mode)}
+                      dir={sortDir("status", st)}
+                      onClick={() => toggleSort({ kind: "status", col: st })}
                       className="text-center"
                     />
                   ))}
                   <SortHead
                     label="Total"
-                    active={sort?.kind === "fixed" && sort.col === "total"}
-                    dir={sort?.dir ?? 1}
-                    onClick={() => toggleFixed("total")}
+                    {...fixedHead("total")}
                     className={`${PIN_RIGHT} z-30 text-center`}
                   />
                 </TableRow>
@@ -297,7 +291,7 @@ export function CycleTimeTable({
                     </TableCell>
                     <TableCell>
                       <span className="inline-flex whitespace-nowrap rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                        {row.current_status}
+                        {statusLabel(row.current_status)}
                       </span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
@@ -305,7 +299,7 @@ export function CycleTimeTable({
                     </TableCell>
                     {columns.map((st) => {
                       const d = row.status_days[st];
-                      if (d === undefined || d === 0) {
+                      if (d === undefined) {
                         return (
                           <TableCell
                             key={st}
@@ -343,13 +337,12 @@ export function CycleTimeTable({
             </Table>
           </div>
         )}
-        {paginated ? (
+        {pages > 1 ? (
           <PaginationBar
-            info={info}
-            atFirst={safePage === 0}
-            atLast={safePage >= pages - 1}
-            onPrev={() => setPage(Math.max(0, safePage - 1))}
-            onNext={() => setPage(Math.min(pages - 1, safePage + 1))}
+            page={safePage}
+            pages={pages}
+            range={`itens ${start + 1}–${start + rows.length} de ${total}`}
+            onChange={setPage}
           />
         ) : null}
       </CardContent>
@@ -393,7 +386,15 @@ function HowItWorks() {
             Dias corridos em cada status, pelo histórico do Jira, desde a criação do item. Idas e
             vindas ao mesmo status somam.
           </li>
+          <li>
+            “&lt;1h” é quem passou pelo status por menos de uma hora; “—” é quem não passou por ele.
+          </li>
           <li>O Total soma os status contados.</li>
+          <li>
+            Grafias do mesmo status (“Em andamento” e “In Progress”, “QA” e “Test”) aparecem juntas.
+            No “Histórico Completo”, “Antes da esteira” reúne Backlog, To Do, Tarefas Pendentes,
+            pesquisa, descoberta, priorização, bloqueios, Ready to Specify e Doing.
+          </li>
           <li>
             Itens concluídos, rejeitados ou cancelados não aparecem. Em “Em Andamento” também não
             entram os itens e o tempo em To Do, Backlog, Tarefas Pendentes, Ready to Specify, To
@@ -404,7 +405,10 @@ function HowItWorks() {
             {CELL_MIN_DAYS} dia num status ou {TOTAL_MIN_DAYS} dias no total. Só há destaque com
             pelo menos 5 itens na coluna.
           </li>
-          <li>Itens com mais de {AGED_DAYS} dias no total ficam fora da mediana e do P85.</li>
+          <li>
+            Itens com mais de {AGED_DAYS} dias no total ficam fora da mediana, do P85 e do resumo.
+          </li>
+          <li>“Onde mais se gasta tempo” é o status com a maior soma de dias entre os itens.</li>
         </ul>
       </PopoverContent>
     </Popover>
@@ -413,58 +417,84 @@ function HowItWorks() {
 
 function SortHead({
   label,
-  active,
   dir,
   onClick,
   className,
 }: {
   label: string;
-  active: boolean;
-  dir: 1 | -1;
+  /** `null` = a tabela não está ordenada por esta coluna. */
+  dir: 1 | -1 | null;
   onClick: () => void;
   className?: string;
 }) {
-  const Icon = active ? (dir === 1 ? ArrowUp : ArrowDown) : ArrowUpDown;
+  const Icon = dir === null ? ArrowUpDown : dir === 1 ? ArrowUp : ArrowDown;
   return (
-    <TableHead className={cn(HEAD_CLASS, className)}>
+    <TableHead
+      className={cn(HEAD_CLASS, className)}
+      aria-sort={dir === null ? "none" : dir === 1 ? "ascending" : "descending"}
+    >
       <button
         type="button"
         onClick={onClick}
         className="inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground"
       >
         {label}
-        <Icon className={`size-3 ${active ? "text-primary" : "opacity-40"}`} />
+        <Icon
+          aria-hidden="true"
+          className={`size-3 ${dir === null ? "opacity-40" : "text-primary"}`}
+        />
       </button>
     </TableHead>
   );
 }
 
 function PaginationBar({
-  info,
-  atFirst,
-  atLast,
-  onPrev,
-  onNext,
+  page,
+  pages,
+  range,
+  onChange,
 }: {
-  info: string;
-  atFirst: boolean;
-  atLast: boolean;
-  onPrev: () => void;
-  onNext: () => void;
+  page: number;
+  pages: number;
+  range: string;
+  onChange: (page: number) => void;
 }) {
-  // Dois botões e um contador — não o primitivo @/components/ui/pagination,
-  // que é feito para lista numerada de páginas com elipse e não é usado por
-  // nenhuma outra tela desta aplicação.
+  // Não o primitivo @/components/ui/pagination, que é feito para lista
+  // numerada de páginas com elipse.
   return (
-    <div className="flex items-center justify-between gap-2 py-2 text-xs text-muted-foreground">
-      <Button variant="outline" size="sm" onClick={onPrev} disabled={atFirst}>
+    <nav
+      aria-label="Paginação"
+      className="flex flex-wrap items-center justify-center gap-3 py-2 text-xs text-muted-foreground"
+    >
+      <Button variant="outline" size="sm" onClick={() => onChange(page - 1)} disabled={page === 0}>
         Anterior
       </Button>
-      <span>{info}</span>
-      <Button variant="outline" size="sm" onClick={onNext} disabled={atLast}>
+      <span className="inline-flex items-center gap-2">
+        Página
+        <Select value={String(page)} onValueChange={(v) => onChange(Number(v))}>
+          <SelectTrigger aria-label="Página" className="h-8 w-20">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Array.from({ length: pages }, (_, i) => (
+              <SelectItem key={i} value={String(i)}>
+                {i + 1}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        de {pages}
+      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => onChange(page + 1)}
+        disabled={page >= pages - 1}
+      >
         Próxima
       </Button>
-    </div>
+      <span>{range}</span>
+    </nav>
   );
 }
 
@@ -487,10 +517,7 @@ function DurationCell({
 }) {
   const text = fmt(days);
   const outlier = isOutlier(days, stats, minDays);
-  // O percentil interpolado tem mais casas que o dado, e `fmt` chegaria a
-  // escrever "2d 24h": arredonda para 1 casa, a precisão do servidor.
-  const ref = (d: number) => fmt(Math.round(d * 10) / 10);
-  const detail = stats ? ` · mediana ${ref(stats.p50)} · P85 ${ref(stats.p85)}` : "";
+  const detail = stats ? ` · mediana ${fmt(stats.p50)} · P85 ${fmt(stats.p85)}` : "";
   return (
     <TableCell
       className={cn("text-center text-foreground", bold ? "font-bold" : "font-semibold", className)}
