@@ -5,8 +5,7 @@ import {
   avatarColor,
   getInitials,
   initialsColor,
-  DRAWN_COLOR,
-  SKIPPED_COLOR,
+  INACTIVE_COLOR,
   type Participant,
 } from "@/lib/retrospectivas/participants";
 import { cn } from "@/lib/utils";
@@ -47,11 +46,11 @@ export function ParticipantCard({
 }: ParticipantCardProps) {
   const drawn = order !== undefined;
   const pool = !drawn && !skipped;
-  // Cinza para sorteado, âmbar para ausente, senão a cor da pessoa; o último
+  // Cinza para sorteado e ausente, senão a cor da pessoa; o último
   // sorteado mantém a própria cor até o próximo giro. Vai em style porque vem de
   // dado — Tailwind não gera classe para valor dinâmico.
   const dimmed = drawn && !winner;
-  const color = dimmed ? DRAWN_COLOR : skipped ? SKIPPED_COLOR : avatarColor(participant, index);
+  const color = dimmed || skipped ? INACTIVE_COLOR : avatarColor(participant, index);
 
   return (
     <li

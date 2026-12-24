@@ -338,18 +338,18 @@ describe("daysTone", () => {
     const tone = (n: number) => daysTone(n, "In Progress", "indeterminate");
     expect([3, 4, 7, 8, 14, 15].map(tone)).toEqual([
       "neutro",
-      "ambar",
-      "ambar",
-      "laranja",
-      "laranja",
-      "vermelho",
+      "atencao",
+      "atencao",
+      "demorado",
+      "demorado",
+      "parado",
     ]);
   });
 
   test("status final não alarma; teste na categoria done alarma", () => {
     expect(daysTone(30, "Done", "done")).toBe("neutro");
     expect(daysTone(30, "Rejeitada", "done")).toBe("neutro");
-    expect(daysTone(30, "READY FOR TEST", "done")).toBe("vermelho");
+    expect(daysTone(30, "READY FOR TEST", "done")).toBe("parado");
   });
 });
 

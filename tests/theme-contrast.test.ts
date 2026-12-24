@@ -73,8 +73,12 @@ describe.each([":root", ".dark"] as const)("contraste em %s (#243, #244, #234)",
   });
 
   test.each(["nao-especificada", "especificada", "bug", "ferias"])("chip de status %s", (st) => {
-    const bg = over(t[`st-${st}`]!, t["card"]!);
-    expect(contrast(t[`st-${st}-fg`]!, bg)).toBeGreaterThanOrEqual(4.5);
+    // No escuro a etiqueta é vazada: texto do tema, cor só na borda.
+    if (theme === ".dark") {
+      expect(contrast(t[`st-${st}-fg`]!, t["card"]!)).toBeGreaterThanOrEqual(3);
+      return;
+    }
+    expect(contrast(t[`st-${st}-fg`]!, t[`st-${st}`]!)).toBeGreaterThanOrEqual(4.5);
   });
 
   test("texto sobre botões e texto de erro", () => {
@@ -140,14 +144,30 @@ test("item marcado dos grupos usa os tokens do tema, sem cor fixa", () => {
   expect(toggle).not.toMatch(/(hsl|rgb)\(|#[0-9a-f]{6}/i);
 });
 
-// Os fundos são os do `richColors` do sonner no claro.
-test.each([
-  ["success", "#ecfdf3"],
-  ["info", "#f0f8ff"],
-  ["warning", "#fffcf0"],
-  ["error", "#fff0f0"],
-])("texto do toast %s no claro", (kind, bg) => {
-  const block = CSS.match(/data-sonner-theme="light"\] \{([^}]*)\}/)?.[1] ?? "";
-  const color = block.match(new RegExp(`--${kind}-text:\\s*(#[0-9a-f]{6})`))?.[1] ?? "";
-  expect(contrast(color, bg)).toBeGreaterThanOrEqual(4.5);
+describe("marca Way2 (#144, #253)", () => {
+  const src = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
+
+  test("nenhum componente usa cor da paleta do Tailwind", () => {
+    const palette =
+      /\b(?:bg|text|border|ring|fill|stroke)-(?:red|orange|amber|yellow|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|pink|rose|slate|gray|zinc)-\d{2,3}\b/;
+    const files = [
+      ...new Bun.Glob("**/*.{ts,tsx}").scanSync(new URL("../src", import.meta.url).pathname),
+    ];
+    expect(files.length).toBeGreaterThan(50);
+    expect(files.filter((f) => palette.test(src(f)))).toEqual([]);
+  });
+
+  test("Nunito Sans, com 300 no texto e 700 no destaque", () => {
+    expect(CSS).toMatch(/--font-sans: "Nunito Sans"/);
+    expect(CSS).toContain("--font-weight-normal: 300;");
+    expect(CSS).toContain("--font-weight-medium: 700;");
+    expect(src("routes/__root.tsx")).not.toContain("Inter:");
+  });
+
+  test("o escuro é o padrão, e só a escolha pelo claro o tira", () => {
+    const root = src("routes/__root.tsx");
+    expect(root).toContain('className="dark"');
+    expect(root).toContain('getItem("theme")==="light"');
+    expect(root).not.toContain("prefers-color-scheme");
+  });
 });

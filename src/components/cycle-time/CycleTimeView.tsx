@@ -99,7 +99,7 @@ export function CycleTimeView() {
   const geradoEm = (subView === "full" ? fullQ : stdQ).data?.generated_at;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-depth">
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
         {/* Cadeia flex até a tabela, sem `min-h-0` de propósito: em janela baixa a
             altura mínima dela precisa empurrar e fazer o <main> rolar. */}

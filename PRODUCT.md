@@ -67,7 +67,8 @@ Junta, por projeto, o plano de quem faz o quê (dado próprio) com a execução 
 
 - **Nome:** Sprint Board.
 - **A marca oficial da Way2 é obrigatória:** Nunito Sans, logo e cores oficiais, conforme a skill `way2-marca`. Prevalece sobre a paridade visual com a Visão Agile.
-- **Estado atual:** ainda não aplicada. O app usa Inter e tokens medidos na Visão Agile (issue #144). Isso é ponto de partida, não referência a preservar.
+- **Regras aplicadas (discussão #253, seguindo a skill):** tema escuro por padrão, com claro opcional; Nunito Sans 300 no texto e 700 em títulos e destaques; sem cor de sucesso, alerta ou erro nos status, que levam ícone ou texto; botões em pílula. Verde, amarelo e vermelho só identificam o tipo da alocação.
+- **Fora da paleta por decisão do time (23/12/2026):** cores de times, categorias e avatares.
 
 ## Evidence on Hand
 

@@ -12,14 +12,14 @@ function TicketKey({
   stopPropagation?: boolean | undefined;
 }) {
   if (!ticket.url?.trim() || ticketUrlProblem(ticket.url) !== null)
-    return <span className="font-mono">{ticket.key}</span>;
+    return <span className="tabular-nums">{ticket.key}</span>;
   return (
     <a
       href={ticket.url}
       target="_blank"
       rel="noreferrer"
       onClick={stopPropagation ? (e) => e.stopPropagation() : undefined}
-      className="inline-flex items-center gap-0.5 font-mono underline underline-offset-2"
+      className="inline-flex items-center gap-0.5 tabular-nums underline underline-offset-2"
     >
       {ticket.key}
       <ExternalLink className="size-2.5" />
@@ -59,7 +59,7 @@ export function TicketSummary({
     <span className={`inline-flex items-center gap-0.5 ${className ?? ""}`}>
       <TicketKey ticket={tickets[0]!} stopPropagation={stopPropagation} />
       {more ??
-        (tickets.length > 1 ? <span className="font-mono">+{tickets.length - 1}</span> : null)}
+        (tickets.length > 1 ? <span className="tabular-nums">+{tickets.length - 1}</span> : null)}
     </span>
   );
 }
@@ -81,7 +81,7 @@ export function MoreTickets({
       {/* `-my-1 py-1`: alvo de 24px sem mudar a altura da linha. */}
       <PopoverTrigger
         aria-label={`Ver os ${tickets.length} tickets de ${title}`}
-        className="-my-1 min-w-6 rounded py-1 font-mono underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="-my-1 min-w-6 rounded py-1 tabular-nums underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         +{tickets.length - 1}
       </PopoverTrigger>

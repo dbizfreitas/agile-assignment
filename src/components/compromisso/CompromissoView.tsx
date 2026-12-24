@@ -291,7 +291,7 @@ export function CompromissoView({
 
   return (
     // `min-h-0 flex-1` em vez de `h-screen`: quem ocupa a viewport é a casca.
-    <div className="flex min-h-0 flex-1 overflow-hidden bg-background">
+    <div className="flex min-h-0 flex-1 overflow-hidden bg-depth">
       <CompromissoSidebar
         sprints={sprintsQ.data ?? []}
         sprintId={sprintId}
@@ -339,7 +339,7 @@ export function CompromissoView({
             <JiraError error={loadError} onRetry={retry} retrying={retrying} />
           ) : !sprintData ? (
             <p className="py-20 text-center text-sm text-muted-foreground">
-              Selecione uma sprint na barra lateral.
+              Selecione uma sprint no menu da sprint.
             </p>
           ) : (
             <CompromissoContent

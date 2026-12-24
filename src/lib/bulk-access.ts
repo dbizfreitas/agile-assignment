@@ -56,12 +56,34 @@ export async function runBulk(
   return { ok, failed };
 }
 
-export function bulkMessage(ok: number, failures: { email: string; reason: string }[]): string {
+export type BulkFailure = { email: string; reason: string };
+
+/** Quem falhou, por motivo, do motivo mais comum para o menos. */
+export function groupFailures(failures: BulkFailure[]): { reason: string; emails: string[] }[] {
+  const groups = new Map<string, string[]>();
+  for (const { email, reason } of failures) {
+    const emails = groups.get(reason);
+    if (emails) emails.push(email);
+    else groups.set(reason, [email]);
+  }
+  return [...groups]
+    .map(([reason, emails]) => ({ reason, emails }))
+    .sort((a, b) => b.emails.length - a.emails.length);
+}
+
+/** Texto do aviso. Não cresce com as falhas: a lista completa fica na tela (#309). */
+export function bulkMessage(ok: number, failures: BulkFailure[]): string {
   if (failures.length === 0) {
     return ok === 1 ? "1 pessoa atualizada." : `${ok} pessoas atualizadas.`;
   }
   const done = ok === 1 ? "1 atualizada" : `${ok} atualizadas`;
-  const verb = failures.length === 1 ? "falhou" : "falharam";
-  const who = failures.map((f) => `${f.email} (${f.reason})`).join(", ");
-  return `${done}, ${failures.length} ${verb}: ${who}`;
+  const [only] = failures;
+  if (only && failures.length === 1) return `${done}, 1 falhou: ${only.email} (${only.reason})`;
+
+  const [main, ...others] = groupFailures(failures);
+  const reason = main!.reason.replace(/\.$/, "");
+  const why = others.length
+    ? `${reason} (${main!.emails.length}) e mais ${others.length} ${others.length === 1 ? "motivo" : "motivos"}`
+    : reason;
+  return `${done}, ${failures.length} falharam: ${why}. A lista de quem falhou está acima da tabela.`;
 }

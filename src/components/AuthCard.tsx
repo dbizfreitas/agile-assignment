@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LayoutGrid } from "lucide-react";
+import { Way2Logo } from "@/components/Way2Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ErrorText } from "@/components/ErrorText";
 import { authErrorMessage } from "@/lib/auth-errors";
@@ -56,20 +56,18 @@ export function AuthCard() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4">
+    <main className="flex min-h-screen items-center justify-center bg-depth px-4">
       <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-8 shadow-pop">
-        <div className="mb-6 flex items-center gap-3">
-          <span className="flex size-10 items-center justify-center rounded-lg bg-primary/15 text-primary">
-            <LayoutGrid className="size-5" />
-          </span>
+        <div className="mb-6 space-y-5">
+          <div className="flex items-center justify-between">
+            <Way2Logo />
+            <ThemeToggle />
+          </div>
           <div>
             <h1 className="text-lg font-semibold">
               <span className="sr-only">Entrar no </span>Sprint Board
             </h1>
             <p className="text-xs text-muted-foreground">Alocação de demandas do time</p>
-          </div>
-          <div className="ml-auto">
-            <ThemeToggle />
           </div>
         </div>
 

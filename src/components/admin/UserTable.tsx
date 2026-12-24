@@ -31,9 +31,10 @@ import {
   type AppRole,
   type PlatformUser,
 } from "@/lib/admin";
-import { bulkMessage, runBulk, type BulkChange } from "@/lib/bulk-access";
+import { bulkMessage, type BulkFailure, runBulk, type BulkChange } from "@/lib/bulk-access";
 import type { AppRoute } from "@/components/shell/tabs";
 import { RouteChips } from "./RouteChips";
+import { BulkFailures } from "./BulkFailures";
 import { BulkAccessBar, SelectionCheckbox } from "./BulkAccessBar";
 import { ErrorText } from "@/components/ErrorText";
 import { LoadError } from "@/components/LoadError";
@@ -190,12 +191,17 @@ export function UserTable({
   const focusFallback = useFocusFallback();
   const qc = useQueryClient();
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  // O aviso some; quem falhou, e por quê, fica na tela até ser dispensado (#309).
+  const [failures, setFailures] = useState<BulkFailure[]>([]);
   const accessPending = useIsMutating({ mutationKey: [ACCESS_KEY] }) > 0;
 
   // `runBulk` não rejeita: o fim de todo lote passa por `onSuccess`.
   const bulkOptions = {
     mutationFn: (write: BulkWrite) => runBulkWrite(write),
-    onMutate: (write: BulkWrite) => write.apply.forEach((u) => dismissUndo(u.id)),
+    onMutate: (write: BulkWrite) => {
+      setFailures([]);
+      write.apply.forEach((u) => dismissUndo(u.id));
+    },
     // A lista é relida uma vez, e o aviso sai com ela já atualizada.
     onSuccess: async (result: Awaited<ReturnType<typeof runBulk>>) => {
       await invalidateAccess(qc);
@@ -212,10 +218,12 @@ export function UserTable({
   }
 
   function finishBulk({ ok, failed }: Awaited<ReturnType<typeof runBulk>>) {
-    const message = bulkMessage(
-      ok.length,
-      failed.map((f) => ({ email: f.user.email, reason: adminErrorMessage(f.error) })),
-    );
+    const reasons = failed.map((f) => ({
+      email: f.user.email,
+      reason: adminErrorMessage(f.error),
+    }));
+    const message = bulkMessage(ok.length, reasons);
+    setFailures(reasons);
     if (failed.length === 0) toast.success(message);
     else toast.error(message, { duration: 10_000 });
     // Só quem falhou continua marcado, para tentar de novo.
@@ -385,6 +393,15 @@ export function UserTable({
           }
           onClear={() => {
             setSelectedIds(new Set());
+            focusFallback.watch(["[data-select-all]", "[data-focus-fallback]"]);
+          }}
+        />
+      ) : null}
+      {failures.length > 0 ? (
+        <BulkFailures
+          failures={failures}
+          onDismiss={() => {
+            setFailures([]);
             focusFallback.watch(["[data-select-all]", "[data-focus-fallback]"]);
           }}
         />

@@ -60,7 +60,7 @@ import { CycleTimeFilters } from "./CycleTimeFilters";
 import { CycleTimeOverview } from "./CycleTimeOverview";
 
 const OUTLIER_CLASS =
-  "inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-950 dark:text-amber-200";
+  "inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-primary bg-secondary px-2 text-secondary-foreground";
 
 // Células fixas precisam de fundo opaco, senão o que rola por baixo aparece.
 const HEAD_CLASS = "sticky top-0 z-20 bg-card";
@@ -279,7 +279,7 @@ export function CycleTimeTable({
               </TableHeader>
               <TableBody>
                 {rows.map((row) => (
-                  // Altura fixa: cabe o destaque âmbar, e a linha sem ele não encolhe.
+                  // Altura fixa: cabe o destaque, e a linha sem ele não encolhe.
                   <TableRow key={row.key} className="group [&_td]:h-11 [&_td]:whitespace-nowrap">
                     <TableCell className={`${PINNED_CLASS} ${PIN_LEFT}`}>
                       <a
@@ -422,8 +422,8 @@ function HowItWorks() {
             Research, To Discover, In Discover, Em Análise e Ready to Dev.
           </li>
           <li>
-            Destaque âmbar: acima do P85 da coluna (85% dos itens levam isso ou menos) e de mais de{" "}
-            {CELL_MIN_DAYS} dia num status ou {TOTAL_MIN_DAYS} dias no total. Só há destaque com
+            Destaque com seta: acima do P85 da coluna (85% dos itens levam isso ou menos) e de mais
+            de {CELL_MIN_DAYS} dia num status ou {TOTAL_MIN_DAYS} dias no total. Só há destaque com
             pelo menos 5 itens na coluna, e não quando o valor aparece igual ao limite.
           </li>
           <li>

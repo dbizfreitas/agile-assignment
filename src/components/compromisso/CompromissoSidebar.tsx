@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -8,6 +8,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useIsMobile } from "@/hooks/use-mobile";
 import type { SprintResponse } from "@/lib/compromisso/types";
 
 export type ViewMode = "all" | "done";
@@ -48,35 +50,12 @@ export function CompromissoSidebar({
   updatedLabel,
 }: CompromissoSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
+  // No celular a barra abre por cima do conteúdo: ao lado, não sobrava tela (#308).
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const isMobile = useIsMobile();
 
-  if (collapsed) {
-    return (
-      <nav className="flex h-full w-10 shrink-0 flex-col items-center border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-6"
-          onClick={() => setCollapsed(false)}
-          aria-label="Expandir menu da sprint"
-        >
-          <ChevronRight className="size-4" />
-        </Button>
-      </nav>
-    );
-  }
-
-  return (
-    <nav className="flex h-full w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-sidebar-border bg-sidebar p-4 text-sidebar-foreground">
-      <Button
-        size="icon"
-        variant="ghost"
-        className="size-6 self-end"
-        onClick={() => setCollapsed(true)}
-        aria-label="Recolher menu da sprint"
-      >
-        <ChevronLeft className="size-4" />
-      </Button>
-
+  const controls = (
+    <>
       <div>
         <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Sprint
@@ -174,7 +153,64 @@ export function CompromissoSidebar({
         </Button>
         <span className="text-center text-xs text-muted-foreground">{updatedLabel}</span>
       </div>
-    </nav>
+    </>
+  );
+
+  return (
+    <>
+      <nav
+        aria-label="Menu da sprint"
+        className="flex h-full w-10 shrink-0 flex-col items-center border-r border-sidebar-border bg-sidebar p-1 text-sidebar-foreground md:hidden"
+      >
+        <Sheet open={sheetOpen && isMobile} onOpenChange={setSheetOpen}>
+          <SheetTrigger asChild>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-8"
+              aria-label="Abrir menu da sprint"
+            >
+              <SlidersHorizontal className="size-4" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent
+            side="left"
+            aria-describedby={undefined}
+            className="flex w-72 max-w-[85vw] flex-col gap-4 overflow-y-auto border-sidebar-border bg-sidebar p-4 text-sidebar-foreground"
+          >
+            <SheetTitle className="text-base">Menu da sprint</SheetTitle>
+            {controls}
+          </SheetContent>
+        </Sheet>
+      </nav>
+
+      {collapsed ? (
+        <nav className="hidden h-full w-10 shrink-0 flex-col items-center border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground md:flex">
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-6"
+            onClick={() => setCollapsed(false)}
+            aria-label="Expandir menu da sprint"
+          >
+            <ChevronRight className="size-4" />
+          </Button>
+        </nav>
+      ) : (
+        <nav className="hidden h-full w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-sidebar-border bg-sidebar p-4 text-sidebar-foreground md:flex">
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-6 self-end"
+            onClick={() => setCollapsed(true)}
+            aria-label="Recolher menu da sprint"
+          >
+            <ChevronLeft className="size-4" />
+          </Button>
+          {controls}
+        </nav>
+      )}
+    </>
   );
 }
 

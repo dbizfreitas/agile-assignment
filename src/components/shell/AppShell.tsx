@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, useMatches } from "@tanstack/react-router";
-import { LayoutGrid, LogOut, Users } from "lucide-react";
+import { Way2Logo } from "@/components/Way2Logo";
+import { LogOut, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SkipLink } from "@/components/SkipLink";
 import { ProjectSelect, type ProjectOption } from "@/components/ProjectSelect";
@@ -39,16 +40,14 @@ export function AppShell({
   const heading = shellHeading(routeId, { isAdmin, routes });
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
+    <div className="flex h-screen flex-col overflow-hidden bg-depth">
       {/* Primeira parada do Tab (#269). */}
       <SkipLink href="#conteudo" onSkip={() => document.getElementById("conteudo")?.focus()}>
         Pular para o conteúdo
       </SkipLink>
       <header className="shrink-0 border-b border-border bg-header text-header-foreground">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/15 text-primary">
-            <LayoutGrid className="size-4" />
-          </span>
+          <Way2Logo />
           {/* "Sprint Board" é o nome do PRODUTO e continua aqui: Alocações é
               uma das quatro coisas que ele faz, não o todo. Nunca é título: o
               `h1` é o da tela. */}

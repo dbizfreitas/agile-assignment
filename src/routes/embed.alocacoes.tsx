@@ -68,7 +68,7 @@ function EmbedAlocacoes() {
 
   if (loading) {
     return (
-      <main className="flex h-screen items-center justify-center bg-background">
+      <main className="flex h-screen items-center justify-center bg-depth">
         <h1 className="sr-only">Alocações</h1>
         <p className="text-sm text-muted-foreground">Carregando...</p>
       </main>
@@ -111,7 +111,7 @@ function EmbedAlocacoes() {
 
   if (!project) {
     return (
-      <main className="flex h-screen items-center justify-center bg-background px-4">
+      <main className="flex h-screen items-center justify-center bg-depth px-4">
         <h1 className="sr-only">Alocações</h1>
         <p className="text-sm text-muted-foreground">Nenhum projeto configurado.</p>
       </main>
@@ -121,7 +121,7 @@ function EmbedAlocacoes() {
   // `h-screen overflow-hidden`: o quadro controla a própria rolagem, igual ao
   // painel dentro da casca — sem barra de rolagem dupla.
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-background">
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-depth">
       {/* O `<main>` é o do próprio quadro. */}
       <h1 className="sr-only">Alocações</h1>
       {/* `key={project}`: mesmo motivo da aba /alocacoes — remonta o board e

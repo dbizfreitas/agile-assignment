@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { userSituation, type PlatformUser } from "@/lib/admin";
-import { bulkMessage, planBulk, runBulk } from "@/lib/bulk-access";
+import { bulkMessage, groupFailures, planBulk, runBulk } from "@/lib/bulk-access";
 
 const user = (id: string, over: Partial<PlatformUser> = {}): PlatformUser => ({
   id,
@@ -104,14 +104,37 @@ describe("bulkMessage", () => {
     expect(bulkMessage(2, [{ email: "ana@b.com", reason: "Sem permissão." }])).toBe(
       "2 atualizadas, 1 falhou: ana@b.com (Sem permissão.)",
     );
-    expect(
-      bulkMessage(1, [
-        { email: "a@b.com", reason: "x" },
-        { email: "c@b.com", reason: "y" },
-      ]),
-    ).toBe("1 atualizada, 2 falharam: a@b.com (x), c@b.com (y)");
     expect(bulkMessage(0, [{ email: "a@b.com", reason: "x" }])).toBe(
       "0 atualizadas, 1 falhou: a@b.com (x)",
     );
   });
+
+  const many = (n: number, reason = "Sem permissão.") =>
+    Array.from({ length: n }, (_, i) => ({ email: `pessoa-${i}@b.com`, reason }));
+
+  test("várias falhas: motivo uma vez, sem e-mails", () => {
+    expect(bulkMessage(1, many(2))).toBe(
+      "1 atualizada, 2 falharam: Sem permissão. A lista de quem falhou está acima da tabela.",
+    );
+    expect(bulkMessage(0, [{ email: "z@b.com", reason: "y." }, ...many(2)])).toBe(
+      "0 atualizadas, 3 falharam: Sem permissão (2) e mais 1 motivo. A lista de quem falhou está acima da tabela.",
+    );
+  });
+
+  test("o tamanho não cresce com o número de falhas (#309)", () => {
+    expect(bulkMessage(1, many(90)).length).toBe(bulkMessage(1, many(10)).length);
+  });
+});
+
+test("groupFailures junta por motivo, o mais comum primeiro", () => {
+  expect(
+    groupFailures([
+      { email: "a", reason: "x" },
+      { email: "b", reason: "y" },
+      { email: "c", reason: "y" },
+    ]),
+  ).toEqual([
+    { reason: "y", emails: ["b", "c"] },
+    { reason: "x", emails: ["a"] },
+  ]);
 });

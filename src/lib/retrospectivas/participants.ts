@@ -34,9 +34,9 @@ const AVATAR_COLORS: readonly string[] = [
   "#b91c1c",
 ];
 
-// Cores de estado do avatar: os tons do legado, escurecidos até passar com branco.
-export const DRAWN_COLOR = "#6e7788";
-export const SKIPPED_COLOR = "#b36205";
+// Avatar de quem já foi sorteado ou está ausente: cinza da marca. Quem diz qual
+// dos dois é o "1º" ou o "Ausente" ao lado.
+export const INACTIVE_COLOR = "#5e5e5e";
 
 // noUncheckedIndexedAccess torna o acesso indexado `string | undefined`; o `??`
 // devolve um string de verdade sem precisar de `!`.

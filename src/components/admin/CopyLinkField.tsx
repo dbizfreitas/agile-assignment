@@ -53,7 +53,7 @@ export function CopyLinkField({
           id={id}
           readOnly
           value={link}
-          className="font-mono text-xs"
+          className="tabular-nums text-xs"
           aria-describedby={failed ? errorId : undefined}
           onFocus={(e) => e.currentTarget.select()}
           onClick={(e) => e.currentTarget.select()}
