@@ -9,12 +9,14 @@ import { getJiraIssues, getJiraSprint, getJiraSprints } from "@/integrations/jir
 import {
   commitmentLabelFor,
   computeContabilizados,
+  fmtRelativeTime,
   getCountedCommitment,
   isDoneInSprint,
   isRejected,
   sprintDoneBound,
 } from "@/lib/compromisso/calc";
-import { keepAvailable, restorableAssignees, assigneeName } from "@/lib/compromisso/filters";
+import { keepAvailable, assigneeName } from "@/lib/compromisso/filters";
+import { assigneesToRestore, type CompromissoSearch } from "@/lib/compromisso/search";
 import { computeCommitmentSummary } from "@/lib/compromisso/summary";
 import type { IssueResponse, SprintResponse } from "@/lib/compromisso/types";
 import { useShell } from "@/components/shell/shell-context";
@@ -29,7 +31,33 @@ import { ChartsRow } from "./ChartsRow";
 
 const AUTO_REFRESH_MS = 10 * 60_000;
 
-export function CompromissoView() {
+const assigneeKey = (project: string) => `compromissoAssignee:${project}`;
+
+function readSavedAssignees(project: string): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(assigneeKey(project)) ?? "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Seleção vazia sai da URL. */
+const toParam = (selected: Set<string>) => (selected.size ? [...selected] : undefined);
+
+function toggled(selected: Set<string>, value: string): Set<string> {
+  const next = new Set(selected);
+  if (!next.delete(value)) next.add(value);
+  return next;
+}
+
+export function CompromissoView({
+  search,
+  onSearchChange,
+}: {
+  search: CompromissoSearch;
+  onSearchChange: (patch: Partial<CompromissoSearch>) => Promise<void>;
+}) {
   const qc = useQueryClient();
 
   // Projeto e sessão vêm da casca. Foram-se: o estado `project`, a query
@@ -37,15 +65,16 @@ export function CompromissoView() {
   // primeiro" e a chave `compromissoLastProject`.
   const { project } = useShell();
 
-  const [sprintId, setSprintId] = useState<number | null>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>("all");
-  const [statusSel, setStatusSel] = useState<Set<string>>(new Set());
-  const [assigneeSel, setAssigneeSel] = useState<Set<string>>(new Set());
   const [showRejected, setShowRejected] = useState(false);
   const [restoredAssignee, setRestoredAssignee] = useState(false);
   // Depois que a pessoa mexe nos filtros, o aviso de restauração não volta.
   const touchedFilters = useRef(false);
   const touchedAssignee = useRef(false);
+  // A URL chegou com responsável: o salvo neste navegador não entra no lugar.
+  const assigneeFromLink = useRef(search.responsavel != null);
+  // O projeto a que os filtros da URL pertencem. Atrasa em relação a `project`
+  // até a URL do anterior ser limpa.
+  const [urlProject, setUrlProject] = useState(project);
   const [lastUpdate, setLastUpdate] = useState<number | null>(null);
   const [, setTick] = useState(0);
 
@@ -54,25 +83,15 @@ export function CompromissoView() {
     queryFn: () => getJiraSprints({ data: { project } }),
   });
 
-  // Ao trocar de projeto, esquece a sprint selecionada — evita mostrar dados
-  // do projeto anterior como se fossem do novo até a nova lista carregar.
-  useEffect(() => {
-    setSprintId(null);
-    setStatusSel(new Set());
-    setAssigneeSel(new Set());
-    setShowRejected(false);
-    setRestoredAssignee(false);
-    touchedFilters.current = false;
-    touchedAssignee.current = false;
-  }, [project]);
-
-  useEffect(() => {
-    if (sprintId != null) return;
-    const first = sprintsQ.data?.[0];
-    if (!first) return;
-    const active = sprintsQ.data?.find((s) => s.state === "active");
-    setSprintId((active ?? first).id);
-  }, [sprintId, sprintsQ.data]);
+  // Sprint de outro projeto (ou inexistente) na URL é ignorada.
+  const defaultSprintId =
+    (sprintsQ.data?.find((s) => s.state === "active") ?? sprintsQ.data?.[0])?.id ?? null;
+  const sprintId = sprintsQ.data?.some((s) => s.id === search.sprint)
+    ? search.sprint!
+    : defaultSprintId;
+  const viewMode: ViewMode = search.visao === "concluidos" ? "done" : "all";
+  const statusSel = useMemo(() => new Set(search.status), [search.status]);
+  const assigneeSel = useMemo(() => new Set(search.responsavel), [search.responsavel]);
 
   const sprintQ = useQuery({
     queryKey: ["jira", "sprint", sprintId],
@@ -126,37 +145,52 @@ export function CompromissoView() {
     [counted],
   );
 
-  // Filtro de responsável persiste por projeto (não por sprint) — quem você
-  // costuma filtrar tende a se repetir sprint a sprint.
-  useEffect(() => {
-    if (!project || assigneeOptions.length === 0) return;
-    try {
-      const saved: string[] = JSON.parse(
-        localStorage.getItem(`compromissoAssignee:${project}`) ?? "[]",
-      );
-      const restored = restorableAssignees(
-        assigneeSel,
-        saved,
-        assigneeOptions,
-        touchedAssignee.current,
-      );
-      if (restored.length) {
-        setAssigneeSel(new Set(restored));
-        setRestoredAssignee(!touchedFilters.current);
-      }
-    } catch {
-      // ignore
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, assigneeOptions.join("|")]);
-
   // Nenhum filtro fica ativo sem chip para desligar (outra sprint, rejeitadas
-  // ocultas). Só com os itens carregados, e sem gravar: o salvo continua lá.
+  // ocultas), e o responsável salvo volta. Só com os itens da sprint carregados:
+  // antes disso o filtro de um link não tem com o que ser comparado.
+  // O salvo é por projeto, não por sprint: quem você costuma filtrar se repete.
   useEffect(() => {
-    if (!issuesQ.data) return;
-    setStatusSel((prev) => keepAvailable(prev, statusOptions));
-    setAssigneeSel((prev) => keepAvailable(prev, assigneeOptions));
-  }, [issuesQ.data, statusOptions, assigneeOptions]);
+    if (!issuesQ.data || urlProject !== project) return;
+    const patch: Partial<CompromissoSearch> = {};
+    const status = keepAvailable(statusSel, statusOptions);
+    if (status !== statusSel) patch.status = toParam(status);
+
+    const kept = keepAvailable(assigneeSel, assigneeOptions);
+    let assignees = kept;
+    const restored = assigneesToRestore({
+      saved: readSavedAssignees(project),
+      options: assigneeOptions,
+      touched: touchedAssignee.current,
+      fromLink: assigneeFromLink.current,
+    });
+    if (restored.length) {
+      setRestoredAssignee(!touchedFilters.current);
+      const same = restored.length === kept.size && restored.every((a) => kept.has(a));
+      if (!same) assignees = new Set(restored);
+    }
+    if (assignees !== assigneeSel) patch.responsavel = toParam(assignees);
+
+    if (Object.keys(patch).length) void onSearchChange(patch);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, urlProject, issuesQ.data, statusOptions, assigneeOptions, statusSel, assigneeSel]);
+
+  // Trocar de projeto limpa os filtros da URL; na montagem, não (link). Vem
+  // depois do efeito acima, que se cala enquanto a URL é do projeto anterior.
+  useEffect(() => {
+    if (urlProject === project) return;
+    setShowRejected(false);
+    setRestoredAssignee(false);
+    touchedFilters.current = false;
+    touchedAssignee.current = false;
+    assigneeFromLink.current = false;
+    void onSearchChange({
+      sprint: undefined,
+      visao: undefined,
+      status: undefined,
+      responsavel: undefined,
+    }).then(() => setUrlProject(project));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, urlProject]);
 
   function markTouched() {
     touchedFilters.current = true;
@@ -165,42 +199,33 @@ export function CompromissoView() {
 
   function clearFilters() {
     markTouched();
-    setStatusSel(new Set());
     // Sem responsável selecionado, o salvo não faz parte do que está sendo limpo.
-    if (assigneeSel.size === 0) return;
-    touchedAssignee.current = true;
-    setAssigneeSel(new Set());
-    try {
-      localStorage.removeItem(`compromissoAssignee:${project}`);
-    } catch {
-      // ignore
+    if (assigneeSel.size > 0) {
+      touchedAssignee.current = true;
+      try {
+        localStorage.removeItem(assigneeKey(project));
+      } catch {
+        // ignore
+      }
     }
+    void onSearchChange({ status: undefined, responsavel: undefined });
   }
 
   function toggleStatus(s: string) {
     markTouched();
-    setStatusSel((prev) => {
-      const next = new Set(prev);
-      if (next.has(s)) next.delete(s);
-      else next.add(s);
-      return next;
-    });
+    void onSearchChange({ status: toParam(toggled(statusSel, s)) });
   }
 
   function toggleAssignee(a: string) {
     markTouched();
     touchedAssignee.current = true;
-    setAssigneeSel((prev) => {
-      const next = new Set(prev);
-      if (next.has(a)) next.delete(a);
-      else next.add(a);
-      try {
-        localStorage.setItem(`compromissoAssignee:${project}`, JSON.stringify([...next]));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    const next = toggled(assigneeSel, a);
+    try {
+      localStorage.setItem(assigneeKey(project), JSON.stringify([...next]));
+    } catch {
+      // ignore
+    }
+    void onSearchChange({ responsavel: toParam(next) });
   }
 
   const vis = useMemo(() => {
@@ -265,16 +290,24 @@ export function CompromissoView() {
   const dataAt = Math.min(sprintQ.dataUpdatedAt, issuesQ.dataUpdatedAt);
   const loading = sprintsQ.isLoading || issuesQ.isLoading || sprintQ.isLoading;
 
+  // Um texto só para a barra lateral e a da sprint: o mesmo relógio (#174).
+  const updatedLabel = lastUpdate ? `Atualizado ${fmtRelativeTime(lastUpdate)}` : "";
+
   return (
     // `min-h-0 flex-1` em vez de `h-screen`: quem ocupa a viewport é a casca.
     <div className="flex min-h-0 flex-1 overflow-hidden bg-background">
       <CompromissoSidebar
         sprints={sprintsQ.data ?? []}
         sprintId={sprintId}
-        onSprintChange={setSprintId}
+        // A sprint padrão fica fora da URL.
+        onSprintChange={(id) =>
+          void onSearchChange({ sprint: id === defaultSprintId ? undefined : id })
+        }
         sprintsLoading={sprintsQ.isLoading}
         viewMode={viewMode}
-        onViewModeChange={setViewMode}
+        onViewModeChange={(mode) =>
+          void onSearchChange({ visao: mode === "done" ? "concluidos" : undefined })
+        }
         statusOptions={statusOptions}
         statusSel={statusSel}
         onToggleStatus={toggleStatus}
@@ -283,7 +316,7 @@ export function CompromissoView() {
         onToggleAssignee={toggleAssignee}
         onRefresh={handleRefresh}
         refreshing={refreshing}
-        lastUpdate={lastUpdate}
+        updatedLabel={updatedLabel}
       />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
@@ -315,6 +348,7 @@ export function CompromissoView() {
           ) : (
             <CompromissoContent
               sprintData={sprintData}
+              updatedLabel={updatedLabel}
               issues={issues}
               vis={vis}
               commitment={commitment}
@@ -339,6 +373,7 @@ export function CompromissoView() {
 
 function CompromissoContent({
   sprintData,
+  updatedLabel,
   issues,
   vis,
   commitment,
@@ -355,6 +390,7 @@ function CompromissoContent({
   onClearFilters,
 }: {
   sprintData: SprintResponse;
+  updatedLabel: string;
   issues: IssueResponse[];
   vis: IssueResponse[];
   commitment: IssueResponse[];
@@ -409,7 +445,7 @@ function CompromissoContent({
           ) : null}
         </div>
       ) : null}
-      <SprintBar sprint={sprintData} withHeadline={hasCommitment} />
+      <SprintBar sprint={sprintData} withHeadline={hasCommitment} updatedLabel={updatedLabel} />
       {hasCommitment ? (
         <CommitmentHeadline
           summary={summary}

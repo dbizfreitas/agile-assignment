@@ -155,9 +155,12 @@ function StatCard({
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`${label}: ${value}. Abrir no Jira`}
           className="absolute inset-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
+        >
+          <span className="sr-only">
+            {label}: {value} (abre no Jira)
+          </span>
+        </a>
       ) : null}
     </Card>
   );

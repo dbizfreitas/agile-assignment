@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,8 @@ export function BurndownCard({
 }) {
   const data = computeBurndownData(sprintData, commitment);
   const [collapsed, setCollapsed] = useState(false);
+  const [showKeys, setShowKeys] = useState(false);
+  const keysId = useId();
   if (!data) {
     const reason = !sprintData?.startDate
       ? "A sprint não tem data de início no Jira."
@@ -52,6 +54,7 @@ export function BurndownCard({
     );
   }
 
+  const done = data.keys.filter((k) => k.resolved).length;
   const today = [...data.points].reverse().find((p) => p.actual != null);
   const summary = today
     ? `${fmtSP(today.actual!)} de ${fmtSP(data.totalSP)} SP restantes em ${today.label}; ideal ${fmtSP(today.ideal)} SP.`
@@ -67,20 +70,18 @@ export function BurndownCard({
           <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">
             {fmtSP(data.totalSP)} SP compromisso{filtered ? " · sem os filtros" : ""}
           </span>
-          {data.keys.map((k) => (
-            <span
-              key={k.key}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-sm font-medium ${
-                k.resolved
-                  ? "border-green-500/40 bg-green-500/10 text-green-800 line-through dark:text-green-400"
-                  : "border-border bg-muted text-muted-foreground"
-              }`}
-            >
-              {k.key}
-              {k.sp != null ? ` · ${fmtSP(k.sp)} SP` : ""}
-              {k.resolved ? <span className="sr-only"> (concluído)</span> : null}
-            </span>
-          ))}
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs"
+            onClick={() => setShowKeys((v) => !v)}
+            aria-expanded={showKeys}
+            aria-controls={keysId}
+          >
+            {done} de {data.keys.length} {data.keys.length === 1 ? "item" : "itens"}{" "}
+            {data.keys.length === 1 ? "concluído" : "concluídos"}
+            {showKeys ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+          </Button>
         </div>
         <Button
           size="icon"
@@ -92,6 +93,25 @@ export function BurndownCard({
           {collapsed ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
         </Button>
       </CardHeader>
+      {/* Sempre no DOM: é o alvo do `aria-controls`. */}
+      <div id={keysId} hidden={!showKeys}>
+        <ul className="flex flex-wrap gap-2 px-6 pb-3">
+          {data.keys.map((k) => (
+            <li
+              key={k.key}
+              className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-sm font-medium ${
+                k.resolved
+                  ? "border-green-500/40 bg-green-500/10 text-green-800 line-through dark:text-green-400"
+                  : "border-border bg-muted text-muted-foreground"
+              }`}
+            >
+              {k.key}
+              {k.sp != null ? ` · ${fmtSP(k.sp)} SP` : ""}
+              {k.resolved ? <span className="sr-only"> (concluído)</span> : null}
+            </li>
+          ))}
+        </ul>
+      </div>
       {collapsed ? null : (
         <CardContent className="relative pt-0">
           <div role="img" aria-label={`Gráfico de burndown do compromisso. ${summary}`}>
