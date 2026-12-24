@@ -38,3 +38,27 @@ export function homeTab(routes: ReadonlySet<AppRoute>): (typeof TABS)[number] | 
   const allowed = TABS.filter((t) => routes.has(t.id));
   return allowed.find((t) => t.id === "alocacoes") ?? allowed[0] ?? null;
 }
+
+/**
+ * Guia da rota casada. Sai do `routeId`, e não do `pathname`: o roteador ignora
+ * maiúsculas, e `/Compromisso` abre a mesma tela. As filhas de uma guia são
+ * `/_shell/<guia>/…` ou, fora do layout dela, `/_shell/<guia>_/…`.
+ */
+export function tabForRouteId(routeId: string | undefined): (typeof TABS)[number] | undefined {
+  return TABS.find((t) => {
+    const base = `/_shell${t.to}`;
+    return routeId === base || [`${base}/`, `${base}_/`].some((p) => routeId?.startsWith(p));
+  });
+}
+
+export const ADMIN_ROUTE_ID = "/_shell/admin";
+
+/** O que a casca barra na rota casada: a área de administrador ou uma guia não liberada. */
+export function shellBlock(
+  routeId: string | undefined,
+  { isAdmin, routes }: { isAdmin: boolean; routes: ReadonlySet<AppRoute> },
+): "admin" | "guia" | null {
+  if (routeId === ADMIN_ROUTE_ID) return isAdmin ? null : "admin";
+  const tab = tabForRouteId(routeId);
+  return tab && !routes.has(tab.id) ? "guia" : null;
+}

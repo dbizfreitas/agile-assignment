@@ -13,6 +13,7 @@ import {
   blockedRoleReason,
   confirmationCopy,
   needsConfirmation,
+  pendingRoleBlock,
   roleChangedMessage,
   roleLabel,
   type RoleChange,
@@ -22,7 +23,7 @@ import type { AppRoute } from "@/components/shell/tabs";
 import { RouteChips } from "./RouteChips";
 import { LoadError } from "@/components/LoadError";
 import { copyText } from "@/lib/clipboard";
-import { CopyLinkField } from "./CopyLinkField";
+import { filterUsers, type UserFilters } from "@/lib/user-filter";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -34,13 +35,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -73,6 +68,12 @@ const ROLE_OPTIONS = [
 // trava só a linha dele. "role" cobre o que muda a contagem de administradores.
 const ACCESS_KEY = "platform-access";
 
+const isRoleWrite = {
+  mutationKey: [ACCESS_KEY],
+  predicate: (m: { options: { mutationKey?: readonly unknown[] } }) =>
+    m.options.mutationKey?.[2] === "role",
+};
+
 // Aviso com "Desfazer" em aberto por usuário, um só para papel e guias. Um
 // aviso antigo desfaria por cima de uma mudança mais nova da mesma pessoa.
 // Fica no módulo porque o aviso sobrevive à tabela, desmontada na aba Histórico.
@@ -94,7 +95,15 @@ function formatDate(value: string | null): string {
   });
 }
 
-export function UserTable({ currentUserId }: { currentUserId: string }) {
+export function UserTable({
+  currentUserId,
+  onManualCopy,
+}: {
+  currentUserId: string;
+  /** O link não pôde ser copiado sozinho: quem mostra é o pai, que não sai com a linha. */
+  onManualCopy: (email: string, link: string) => void;
+}) {
+  const [filters, setFilters] = useState<UserFilters>({ search: "", role: "all" });
   const usersQ = useQuery({
     queryKey: ["platform-users"],
     queryFn: () => listPlatformUsers(),
@@ -106,16 +115,48 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
     );
   }
 
-  if (usersQ.isError) {
+  // Com a lista em cache, uma recarga que falha não a tira da tela.
+  if (usersQ.isError && !usersQ.data) {
     return (
       <LoadError message={adminErrorMessage(usersQ.error)} onRetry={() => void usersQ.refetch()} />
     );
   }
 
   const users = usersQ.data ?? [];
+  // Sempre da lista inteira: filtrar não muda quantos administradores existem.
   const adminCount = users.filter((u) => u.role === "admin").length;
+  const visible = filterUsers(users, filters);
 
-  return (
+  const controls = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Input
+        type="search"
+        className="w-full sm:w-64"
+        aria-label="Buscar usuário por e-mail"
+        placeholder="Buscar por e-mail"
+        value={filters.search}
+        onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
+      />
+      <Select
+        value={filters.role}
+        onValueChange={(role) => setFilters((f) => ({ ...f, role: role as UserFilters["role"] }))}
+      >
+        <SelectTrigger className="w-48" aria-label="Filtrar por papel">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">Todos</SelectItem>
+          {ROLE_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={option.role ?? "none"}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
+  const table = (
     <div className="overflow-hidden rounded-xl border border-border bg-surface">
       <Table>
         <TableHeader>
@@ -131,11 +172,37 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {users.map((u) => (
-            <UserRow key={u.id} user={u} isSelf={u.id === currentUserId} adminCount={adminCount} />
+          {visible.map((u) => (
+            <UserRow
+              key={u.id}
+              user={u}
+              isSelf={u.id === currentUserId}
+              adminCount={adminCount}
+              onManualCopy={onManualCopy}
+            />
           ))}
         </TableBody>
       </Table>
+    </div>
+  );
+
+  return (
+    <div className="space-y-3">
+      {controls}
+      {visible.length === 0 && users.length > 0 ? (
+        <div className="flex flex-col items-center gap-3 py-10 text-center">
+          <p className="text-sm text-muted-foreground">Nenhum usuário com estes filtros.</p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setFilters({ search: "", role: "all" })}
+          >
+            Limpar filtros
+          </Button>
+        </div>
+      ) : (
+        table
+      )}
     </div>
   );
 }
@@ -154,10 +221,12 @@ function UserRow({
   user: u,
   isSelf,
   adminCount,
+  onManualCopy,
 }: {
   user: PlatformUser;
   isSelf: boolean;
   adminCount: number;
+  onManualCopy: (email: string, link: string) => void;
 }) {
   const qc = useQueryClient();
   const roleKey = [ACCESS_KEY, u.id, "role"];
@@ -166,11 +235,7 @@ function UserRow({
   const savingRole = useIsMutating({ mutationKey: roleKey }) > 0;
   const savingRoutes = useIsMutating({ mutationKey: routesKey }) > 0;
   const busy = savingRole || savingRoutes;
-  const roleWritePending =
-    useIsMutating({
-      mutationKey: [ACCESS_KEY],
-      predicate: (m) => m.options.mutationKey?.[2] === "role",
-    }) > 0;
+  const roleWritePending = useIsMutating(isRoleWrite) > 0;
 
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -178,10 +243,6 @@ function UserRow({
   // diálogo órfão enquanto o Radix ainda o está desaparecendo.
   const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
   const [roleConfirmOpen, setRoleConfirmOpen] = useState(false);
-
-  // Link que não deu para copiar sozinho.
-  const [link, setLink] = useState("");
-  const [linkOpen, setLinkOpen] = useState(false);
 
   async function writeRole(userId: string, role: AppRole | null) {
     const { error } = await supabase.rpc("set_user_role", {
@@ -219,15 +280,27 @@ function UserRow({
     toast.dismiss(id);
   }
 
-  function offerUndo(userId: string, message: string, undo: () => void) {
+  function offerUndo(
+    userId: string,
+    message: string,
+    undo: () => void,
+    blocked?: () => string | null,
+  ) {
     dismissUndo(userId);
     const id: string | number = toast.success(message, {
       duration: 10_000,
       action: {
         label: "Desfazer",
-        onClick: () => {
+        onClick: (event) => {
           // O aviso ainda clicável enquanto some já pode estar superado.
           if (undoToasts.get(userId) !== id) return;
+          const reason = blocked?.();
+          if (reason) {
+            // Mantém o aviso, para tentar de novo quando a outra gravação terminar.
+            event.preventDefault();
+            toast.error(reason);
+            return;
+          }
           undoToasts.delete(userId);
           undo();
         },
@@ -257,8 +330,12 @@ function UserRow({
     onMutate: (change) => dismissUndo(change.userId),
     onSuccess: (_data, change) => {
       setRoleConfirmOpen(false);
-      offerUndo(change.userId, roleChangedMessage(change.email, change.to), () =>
-        undoRole.mutate(change),
+      offerUndo(
+        change.userId,
+        roleChangedMessage(change.email, change.to),
+        () => undoRole.mutate(change),
+        // Lido no clique: o aviso vive mais que esta renderização.
+        () => pendingRoleBlock(change.to, change.from, qc.isMutating(isRoleWrite) > 0),
       );
     },
     onError: (error) => toast.error(adminErrorMessage(error)),
@@ -300,8 +377,7 @@ function UserRow({
         toast.success(`Link de ${email} copiado`);
         return;
       }
-      setLink(value);
-      setLinkOpen(true);
+      onManualCopy(email, value);
     },
     onError: (error) => toast.error(adminErrorMessage(error)),
   });
@@ -426,7 +502,7 @@ function UserRow({
             size="sm"
             variant="ghost"
             className="text-xs aria-disabled:opacity-50"
-            title="Gerar e copiar um novo link de acesso"
+            title="Gerar e copiar um link de acesso"
             aria-label={`Gerar link de acesso para ${u.email}`}
             aria-disabled={newLink.isPending}
             onClick={() => {
@@ -434,7 +510,7 @@ function UserRow({
             }}
           >
             <Link2 className="size-3.5" />
-            Novo link
+            Gerar link
           </Button>
         </div>
       </TableCell>
@@ -467,7 +543,11 @@ function UserRow({
             <AlertDialogFooter>
               <AlertDialogCancel disabled={setRole.isPending}>Cancelar</AlertDialogCancel>
               <AlertDialogAction
-                disabled={setRole.isPending}
+                disabled={
+                  setRole.isPending ||
+                  (roleChange !== null &&
+                    pendingRoleBlock(roleChange.from, roleChange.to, roleWritePending) !== null)
+                }
                 className={
                   roleCopy?.destructive
                     ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
@@ -531,18 +611,6 @@ function UserRow({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-
-        <Dialog open={linkOpen} onOpenChange={setLinkOpen}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle className="break-all">Link de acesso de {u.email}</DialogTitle>
-              <DialogDescription>
-                Quem abre este link entra na conta dessa pessoa. Envie só para ela.
-              </DialogDescription>
-            </DialogHeader>
-            <CopyLinkField id={`link-${u.id}`} label="Link de acesso" link={link} initiallyFailed />
-          </DialogContent>
-        </Dialog>
       </TableCell>
     </TableRow>
   );

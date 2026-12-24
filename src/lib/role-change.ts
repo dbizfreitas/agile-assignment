@@ -31,14 +31,26 @@ export function blockedRoleReason({
   from: AppRole | null;
   to: AppRole | null;
   adminCount: number;
-  /** Com outra gravação de papel em curso, a contagem de administradores está velha. */
   roleWritePending?: boolean;
 }): string | null {
   if (from !== "admin" || to === "admin") return null;
   if (isSelf) return "Você não pode remover seu próprio acesso de administrador.";
   if (adminCount <= 1) return "É necessário ao menos um administrador na plataforma.";
-  if (roleWritePending) return "Aguarde: outra mudança de papel está sendo gravada.";
-  return null;
+  return pendingRoleBlock(from, to, roleWritePending);
+}
+
+/**
+ * Com outra gravação de papel em curso não se tira um administrador, por nenhum
+ * caminho: a contagem que liberaria a ação está velha.
+ */
+export function pendingRoleBlock(
+  from: AppRole | null,
+  to: AppRole | null,
+  roleWritePending: boolean,
+): string | null {
+  return roleWritePending && from === "admin" && to !== "admin"
+    ? "Aguarde: outra mudança de papel está sendo gravada."
+    : null;
 }
 
 export function roleChangedMessage(email: string, to: AppRole | null): string {

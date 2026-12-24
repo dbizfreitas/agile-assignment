@@ -108,7 +108,7 @@ export function InviteDialog() {
           <DialogTitle>Convidar pessoa</DialogTitle>
           <DialogDescription>
             O convite vale por 7 dias. O link pode expirar antes, em geral em 24 horas: nesse caso,
-            gere outro em Novo link, na lista de usuários.
+            gere outro em Gerar link, na lista de usuários.
           </DialogDescription>
         </DialogHeader>
 

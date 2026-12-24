@@ -1,4 +1,4 @@
-import type { AuditEntry } from "@/lib/admin";
+import { ACTION_LABELS, type AuditEntry } from "@/lib/admin";
 
 export type AuditGroup = { id: string; entries: AuditEntry[] };
 
@@ -24,9 +24,16 @@ export function groupAuditEntries(entries: AuditEntry[]): AuditGroup[] {
   return groups;
 }
 
+/** Ações do grupo sem repetir, em ordem fixa: linhas da mesma transação chegam embaralhadas. */
+export function groupActions(entries: AuditEntry[]): AuditEntry["action"][] {
+  const present = new Set(entries.map((e) => e.action));
+  return (Object.keys(ACTION_LABELS) as AuditEntry["action"][]).filter((a) => present.has(a));
+}
+
 /** Filtro `or` do PostgREST: e-mail do alvo ou do responsável contendo o termo. */
 export function auditSearchFilter(search: string): string | null {
-  const term = search.trim();
+  // O PostgREST lê `*` como curinga mesmo entre aspas, e não há como escapá-lo.
+  const term = search.replaceAll("*", "").trim();
   if (!term) return null;
   // Duas camadas: os curingas do ILIKE e, por fora, as aspas do PostgREST, que
   // protegem vírgula e parênteses.

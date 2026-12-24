@@ -7,6 +7,7 @@ import { ACTION_LABELS, ROLE_LABELS, type AppRole, type AuditEntry } from "@/lib
 import {
   auditCursorFilter,
   auditSearchFilter,
+  groupActions,
   groupAuditEntries,
   type AuditGroup,
 } from "@/lib/audit-groups";
@@ -61,7 +62,7 @@ function summary({ entries }: AuditGroup) {
   const join = (values: string[]) => [...new Set(values)].join(", ");
   return {
     first: entries[0]!,
-    actions: join(entries.map((e) => ACTION_LABELS[e.action])),
+    actions: join(groupActions(entries).map((a) => ACTION_LABELS[a])),
     routes: join(entries.filter((e) => e.route).map(routeLabel)) || "—",
     change: changeLabel(entries.find((e) => e.previous_role || e.new_role) ?? entries[0]!),
   };

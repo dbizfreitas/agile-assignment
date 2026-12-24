@@ -1,10 +1,21 @@
+import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UserTable } from "./UserTable";
 import { InviteDialog } from "./InviteDialog";
 import { AuditLog } from "./AuditLog";
+import { LinkDialog, type ManualLink } from "./LinkDialog";
 
 /** Conteúdo de `/admin`; o cabeçalho e as guias são os da casca. */
 export function AdminView({ currentUserId }: { currentUserId: string }) {
+  // Aqui, e não na linha: filtrar a lista ou trocar de aba não pode perder o link.
+  const [manualLink, setManualLink] = useState<ManualLink | null>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
+
+  function showLink(email: string, link: string) {
+    setManualLink({ email, link });
+    setLinkOpen(true);
+  }
+
   return (
     <main className="min-h-0 flex-1 overflow-y-auto p-4">
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -23,12 +34,14 @@ export function AdminView({ currentUserId }: { currentUserId: string }) {
           <TabsTrigger value="historico">Histórico</TabsTrigger>
         </TabsList>
         <TabsContent value="usuarios">
-          <UserTable currentUserId={currentUserId} />
+          <UserTable currentUserId={currentUserId} onManualCopy={showLink} />
         </TabsContent>
         <TabsContent value="historico">
           <AuditLog />
         </TabsContent>
       </Tabs>
+
+      <LinkDialog value={manualLink} open={linkOpen} onOpenChange={setLinkOpen} />
     </main>
   );
 }

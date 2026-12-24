@@ -3,6 +3,7 @@ import {
   blockedRoleReason,
   confirmationCopy,
   needsConfirmation,
+  pendingRoleBlock,
   roleChangedMessage,
   roleLabel,
   type RoleChange,
@@ -95,4 +96,13 @@ test("com um papel sendo gravado, a opção que tira um administrador fica indis
 test("roleChangedMessage diz quem e o quê", () => {
   expect(roleChangedMessage("a@b.com", "viewer")).toBe("a@b.com agora é Leitor");
   expect(roleChangedMessage("a@b.com", null)).toBe("a@b.com ficou sem acesso");
+});
+
+test("pendingRoleBlock: vale para qualquer caminho que tire um administrador", () => {
+  expect(pendingRoleBlock("admin", "editor", true)).toBe(
+    "Aguarde: outra mudança de papel está sendo gravada.",
+  );
+  expect(pendingRoleBlock("admin", null, true)).not.toBeNull();
+  expect(pendingRoleBlock("admin", "editor", false)).toBeNull();
+  expect(pendingRoleBlock("editor", "admin", true)).toBeNull();
 });

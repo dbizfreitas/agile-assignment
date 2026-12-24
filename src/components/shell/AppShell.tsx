@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useMatches } from "@tanstack/react-router";
 import { LayoutGrid, LogOut, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProjectSelect, type ProjectOption } from "@/components/ProjectSelect";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { supabase } from "@/integrations/supabase/client";
-import { TABS, type AppRoute } from "./tabs";
+import { ADMIN_ROUTE_ID, TABS, tabForRouteId, type AppRoute } from "./tabs";
 
 const TAB_BASE =
   "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors";
@@ -31,11 +31,11 @@ export function AppShell({
   // Só para o `aria-labelledby` do tabpanel. O estado visual de cada guia sai
   // de `activeProps`/`inactiveProps` do próprio <Link>, que é o roteador
   // respondendo — não um segundo cálculo nosso.
-  const pathname = useLocation({ select: (l) => l.pathname });
-  const activeTab = TABS.find((t) => pathname.startsWith(t.to));
+  const routeId = useMatches({ select: (m) => m[m.length - 1]?.routeId });
+  const activeTab = tabForRouteId(routeId);
   const visibleTabs = TABS.filter((t) => routes.has(t.id));
   // Usuários não é de um projeto.
-  const adminPage = pathname.startsWith("/admin");
+  const adminPage = routeId === ADMIN_ROUTE_ID;
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background">
@@ -54,8 +54,11 @@ export function AppShell({
 
           {isAdmin ? (
             <Button size="sm" variant="ghost" asChild>
-              {/* O `aria-current="page"` vem do próprio Link quando a rota é a atual. */}
-              <Link to="/admin" activeProps={{ className: "bg-primary/15" }}>
+              {/* Pela rota casada: o `activeProps` do Link não reconhece `/Admin`. */}
+              <Link
+                to="/admin"
+                {...(adminPage ? { "aria-current": "page", className: "bg-primary/15" } : {})}
+              >
                 <Users className="size-4" /> Usuários
               </Link>
             </Button>

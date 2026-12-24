@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, Link, Outlet, useLocation } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useMatches } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthorizedSession } from "@/hooks/use-authorized-session";
 import { AuthCard } from "@/components/AuthCard";
@@ -12,7 +12,7 @@ import { JIRA_PROJECTS, isJiraProjectKey, type JiraProjectKey } from "@/lib/proj
 import { ls, save } from "@/lib/local-storage";
 import type { ProjectOption } from "@/components/ProjectSelect";
 import { AppShell } from "@/components/shell/AppShell";
-import { TABS } from "@/components/shell/tabs";
+import { ADMIN_ROUTE_ID, shellBlock } from "@/components/shell/tabs";
 import { ShellProvider } from "@/components/shell/shell-context";
 
 /**
@@ -68,8 +68,7 @@ function Shell() {
     retryAccess,
   } = useAuthorizedSession();
   const [project, setProject] = useState<JiraProjectKey | null>(() => resolveProject());
-  const pathname = useLocation({ select: (l) => l.pathname });
-  const activeTab = TABS.find((t) => pathname.startsWith(t.to));
+  const routeId = useMatches({ select: (m) => m[m.length - 1]?.routeId });
 
   /**
    * As CHAVES vêm de `JIRA_PROJECTS`; só o RÓTULO vem do Jira. Não existe
@@ -117,11 +116,12 @@ function Shell() {
 
   // `/admin` depende só do papel: administrador sem nenhuma guia abre, e falha
   // ao ler as guias não o barra.
-  const adminPage = pathname.startsWith("/admin");
+  const adminPage = routeId === ADMIN_ROUTE_ID;
+  const block = shellBlock(routeId, { isAdmin, routes });
 
   if (adminPage ? roleFailed : accessFailed) return <AccessCheckFailed onRetry={retryAccess} />;
 
-  if (adminPage && !isAdmin) {
+  if (block === "admin") {
     return (
       <AccessDenied
         title="Acesso restrito"
@@ -172,7 +172,7 @@ function Shell() {
         routes={routes}
         onProjectChange={handleProjectChange}
       >
-        {activeTab && !routes.has(activeTab.id) ? (
+        {block === "guia" ? (
           <div className="flex flex-1 items-center justify-center p-8">
             <p className="max-w-sm text-center text-sm text-muted-foreground">
               Você não tem acesso a esta guia. Peça a um administrador para liberar.

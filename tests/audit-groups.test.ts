@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { auditCursorFilter, auditSearchFilter, groupAuditEntries } from "@/lib/audit-groups";
+import {
+  auditCursorFilter,
+  auditSearchFilter,
+  groupActions,
+  groupAuditEntries,
+} from "@/lib/audit-groups";
 import type { AuditEntry } from "@/lib/admin";
 
 function entry(id: string, over: Partial<AuditEntry> = {}): AuditEntry {
@@ -86,4 +91,19 @@ test("auditCursorFilter: depois do último, por data e id decrescentes", () => {
   expect(auditCursorFilter({ created_at: at, id: "abc" })).toBe(
     `created_at.lt."${at}",and(created_at.eq."${at}",id.lt.abc)`,
   );
+});
+
+test("auditSearchFilter: `*` sai do termo (o PostgREST o trataria como curinga)", () => {
+  expect(auditSearchFilter("a*na")).toBe(auditSearchFilter("ana"));
+  expect(auditSearchFilter(" ** ")).toBeNull();
+});
+
+test("groupActions: sem repetir e na ordem de ACTION_LABELS, seja qual for a recebida", () => {
+  const entries = [
+    entry("1", { action: "route_grant" }),
+    entry("2", { action: "invite" }),
+    entry("3", { action: "route_grant" }),
+  ];
+  expect(groupActions(entries)).toEqual(["invite", "route_grant"]);
+  expect(groupActions([...entries].reverse())).toEqual(["invite", "route_grant"]);
 });
