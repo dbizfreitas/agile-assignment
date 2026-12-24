@@ -29,6 +29,7 @@ import { useCategoriesQuery } from "@/hooks/use-board-queries";
 import { demandasPhrase, tipoInfo, type Allocation } from "@/lib/board";
 import { boardErrorMessage } from "@/lib/board-errors";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { CATEGORY_COLORS, type AllocationCategory } from "@/lib/categories";
 import type { JiraProjectKey } from "@/lib/projects";
 
@@ -154,6 +155,8 @@ export function CategoriesDialog({
     if (!busy) guard.requestClose();
   };
 
+  const lock = useSubmitLock();
+
   function renderForm(key: string) {
     return (
       <form
@@ -163,7 +166,7 @@ export function CategoriesDialog({
         onSubmit={(e) => {
           e.preventDefault();
           if (!draftName.trim() || save.isPending) return;
-          save.mutate();
+          lock.run(() => save.mutateAsync());
         }}
       >
         <Input

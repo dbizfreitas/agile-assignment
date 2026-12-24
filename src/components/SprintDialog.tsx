@@ -35,6 +35,7 @@ import { Trash2 } from "lucide-react";
 import { PlanningLockButton } from "@/components/relatorio/PlanningLockButton";
 import { AffectedDemandsDialog } from "@/components/AffectedDemandsDialog";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { affectedBySprint } from "@/lib/affected";
 import { demandasPhrase, sprintWeeks, type Allocation, type Dev, type Sprint } from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
@@ -155,6 +156,9 @@ export function SprintDialog({
     onError: (e: Error) => toast.error(boardErrorMessage(e)),
   });
 
+  const lock = useSubmitLock();
+  const write = () => lock.run(() => save.mutateAsync());
+
   const issues = sprintIssues({ id: sprint?.id ?? null, code, start, end }, sprints);
   // Sobreposição só avisa: não entra no canSave.
   const canSave = Boolean(code.trim() && start && end) && !issues.inverted && !issues.duplicate;
@@ -174,7 +178,7 @@ export function SprintDialog({
       ? affectedBySprint(sprint, { start_date: start, end_date: end }, allocations, devs)
       : [];
     if (out.length > 0) setAffected(out);
-    else save.mutate();
+    else write();
   };
   const weekCount = start && end ? sprintWeeks({ start_date: start, end_date: end }).length : 0;
 
@@ -328,7 +332,7 @@ export function SprintDialog({
         devs={devs}
         sprints={sprints}
         onCancel={() => setAffected(null)}
-        onConfirm={() => save.mutate()}
+        onConfirm={write}
       />
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>

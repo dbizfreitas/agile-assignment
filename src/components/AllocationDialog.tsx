@@ -25,6 +25,7 @@ import { ErrorText } from "@/components/ErrorText";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useDiscardGuard } from "@/hooks/use-discard-guard";
+import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { ddmm } from "@/components/gantt/layout";
 import { TIPO_ICON } from "@/components/gantt/category";
 import { Button } from "@/components/ui/button";
@@ -407,6 +408,8 @@ export function AllocationDialog({
     },
   });
 
+  const lock = useSubmitLock();
+
   const isDirty =
     !!draft &&
     formKey({ title, tickets, status, tipo, notes, categoryId, weekStart, weekEnd }) !== initial;
@@ -541,7 +544,7 @@ export function AllocationDialog({
                 else revealFirstTicketProblem();
                 return;
               }
-              save.mutate();
+              lock.run(() => save.mutateAsync());
             }}
           >
             <DialogBody className="space-y-4">
