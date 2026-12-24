@@ -21,6 +21,21 @@ if (typeof document !== "undefined") {
   });
 }
 
+// O cartão flutuante e a dica abrem no foco, e o `:focus-visible` não separa o
+// foco devolvido por programa: o Chromium o marca depois de uma tecla (Esc).
+const GIVEN_BACK = "data-focus-given-back";
+
+function giveFocusBack(target: HTMLElement, options?: FocusOptions) {
+  target.setAttribute(GIVEN_BACK, "");
+  target.focus(options);
+  target.removeAttribute(GIVEN_BACK);
+}
+
+/** Para o `onFocus`: este foco foi devolvido por programa, não dado pela pessoa. */
+export function isFocusGivenBack(target: Element) {
+  return target.hasAttribute(GIVEN_BACK);
+}
+
 /** O item de menu ou de lista some junto com o menu; quem fica é o gatilho dele. */
 function openerElement() {
   const element = document.activeElement;
@@ -59,7 +74,7 @@ function keepInDialog(target: HTMLElement) {
 function focusWhenEnabled(target: HTMLElement) {
   const observer = new MutationObserver(() => {
     if (target.matches(":disabled")) return;
-    if (document.activeElement === document.body) target.focus({ preventScroll: true });
+    if (document.activeElement === document.body) giveFocusBack(target, { preventScroll: true });
     observer.disconnect();
   });
   observer.observe(target, { attributeFilter: ["disabled"] });
@@ -83,7 +98,7 @@ export function useOpenerFocus(onCloseAutoFocus: ((e: Event) => void) | undefine
         : Array.from(document.querySelectorAll<HTMLElement>(OPEN)).pop();
     if (!target) return;
     if (target.matches(":disabled")) return focusWhenEnabled(target);
-    target.focus({ preventScroll: true });
+    giveFocusBack(target, { preventScroll: true });
     if (document.activeElement !== target) return;
     e.preventDefault();
     keepInDialog(target);
@@ -122,7 +137,8 @@ export function useReturnFocus() {
         // Com um diálogo na tela, ainda que fechando, o foco é dele.
         if (document.activeElement !== document.body || document.querySelector(DIALOG)) return;
         for (const selector of targets) {
-          if (selector) document.querySelector<HTMLElement>(selector)?.focus();
+          const target = selector && document.querySelector<HTMLElement>(selector);
+          if (target) giveFocusBack(target);
           if (document.activeElement !== document.body) return;
         }
       };

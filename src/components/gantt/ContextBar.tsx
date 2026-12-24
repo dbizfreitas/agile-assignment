@@ -87,7 +87,10 @@ export function ContextBar({
   }, [barId]);
 
   useLayoutEffect(() => {
-    if (focusRequest) panelRef.current?.focus({ preventScroll: true });
+    if (!focusRequest) return;
+    panelRef.current?.focus({ preventScroll: true });
+    // Em janela baixa o painel fica abaixo da dobra; `nearest` rola só o que falta.
+    panelRef.current?.scrollIntoView({ block: "nearest" });
   }, [focusRequest]);
 
   if (!visible) return null;

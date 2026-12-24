@@ -87,7 +87,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useReorderDevs } from "@/hooks/use-reorder-devs";
 import { useReorderAllocations } from "@/hooks/use-reorder-allocations";
-import { useReturnFocus } from "@/hooks/use-return-focus";
+import { isFocusGivenBack, useReturnFocus } from "@/hooks/use-return-focus";
 import { useAllocationChanges } from "@/hooks/use-allocation-changes";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -993,6 +993,10 @@ export function BoardGrid({
                             if (changes.length > 0) reorderDevs.mutate({ changes });
                           }}
                           onDragEnd={clearColumnDrag}
+                          // A dica não abre com o foco devolvido por um diálogo.
+                          onFocus={(e) => {
+                            if (isFocusGivenBack(e.target)) e.preventDefault();
+                          }}
                           style={{ boxShadow: `inset 0 -3px 0 0 ${team?.color ?? "transparent"}` }}
                           className={`group sticky top-0 z-30 flex overflow-hidden border-b border-r border-grid-line bg-surface-2 last:border-r-0 hover:bg-secondary ${
                             canEdit ? "cursor-grab active:cursor-grabbing" : ""
@@ -1477,10 +1481,11 @@ function AllocationChip({
           onDragLeave={(e) => dnd.leave(e, allocation)}
           onDrop={(e) => dnd.drop(e, allocation)}
           onClick={onEdit}
-          // O foco devolvido depois de um clique não abre o cartão flutuante,
-          // que taparia a coluna ao lado. Pelo teclado ele continua abrindo.
+          // Nem o foco por clique nem o devolvido por um diálogo abrem o cartão
+          // flutuante, que taparia a coluna ao lado. Pelo teclado ele abre.
           onFocus={(e) => {
-            if (!e.target.matches(":focus-visible")) e.preventDefault();
+            if (isFocusGivenBack(e.target) || !e.target.matches(":focus-visible"))
+              e.preventDefault();
           }}
           // Teclado: o card é o gatilho de edição, então precisa ser focável e
           // acionável por Enter/Espaço (o arrastar continua só com mouse; a
@@ -1519,7 +1524,7 @@ function AllocationChip({
             <span
               className={`pointer-events-none absolute right-1.5 top-1.5 text-xs font-medium tabular-nums text-foreground/70 transition-opacity ${
                 canEdit
-                  ? "group-hover/chip:opacity-0 group-has-[:focus-visible]/chip:opacity-0"
+                  ? "group-hover/chip:opacity-0 group-focus-visible/chip:opacity-0 group-has-[:focus-visible]/chip:opacity-0"
                   : ""
               }`}
             >
@@ -1552,8 +1557,10 @@ function AllocationChip({
             </button>
           ) : null}
           <p
-            className={`text-sm font-medium leading-snug ${allowWrap ? "line-clamp-4" : "line-clamp-2"} ${badge ? "pr-11" : canEdit ? "pr-4" : ""}`}
+            className={`text-sm font-medium leading-snug ${allowWrap ? "line-clamp-4" : "line-clamp-2"} ${!badge && canEdit ? "pr-4" : ""}`}
           >
+            {/* Abre lugar para o selo só na primeira linha. */}
+            {badge ? <span aria-hidden className="float-right h-[1lh] w-11" /> : null}
             <TipoIcon tipo={allocation.tipo} className="mr-1 inline align-[-2px]" />
             {allocation.title}
           </p>
