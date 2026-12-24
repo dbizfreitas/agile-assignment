@@ -107,18 +107,60 @@ export function useOpenerFocus(onCloseAutoFocus: ((e: Event) => void) | undefine
 }
 
 /**
- * Salvar ou excluir refaz a lista depois de o diálogo fechar, e o elemento que
- * recebeu o foco pode sumir. Enquanto a pessoa não age em outro lugar, o foco
- * que cair no `body` vai para o card ou a barra da alocação; na falta deles,
- * para a pessoa e, por último, para `data-focus-fallback`.
+ * Para quando a lista se refaz depois de o diálogo fechar e leva junto o elemento
+ * focado. Enquanto a pessoa não age em outro lugar, o foco que cair no `body` vai
+ * para o primeiro dos seletores que existir.
  */
-export function useReturnFocus() {
+export function useFocusFallback() {
   const stopRef = useRef<() => void>(undefined);
   useEffect(() => () => stopRef.current?.(), []);
 
+  const watch = useCallback((selectors: string[]) => {
+    stopRef.current?.();
+    const check = () => {
+      pending = undefined;
+      // Com um diálogo na tela, ainda que fechando, o foco é dele.
+      if (document.activeElement !== document.body || document.querySelector(DIALOG)) return;
+      for (const selector of selectors) {
+        const target = document.querySelector<HTMLElement>(selector);
+        if (target) giveFocusBack(target);
+        if (document.activeElement !== document.body) return;
+      }
+    };
+    // Com folga, para o Radix e o `refocus` do Gantt agirem antes.
+    const schedule = () => (pending ??= window.setTimeout(check, 50));
+    let pending: number | undefined;
+    const observer = new MutationObserver(schedule);
+    const onKeyDown = (e: KeyboardEvent) => e.key === "Tab" && stop();
+    const stop = () => {
+      observer.disconnect();
+      window.clearTimeout(pending);
+      window.clearTimeout(expiry);
+      window.removeEventListener("pointerdown", stop, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+    const expiry = window.setTimeout(stop, WATCH_MS);
+    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("pointerdown", stop, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    stopRef.current = stop;
+    // Também na partida: o elemento pode ter sumido antes de a vigia começar.
+    schedule();
+  }, []);
+
+  return { watch };
+}
+
+/**
+ * Salvar ou excluir nas Alocações: o foco perdido vai para o card ou a barra da
+ * alocação; na falta deles, para a pessoa e, por último, para
+ * `data-focus-fallback`.
+ */
+export function useReturnFocus() {
+  const { watch: watchSelectors } = useFocusFallback();
+
   const watch = useCallback(
     ({ allocationId, devId }: { allocationId: string | null; devId: string }) => {
-      stopRef.current?.();
       const card = allocationId && `[data-allocations~="${CSS.escape(allocationId)}"]`;
       const person = `[data-dev-focus="${CSS.escape(devId)}"]`;
       // No Gantt a pessoa se repete a cada trimestre: fica no que tinha a barra.
@@ -131,37 +173,9 @@ export function useReturnFocus() {
         person,
         "[data-focus-fallback]",
       ];
-
-      const check = () => {
-        pending = undefined;
-        // Com um diálogo na tela, ainda que fechando, o foco é dele.
-        if (document.activeElement !== document.body || document.querySelector(DIALOG)) return;
-        for (const selector of targets) {
-          const target = selector && document.querySelector<HTMLElement>(selector);
-          if (target) giveFocusBack(target);
-          if (document.activeElement !== document.body) return;
-        }
-      };
-      // Com folga, para o Radix e o `refocus` do Gantt agirem antes.
-      let pending: number | undefined;
-      const observer = new MutationObserver(() => {
-        pending ??= window.setTimeout(check, 50);
-      });
-      const onKeyDown = (e: KeyboardEvent) => e.key === "Tab" && stop();
-      const stop = () => {
-        observer.disconnect();
-        window.clearTimeout(pending);
-        window.clearTimeout(expiry);
-        window.removeEventListener("pointerdown", stop, true);
-        window.removeEventListener("keydown", onKeyDown, true);
-      };
-      const expiry = window.setTimeout(stop, WATCH_MS);
-      observer.observe(document.body, { childList: true, subtree: true });
-      window.addEventListener("pointerdown", stop, true);
-      window.addEventListener("keydown", onKeyDown, true);
-      stopRef.current = stop;
+      watchSelectors(targets.filter((s): s is string => Boolean(s)));
     },
-    [],
+    [watchSelectors],
   );
 
   return { watch };

@@ -43,7 +43,8 @@ export type RouletteApi = {
   spinning: boolean;
   availableCount: number;
   spin(): void;
-  reset(): void;
+  /** `onDone` só quando o banco aceita o reinício. */
+  reset(onDone?: () => void): void;
   unmark(email: string): void;
   skip(email: string): void;
   unskip(email: string): void;
@@ -289,10 +290,13 @@ export function useRoulette(
     );
   }, [available, finish, project, qc, spinMutation, stateQ.data, stopTimer]);
 
-  const reset = useCallback(() => {
-    if (spinning) return;
-    resetMutation.mutate();
-  }, [resetMutation, spinning]);
+  const reset = useCallback(
+    (onDone?: () => void) => {
+      if (spinning) return;
+      resetMutation.mutate(undefined, { onSuccess: () => onDone?.() });
+    },
+    [resetMutation, spinning],
+  );
 
   const unmark = useCallback(
     (email: string) => {
