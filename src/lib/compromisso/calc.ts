@@ -6,6 +6,25 @@
  */
 import type { IssueResponse } from "./types";
 
+// ── Rejeitadas ────────────────────────────────────────────────────────────────
+const REJECTED_STATUSES = new Set([
+  "rejeitada",
+  "rejeitado",
+  "rejected",
+  "cancelada",
+  "cancelado",
+  "cancelled",
+  "canceled",
+  "won't do",
+  "wont do",
+  "descartada",
+  "descartado",
+]);
+
+export function isRejected(status: string): boolean {
+  return REJECTED_STATUSES.has(status.trim().toLowerCase());
+}
+
 // ── Compromisso da sprint ─────────────────────────────────────────────────────
 // "Compromisso" é a label genérica COMPROMISSO — sem escopo de sprint no nome
 // (o Jira grava, via changelog, o instante em que ela foi declarada). A issue
@@ -125,6 +144,11 @@ function versionedCommitmentLabel(sprintData?: SprintDataLike | null): string | 
   return normLabel(`${COMMIT_LABEL}-${v.join(".")}`);
 }
 
+// Rótulo que o time precisa aplicar no Jira, na grafia mostrada na tela.
+export function commitmentLabelFor(sprintData?: SprintDataLike | null): string {
+  return (versionedCommitmentLabel(sprintData) ?? COMMIT_LABEL).toUpperCase();
+}
+
 export function makeIsCommitmentIssueForSprint(sprintData?: SprintDataLike | null) {
   const override = sprintData ? SPRINT_COMMITMENT_OVERRIDES[sprintData.id] : undefined;
   if (override) {
@@ -139,7 +163,8 @@ export function makeIsCommitmentIssueForSprint(sprintData?: SprintDataLike | nul
 // Lista única das issues de compromisso da sprint — fonte do burndown e dos
 // cards da aba. Sem duplicatas por chave. Nas sprints com label por versão, se
 // pai e filhas são compromisso na mesma sprint, contam só as filhas (o SP do
-// pai é rollup delas). Sprints anteriores mantêm a lógica de antes, intacta.
+// pai é rollup delas). Nas anteriores, pai e filhas continuam na lista; quem evita
+// contar o SP duas vezes é `getCountedCommitment`.
 export function getCommitmentIssues(
   sprintData: SprintDataLike | null | undefined,
   issues: IssueResponse[],
@@ -156,6 +181,35 @@ export function getCommitmentIssues(
     commitment.filter((i) => i.parent && seen.has(i.parent)).map((i) => i.parent as string),
   );
   return commitment.filter((i) => !parentsInCommitment.has(i.key));
+}
+
+// Compromisso pronto para a tela: destaque, cards e burndown somam o `sp` desta
+// lista, sem recalcular, para os três números baterem. Cada SP conta uma vez:
+// do `sp` do pai sai o das filhas que já estão no compromisso e o das
+// rejeitadas ocultas.
+export function getCountedCommitment(
+  sprintData: SprintDataLike | null | undefined,
+  issues: IssueResponse[],
+  showRejected: boolean,
+): IssueResponse[] {
+  const commitment = getCommitmentIssues(sprintData, issues);
+  const committed = new Set(commitment.map((i) => i.key));
+  const isHidden = (i: IssueResponse) => !showRejected && isRejected(i.status);
+  const sumSP = (list: IssueResponse[]) => list.reduce((s, i) => s + (i.sp ?? 0), 0);
+
+  return commitment
+    .filter((i) => !isHidden(i))
+    .map((item) => {
+      if (item.isSubtask || item.sp == null) return item;
+      const children = issues.filter((c) => c.parent === item.key && (c.isSubtask || c.sp != null));
+      // Fora do compromisso, a rejeitada só é descontada se o SP do pai cobre
+      // o de todas as filhas: é o sinal de que o rollup a inclui.
+      const rolledUp = item.sp >= sumSP(children);
+      const discount = sumSP(
+        children.filter((c) => committed.has(c.key) || (isHidden(c) && rolledUp)),
+      );
+      return discount ? { ...item, sp: Math.max(0, item.sp - discount) } : item;
+    });
 }
 
 // ── Cabeçalhos / rollup de SP ──────────────────────────────────────────────────

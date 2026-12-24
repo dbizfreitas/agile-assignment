@@ -56,7 +56,7 @@ export const ACTION_LABELS: Record<AuditEntry["action"], string> = {
   revoke: "Revogação",
   bootstrap: "Bootstrap",
   cancel: "Convite cancelado",
-  route_grant: "Rota concedida",
-  route_revoke: "Rota revogada",
+  route_grant: "Guia concedida",
+  route_revoke: "Guia revogada",
   delete: "Exclusão",
 };

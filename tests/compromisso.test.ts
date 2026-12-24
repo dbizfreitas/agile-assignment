@@ -1,0 +1,287 @@
+import { describe, expect, test } from "bun:test";
+import { computeBurndownData } from "@/lib/compromisso/burndown";
+import {
+  commitmentLabelFor,
+  computeContabilizados,
+  computeSPSummaryData,
+  getCountedCommitment,
+  isRejected,
+} from "@/lib/compromisso/calc";
+import { computeStatusChartData } from "@/lib/compromisso/charts-data";
+import { statusTone } from "@/lib/compromisso/status-tone";
+import { computeCommitmentSummary, splitDone, sprintProgress } from "@/lib/compromisso/summary";
+import type { IssueResponse } from "@/lib/compromisso/types";
+
+const issue = (key: string, over: Partial<IssueResponse> = {}): IssueResponse => ({
+  key,
+  url: `https://jira/${key}`,
+  summary: key,
+  type: "Tarefa",
+  isSubtask: false,
+  status: "To Do",
+  statusCategory: "new",
+  assignee: "Ana",
+  categories: ["COMPROMISSO-26.10.1"],
+  chamados: [],
+  sp: null,
+  days_in_status: null,
+  reviewer: null,
+  ...over,
+});
+
+const done = (key: string, sp: number | null, over: Partial<IssueResponse> = {}) =>
+  issue(key, {
+    sp,
+    status: "Done",
+    statusCategory: "done",
+    doneAt: "2026-10-03T12:00:00Z",
+    ...over,
+  });
+
+const sprint = {
+  id: 1,
+  name: "PDC-26.10.1",
+  state: "active",
+  startDate: "2026-10-01T00:00:00Z",
+  endDate: "2026-10-11T00:00:00Z",
+};
+const MID = new Date("2026-10-06T00:00:00Z").getTime();
+
+describe("isRejected", () => {
+  test("ignora caixa e espaços nas pontas", () => {
+    expect(isRejected(" rejeitada ")).toBe(true);
+    expect(isRejected("Canceled")).toBe(true);
+    expect(isRejected("WON'T DO")).toBe(true);
+    expect(isRejected("Done")).toBe(false);
+  });
+});
+
+describe("statusTone", () => {
+  test("precedência rejeitado, teste, categoria", () => {
+    expect(statusTone("READY FOR TEST", "done")).toBe("teste");
+    expect(statusTone("QA Approved", "done")).toBe("teste");
+    expect(statusTone("Done", "done")).toBe("concluido");
+    expect(statusTone("Rejeitada", "done")).toBe("rejeitado");
+    expect(statusTone("In Progress", "indeterminate")).toBe("andamento");
+    expect(statusTone("To Do", "new")).toBe("aberto");
+  });
+});
+
+describe("commitmentLabelFor", () => {
+  test("por versão a partir da 26.4.1", () => {
+    expect(commitmentLabelFor(sprint)).toBe("COMPROMISSO-26.10.1");
+    expect(commitmentLabelFor({ ...sprint, name: "PDC-26.3.9" })).toBe("COMPROMISSO");
+    expect(commitmentLabelFor(null)).toBe("COMPROMISSO");
+  });
+});
+
+describe("sprintProgress", () => {
+  test("percentual e dias restantes a partir de now", () => {
+    expect(sprintProgress(sprint, MID)).toEqual({ pct: 50, remainingDays: 5 });
+  });
+  test("sem datas", () => {
+    expect(sprintProgress({ state: "active" }, MID)).toBeNull();
+  });
+});
+
+describe("computeCommitmentSummary", () => {
+  test("pct por SP", () => {
+    const s = computeCommitmentSummary([done("A", 3), issue("B", { sp: 9 })], sprint, MID);
+    expect(s).toMatchObject({ pct: 25, doneSP: 3, totalSP: 12, doneItems: 1, totalItems: 2 });
+  });
+
+  test("pct por itens quando não há SP", () => {
+    const s = computeCommitmentSummary(
+      [done("A", null), issue("B"), issue("C"), issue("D")],
+      sprint,
+      MID,
+    );
+    expect(s.pct).toBe(25);
+  });
+
+  test("limites do risco com 50% do tempo", () => {
+    const risk = (feito: number) =>
+      computeCommitmentSummary([done("A", feito), issue("B", { sp: 100 - feito })], sprint, MID)
+        .risk;
+    expect(risk(40)).toBe("no-ritmo");
+    expect(risk(39)).toBe("atencao");
+    expect(risk(25)).toBe("atencao");
+    expect(risk(24)).toBe("atrasado");
+    expect(computeCommitmentSummary([done("A", 5)], sprint, MID).risk).toBe("concluido");
+  });
+
+  test("quase tudo feito não arredonda para concluído", () => {
+    const s = computeCommitmentSummary([done("A", 199), issue("B", { sp: 1 })], sprint, MID);
+    expect(s.pct).toBe(99);
+  });
+
+  test("100% do SP com item aberto não é concluído", () => {
+    const bug = (key: string) => issue(key, { type: "Bug" });
+    const open = [done("A", 5), bug("B"), bug("C")];
+    const s = computeCommitmentSummary(open, sprint, MID);
+    expect([s.pct, s.doneItems, s.totalItems, s.risk]).toEqual([100, 1, 3, "no-ritmo"]);
+    const all = [done("A", 5), done("B", null), done("C", null)];
+    expect(computeCommitmentSummary(all, sprint, MID).risk).toBe("concluido");
+  });
+
+  test("sprint encerrada ou sem datas não tem risco", () => {
+    expect(
+      computeCommitmentSummary([done("A", 3)], { ...sprint, state: "closed" }, MID).risk,
+    ).toBeNull();
+    expect(computeCommitmentSummary([done("A", 3)], { state: "active" }, MID).risk).toBeNull();
+  });
+});
+
+describe("rejeitadas e compromisso", () => {
+  const story = issue("H", { type: "História", sp: 8, categories: [] });
+  const rejectedSub = (key: string, sp: number, categories: string[] = []) =>
+    issue(key, {
+      isSubtask: true,
+      parent: "H",
+      status: "Rejeitada",
+      statusCategory: "done",
+      sp,
+      categories,
+    });
+
+  test("história com todas as filhas rejeitadas segue cabeçalho", () => {
+    const all = [story, rejectedSub("S1", 8)];
+    expect(computeContabilizados([story], all)).toBe(0);
+  });
+
+  test("história do compromisso com todas as filhas rejeitadas não soma SP", () => {
+    const committed = { ...story, categories: ["COMPROMISSO-26.10.1"] };
+    const c = getCountedCommitment(sprint, [committed, rejectedSub("S1", 8)], false);
+    expect(c.map((i) => [i.key, i.sp])).toEqual([["H", 0]]);
+  });
+
+  test("filha rejeitada sai do SP do pai, e volta quando mostrada", () => {
+    const all = [
+      { ...story, categories: ["COMPROMISSO-26.10.1"] },
+      rejectedSub("S1", 5),
+      issue("S2", { isSubtask: true, parent: "H", sp: 3, categories: [] }),
+    ];
+    expect(getCountedCommitment(sprint, all, false)[0]!.sp).toBe(3);
+    expect(getCountedCommitment(sprint, all, true)[0]!.sp).toBe(8);
+  });
+
+  test("rejeitadas saem do compromisso por padrão", () => {
+    const all = [issue("A", { sp: 2 }), issue("B", { sp: 5, status: "Cancelado" })];
+    expect(getCountedCommitment(sprint, all, false).map((i) => i.key)).toEqual(["A"]);
+    expect(getCountedCommitment(sprint, all, true).map((i) => i.key)).toEqual(["A", "B"]);
+  });
+
+  test("pai e filha no compromisso de sprint antiga não duplicam SP", () => {
+    const legacy = { ...sprint, name: "PDC-26.3.1" };
+    const label = { categories: ["COMPROMISSO"], commitmentAt: "2026-10-01T00:00:00Z" };
+    const all = [
+      issue("H", { type: "História", sp: 3, ...label }),
+      issue("S", { isSubtask: true, parent: "H", sp: 3, ...label }),
+    ];
+    const c = getCountedCommitment(legacy, all, false);
+    expect(c.reduce((s, i) => s + (i.sp ?? 0), 0)).toBe(3);
+  });
+});
+
+describe("burndown", () => {
+  test("usa o compromisso pronto e fecha igual ao destaque em sprint ativa vencida", () => {
+    const commitment = [done("A", 3, { doneAt: "2026-10-20T12:00:00Z" }), issue("B", { sp: 2 })];
+    const data = computeBurndownData(sprint, commitment)!;
+    expect(data.totalSP).toBe(5);
+    expect(data.points.at(-1)!.actual).toBe(2);
+    expect(computeCommitmentSummary(commitment, sprint, MID).doneSP).toBe(3);
+  });
+
+  test("sem itens ou sem data de início", () => {
+    expect(computeBurndownData(sprint, [])).toBeNull();
+    expect(computeBurndownData({ ...sprint, startDate: undefined }, [issue("A")])).toBeNull();
+  });
+});
+
+describe("computeStatusChartData", () => {
+  test("do maior para o menor", () => {
+    const data = computeStatusChartData([
+      issue("A", { status: "X" }),
+      issue("B", { status: "Y" }),
+      issue("C", { status: "Y" }),
+    ]);
+    expect(data.map((d) => d.status)).toEqual(["Y", "X"]);
+  });
+});
+
+const marked = { categories: ["COMPROMISSO-26.10.1"] };
+const sub = (key: string, sp: number | null, over: Partial<IssueResponse> = {}) =>
+  issue(key, { isSubtask: true, parent: "H", sp, categories: [], ...over });
+const rejected = { status: "Rejeitada", statusCategory: "done" };
+const story8 = (sp: number, over: Partial<IssueResponse> = {}) =>
+  issue("H", { type: "História", sp, ...marked, ...over });
+const values = (all: IssueResponse[], show: boolean, s = sprint) =>
+  getCountedCommitment(s, all, show).map((i) => [i.key, i.sp]);
+
+describe("SP do pai no compromisso: cada SP uma vez, nenhum some", () => {
+  test("sprint antiga: desconta só a filha marcada", () => {
+    const label = { categories: ["COMPROMISSO"], commitmentAt: "2026-10-01T00:00:00Z" };
+    const all = [story8(8, label), sub("S1", 3, label), sub("S2", 5)];
+    expect(values(all, false, { ...sprint, name: "PDC-26.3.1" })).toEqual([
+      ["H", 5],
+      ["S1", 3],
+    ]);
+  });
+
+  test("única subtarefa sem SP rejeitada não desconta", () => {
+    expect(values([story8(8), sub("S1", null, rejected)], false)).toEqual([["H", 8]]);
+  });
+
+  test("épico 40 com única filha 5 rejeitada", () => {
+    const all = [
+      story8(40, { type: "Epic" }),
+      issue("F", { parent: "H", sp: 5, categories: [], ...rejected }),
+    ];
+    expect(values(all, false)).toEqual([["H", 35]]);
+    expect(values(all, true)).toEqual([["H", 40]]);
+  });
+
+  test("H 5 com única filha 5 rejeitada", () => {
+    expect(values([story8(5), sub("S1", 5, rejected)], false)).toEqual([["H", 0]]);
+  });
+
+  test("pai menor que a soma das filhas não inclui a rejeitada", () => {
+    expect(values([story8(3), sub("S1", 5, rejected), sub("S2", 3)], false)).toEqual([["H", 3]]);
+  });
+
+  test("pai igual à soma desconta a rejeitada só quando oculta", () => {
+    const all = [story8(8), sub("S1", 5, rejected), sub("S2", 3)];
+    expect(values(all, false)).toEqual([["H", 3]]);
+    expect(values(all, true)).toEqual([["H", 8]]);
+  });
+});
+
+describe("splitDone", () => {
+  const split = (all: IssueResponse[]) => {
+    const vis = all.filter((i) => i.statusCategory === "done");
+    const r = splitDone(vis, all, getCountedCommitment(sprint, all, false));
+    const sum = (list: IssueResponse[]) => list.reduce((s, i) => s + (i.sp ?? 0), 0);
+    return {
+      attended: sum(r.attended),
+      extra: sum(r.extra),
+      detail: computeSPSummaryData(vis, all).totalSP,
+    };
+  };
+
+  test("pai marcado aberto: a filha concluída é extra", () => {
+    const all = [story8(8), sub("S1", 5, { statusCategory: "done" }), sub("S2", 3)];
+    expect(split(all)).toEqual({ attended: 0, extra: 5, detail: 5 });
+  });
+
+  test("pai atendido leva o SP das filhas", () => {
+    const d = { status: "Done", statusCategory: "done" };
+    const all = [story8(8, d), sub("S1", 5, d), sub("S2", 3, d)];
+    expect(split(all)).toEqual({ attended: 8, extra: 0, detail: 8 });
+  });
+
+  test("sem compromisso, extras batem com o detalhamento", () => {
+    const d = { status: "Done", statusCategory: "done", categories: [] };
+    const all = [story8(8, d), sub("S1", 5, d), sub("S2", 3, d), issue("T", { sp: 2, ...d })];
+    expect(split(all)).toEqual({ attended: 0, extra: 10, detail: 10 });
+  });
+});

@@ -6,7 +6,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { generateInviteLink } from "@/integrations/supabase/admin-fns";
 import { adminErrorMessage } from "@/lib/admin-errors";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, type AppRole } from "@/lib/admin";
-import { TABS, type AppRoute } from "@/components/shell/tabs";
+import type { AppRoute } from "@/components/shell/tabs";
+import { ErrorText } from "@/components/ErrorText";
+import { RouteChips } from "./RouteChips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,7 +27,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 const DEFAULT_ROUTES: AppRoute[] = ["alocacoes"];
 
@@ -109,7 +110,8 @@ export function InviteDialog() {
         <DialogHeader>
           <DialogTitle>Convidar pessoa</DialogTitle>
           <DialogDescription>
-            O convite gera um link válido por 7 dias. Copie e envie pelo Teams.
+            O convite vale por 7 dias. O link pode expirar antes, em geral em 24 horas: nesse caso,
+            gere outro em Novo link, na lista de usuários.
           </DialogDescription>
         </DialogHeader>
 
@@ -118,7 +120,13 @@ export function InviteDialog() {
             <Label htmlFor="invite-link">Link de convite</Label>
             <div className="flex gap-2">
               <Input id="invite-link" readOnly value={link} className="font-mono text-xs" />
-              <Button type="button" variant="secondary" onClick={copy}>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-label="Copiar link de convite"
+                title="Copiar link de convite"
+                onClick={copy}
+              >
                 <Copy className="size-4" />
               </Button>
             </div>
@@ -166,25 +174,17 @@ export function InviteDialog() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Rotas liberadas</Label>
-              <ToggleGroup
-                type="multiple"
-                value={routes}
-                onValueChange={(next) => setRoutes(next as AppRoute[])}
-              >
-                {TABS.map((tab) => (
-                  <ToggleGroupItem
-                    key={tab.id}
-                    value={tab.id}
-                    title={tab.label}
-                    aria-label={tab.label}
-                  >
-                    <tab.icon className="size-4" />
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
+              <Label>Guias liberadas</Label>
+              <RouteChips label="Guias liberadas" value={routes} onChange={setRoutes} />
+              {routes.length === 0 ? (
+                <ErrorText className="text-xs">Escolha ao menos uma guia.</ErrorText>
+              ) : null}
             </div>
-            <Button type="submit" className="w-full" disabled={invite.isPending}>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={invite.isPending || routes.length === 0}
+            >
               {invite.isPending ? "Gerando convite..." : "Gerar link de convite"}
             </Button>
           </form>

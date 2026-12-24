@@ -1,4 +1,15 @@
 import { RotateCcw, Shuffle } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
@@ -6,7 +17,13 @@ import { useShell } from "@/components/shell/shell-context";
 import { useRoulette } from "@/hooks/use-roulette";
 import { useRetroParticipants } from "@/hooks/use-retro-participants";
 import { useRetroPhotos } from "@/hooks/use-retro-photos";
-import { avatarColor, getInitials, shortName } from "@/lib/retrospectivas/participants";
+import {
+  avatarColor,
+  displayNames,
+  getInitials,
+  resetDescription,
+  shortName,
+} from "@/lib/retrospectivas/participants";
 import { ParticipantCard } from "./ParticipantCard";
 
 export function RouletteView() {
@@ -23,6 +40,8 @@ export function RouletteView() {
     skippedCount > 0
       ? `${drawnCount} / ${participants.length} sorteados · ${skippedCount} ausente${plural}`
       : `${drawnCount} / ${participants.length} sorteados`;
+
+  const names = displayNames(participants);
 
   // O card do vencedor vive aqui: são ~15 linhas de JSX que não se repetem em
   // lugar nenhum — extrair componente só espalharia props.
@@ -48,30 +67,67 @@ export function RouletteView() {
           </p>
         ) : (
           <>
-            {/* Contador é texto real, já legível por leitor de tela. Estava no
-            cabeçalho do painel; desce para cá, acima do Card. */}
-            <p className="text-[11px] text-muted-foreground">{counter}</p>
+            {/* Contador é texto real, já legível por leitor de tela. "Reiniciar"
+            fica na mesma linha, longe do "Sortear". */}
+            <div className="flex min-h-8 items-center justify-between gap-3">
+              <p className="text-base text-muted-foreground">{counter}</p>
+
+              {drawnCount > 0 || skippedCount > 0 ? (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="ghost" size="sm" disabled={roulette.spinning}>
+                      <RotateCcw className="size-4" /> Reiniciar
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Reiniciar o sorteio?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        {resetDescription(drawnCount, skippedCount)}
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={roulette.reset}
+                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                      >
+                        Reiniciar
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              ) : null}
+            </div>
 
             <Card className="flex flex-col items-center gap-4 p-6">
               {/* A região aria-live existe desde o primeiro render, mesmo vazia: é o
-              que faz o leitor de tela anunciar o vencedor quando ele aparece. */}
-              <div aria-live="polite" className="flex min-h-[7rem] items-center justify-center">
-                {winner ? (
+              que faz o leitor de tela anunciar o vencedor quando ele aparece. A
+              altura mínima cabe o nome em duas linhas, para nada saltar. */}
+              <div
+                aria-live="polite"
+                className="flex min-h-[18rem] w-full items-center justify-center"
+              >
+                {roulette.spinning ? (
+                  <p className="text-2xl text-muted-foreground">Sorteando…</p>
+                ) : winner ? (
                   <div
                     key={winner.email}
-                    className="flex animate-in flex-col items-center gap-1 duration-300 zoom-in-95"
+                    className="flex max-w-full flex-col items-center gap-2 motion-safe:animate-in motion-safe:duration-500 motion-safe:zoom-in-50"
                   >
-                    <Avatar className="size-16 ring-2 ring-primary">
+                    <Avatar className="size-32 ring-2 ring-primary">
                       <AvatarImage src={photos[winner.email]} alt="" />
                       <AvatarFallback
                         style={{ backgroundColor: avatarColor(winner, winnerIndex) }}
-                        className="text-lg font-semibold text-white"
+                        className="text-4xl font-semibold text-white"
                       >
                         {getInitials(winner.name)}
                       </AvatarFallback>
                     </Avatar>
-                    <p className="text-base font-semibold">{shortName(winner.name)}</p>
-                    <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    <p className="max-w-full break-words text-center text-5xl font-bold leading-tight">
+                      {shortName(winner.name)}
+                    </p>
+                    <p className="text-base uppercase tracking-wider text-muted-foreground">
                       sorteado!
                     </p>
                   </div>
@@ -86,19 +142,8 @@ export function RouletteView() {
                 onClick={roulette.spin}
                 disabled={roulette.spinning || roulette.availableCount === 0}
               >
-                <Shuffle className="size-5" /> Sortear
+                <Shuffle className="size-5" /> {roulette.spinning ? "Sorteando…" : "Sortear"}
               </Button>
-
-              {drawnCount > 0 || skippedCount > 0 ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={roulette.reset}
-                  disabled={roulette.spinning}
-                >
-                  <RotateCcw className="size-4" /> Reiniciar
-                </Button>
-              ) : null}
             </Card>
 
             <div className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-3">
@@ -106,11 +151,13 @@ export function RouletteView() {
                 <ParticipantCard
                   key={p.email}
                   participant={p}
+                  displayName={names.get(p.email) ?? p.name}
                   index={index}
                   photoUrl={photos[p.email]}
                   drawn={roulette.drawn.has(p.email)}
                   skipped={roulette.skipped.has(p.email)}
                   highlighted={roulette.highlight === p.email}
+                  winner={roulette.lastWinner === p.email}
                   disabled={roulette.spinning}
                   onUnmark={() => roulette.unmark(p.email)}
                   onSkip={() => roulette.skip(p.email)}

@@ -53,7 +53,7 @@ export async function fetchPlatformUsers(): Promise<PlatformUser[]> {
     .select("user_id, route");
   if (routesError) {
     console.error("[admin] leitura de user_route_access falhou:", routesError);
-    throw new Error("Não foi possível carregar as rotas dos usuários");
+    throw new Error("Não foi possível carregar as guias dos usuários");
   }
 
   const roleByUser = new Map<string, AppRole>(roles.map((r) => [r.user_id, r.role as AppRole]));

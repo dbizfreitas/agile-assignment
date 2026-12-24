@@ -5,6 +5,9 @@ import { Button } from "@/components/ui/button";
 import { CategoriesDialog } from "@/components/CategoriesDialog";
 import { LoadError } from "@/components/LoadError";
 import { GanttView } from "@/components/gantt/GanttView";
+import { TicketSummary } from "@/components/TicketLinks";
+import { TIPO_ICON } from "@/components/gantt/category";
+import { cellLoad, headerLoad, loadLabel } from "@/lib/cell-load";
 import { sprintQuarterYear } from "@/lib/gantt";
 import { Input } from "@/components/ui/input";
 import {
@@ -19,7 +22,6 @@ import {
   CalendarPlus,
   CloudOff,
   Copy,
-  ExternalLink,
   Eye,
   EyeOff,
   Loader2,
@@ -67,7 +69,6 @@ import type { BoardSearch } from "@/lib/board-search";
 import type { JiraProjectKey } from "@/lib/projects";
 import { todayIso } from "@/lib/relatorio/search";
 import { boardErrorMessage } from "@/lib/board-errors";
-import { ticketUrlProblem } from "@/lib/tickets";
 import {
   useAllocationsQuery,
   useCategoriesQuery,
@@ -86,6 +87,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useReorderDevs } from "@/hooks/use-reorder-devs";
 import { useReorderAllocations } from "@/hooks/use-reorder-allocations";
+import { isFocusGivenBack, useReturnFocus } from "@/hooks/use-return-focus";
 import { useAllocationChanges } from "@/hooks/use-allocation-changes";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -99,9 +101,9 @@ import { TeamsDialog } from "./TeamsDialog";
 const DEFAULT_YEAR = "padrao";
 
 // Larguras mínimas das colunas (issue #48). Abaixo disso a grade rola na
-// horizontal, em vez de espremer os cards até ficarem ilegíveis. 144px
+// horizontal, em vez de espremer os cards até ficarem ilegíveis. 160px
 // garante o período da sprint em uma linha (#94).
-const SPRINT_COL_MIN_PX = 144;
+const SPRINT_COL_MIN_PX = 160;
 const DEV_COL_MIN_PX = 152;
 // Pessoa oculta (#124) vira uma faixa estreita, não some: a faixa avisa que há
 // uma coluna ali e é o clique para exibi-la de volta.
@@ -116,6 +118,12 @@ const DEV_COLUMN_MIME = "text/dev-column";
 // de propósito: semana vazia deve ocupar pouco espaço, e as faixas com card
 // crescem pelo conteúdo.
 const WEEK_BAND_MIN_PX = 30;
+
+/** Quanto o card recém-movido no Quadro fica destacado (#132). */
+const MOVED_HIGHLIGHT_MS = 2000;
+
+// O que fecha com um clique fora: esse clique não pode virar "nova demanda".
+const OPEN_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
 type CardDnd = {
   /** Lado do indicador de soltar neste card, ou `null` se ele não é o alvo. */
@@ -267,35 +275,6 @@ export function BoardGrid({
   const allocations = useMemo(() => allocQ.data ?? [], [allocQ.data]);
   const categories = useMemo(() => categoriesQ.data ?? [], [categoriesQ.data]);
 
-  // O projeto do cartão é recalculado pelo trigger a cada movimento, e
-  // allocations_sprint_project_fkey valida o destino. As semanas vêm cortadas
-  // para a sprint de destino (#91): a final além da última vira a última, e sem
-  // a inicial o card fica sem semana.
-  const move = useMutation({
-    mutationFn: async (v: {
-      id: string;
-      sprint_id: string;
-      dev_id: string;
-      week_start: number | null;
-      week_end: number | null;
-    }) => {
-      const { error } = await supabase
-        .from("allocations")
-        .update({
-          sprint_id: v.sprint_id,
-          dev_id: v.dev_id,
-          week_start: v.week_start,
-          week_end: v.week_end,
-        })
-        .eq("id", v.id);
-      if (error) throw error;
-    },
-    // Invalida pelo PREFIXO, sem o projeto: derruba o cache do projeto atual e
-    // o dos outros que estiverem em cache, que é o comportamento desejado.
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["board", "allocations"] }),
-    onError: (e: Error) => toast.error(boardErrorMessage(e)),
-  });
-
   // Motivo de bloqueio da replicação, ou `null` se pode replicar. Compartilhado
   // pelos dois gatilhos (ícone de hover e botão do diálogo) — nenhum dos dois
   // reimplementa esta checagem. Usa `sprints` (lista completa, sem filtro de
@@ -384,10 +363,16 @@ export function BoardGrid({
     }
   };
 
+  const returnFocus = useReturnFocus();
   const reorderDevs = useReorderDevs(project);
   const reorderAllocations = useReorderAllocations(project);
   // Aqui e não no GanttView, que sai da tela num ano sem sprint.
   const history = useAllocationChanges(project);
+
+  // O destino vai junto para o anel sumir se o card sair de lá (desfazer, falha).
+  const [moved, setMoved] = useState<Pick<Allocation, "id" | "sprint_id" | "dev_id"> | null>(null);
+  const movedTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(movedTimer.current), []);
 
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
   const teamPosition = useMemo(() => new Map(teams.map((t, i) => [t.id, i])), [teams]);
@@ -407,6 +392,7 @@ export function BoardGrid({
   const hidden = (d: Dev) => isDevHidden(d, visibility.vis);
   const visibleDevs = devs.filter((d) => !hidden(d));
   const hiddenDevs = devs.filter(hidden);
+  const headerSprint = currentSprint(sprints, today);
 
   const term = normalizeSearchText(search);
   const matches = (a: Allocation) => {
@@ -516,6 +502,34 @@ export function BoardGrid({
     },
   };
 
+  // Mover entre células passa pela mesma pilha de Desfazer do Gantt (#132). As
+  // semanas vêm cortadas para a sprint de destino (#91).
+  const moveCard = (id: string, sprint: Sprint, devId: string) => {
+    const allocation = allocations.find((a) => a.id === id);
+    if (!allocation) return;
+    const { sprint_id, dev_id, week_start, week_end } = allocation;
+    // Soltar na própria célula não move nada (#91).
+    if (sprint_id === sprint.id && dev_id === devId) return;
+    // `apply` ignoraria o gesto em silêncio com outra gravação em andamento.
+    if (history.isPending) {
+      toast.error("Aguarde a gravação anterior terminar.");
+      return;
+    }
+    const to = { sprint_id: sprint.id, dev_id: devId, ...clampWeeksToSprint(allocation, sprint) };
+    window.clearTimeout(movedTimer.current);
+    setMoved({ id, sprint_id: sprint.id, dev_id: devId });
+    movedTimer.current = window.setTimeout(() => setMoved(null), MOVED_HIGHLIGHT_MS);
+    const dev = devs.find((d) => d.id === devId);
+    void history.apply(
+      {
+        updates: [{ id, from: { sprint_id, dev_id, week_start, week_end }, to }],
+        inserts: [],
+        deletes: [],
+      },
+      `Movida para ${sprint.code} · ${dev?.name}.`,
+    );
+  };
+
   // Ao abrir o Quadro, uma vez só: rola até a sprint atual, logo abaixo do
   // cabeçalho fixo (#127), como o Gantt.
   const boardRef = useRef<HTMLDivElement>(null);
@@ -570,6 +584,7 @@ export function BoardGrid({
                   key={v}
                   type="button"
                   aria-pressed={view === v}
+                  data-focus-fallback={view === v || undefined}
                   onClick={() => onFiltersChange({ visao: v === "quadro" ? v : undefined })}
                   className={`h-full rounded px-3 text-sm font-medium ${
                     view === v ? "bg-primary text-primary-foreground" : "hover:bg-secondary"
@@ -673,7 +688,7 @@ export function BoardGrid({
                       />
                       {t.name}
                       {partial > 0 ? (
-                        <span className="text-[11px] font-normal text-muted-foreground">
+                        <span className="text-xs font-normal text-muted-foreground">
                           · {partial}
                         </span>
                       ) : null}
@@ -713,7 +728,7 @@ export function BoardGrid({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-4 py-2">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Tipo
             </span>
             <FilterChip
@@ -728,14 +743,14 @@ export function BoardGrid({
                 active={tipoFilter === t.value}
                 onClick={() => onFiltersChange({ tipo: t.value })}
               >
-                <span className={`size-2 rounded-full ${t.dot}`} />
+                <TipoIcon tipo={t.value} />
                 {t.label}
               </FilterChip>
             ))}
 
             <span className="mx-1 h-4 w-px bg-border" />
 
-            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Status
             </span>
             <FilterChip
@@ -875,13 +890,16 @@ export function BoardGrid({
               >
                 <div
                   data-board-corner
-                  className="board-sticky-col sticky left-0 top-0 z-40 border-b border-r border-grid-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+                  className="board-sticky-col sticky left-0 top-0 z-40 border-b border-r border-grid-line px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
                 >
                   Sprint
                 </div>
                 {devs.map((d, colIndex) => {
                   const team = teamById.get(d.team_id);
                   const availability = formatAvailability(d);
+                  const load = headerSprint
+                    ? headerLoad(byCell.get(`${headerSprint.id}:${d.id}`) ?? [], d, headerSprint)
+                    : null;
                   if (hidden(d)) {
                     // Faixa estreita no lugar do cabeçalho E das células da
                     // coluna: posicionamento explícito (+2 = coluna Sprint, 1-based)
@@ -908,7 +926,7 @@ export function BoardGrid({
                           className="flex w-full min-w-0 flex-col items-center gap-2 overflow-hidden bg-surface-2 py-2 hover:bg-secondary"
                         >
                           <EyeOff className="size-3.5 shrink-0 text-muted-foreground" />
-                          <span className="min-h-0 truncate text-[11px] text-muted-foreground [writing-mode:vertical-rl] rotate-180">
+                          <span className="min-h-0 truncate text-xs text-muted-foreground [writing-mode:vertical-rl] rotate-180">
                             {d.name}
                           </span>
                         </button>
@@ -975,6 +993,10 @@ export function BoardGrid({
                             if (changes.length > 0) reorderDevs.mutate({ changes });
                           }}
                           onDragEnd={clearColumnDrag}
+                          // A dica não abre com o foco devolvido por um diálogo.
+                          onFocus={(e) => {
+                            if (isFocusGivenBack(e.target)) e.preventDefault();
+                          }}
                           style={{ boxShadow: `inset 0 -3px 0 0 ${team?.color ?? "transparent"}` }}
                           className={`group sticky top-0 z-30 flex overflow-hidden border-b border-r border-grid-line bg-surface-2 last:border-r-0 hover:bg-secondary ${
                             canEdit ? "cursor-grab active:cursor-grabbing" : ""
@@ -993,27 +1015,35 @@ export function BoardGrid({
                               filho): `<button>` dentro de `<button>` é inválido. */}
                           <button
                             type="button"
+                            data-dev-focus={d.id}
                             onClick={() => {
                               if (!canEdit) return;
                               setDevDialog({ open: true, dev: d });
                             }}
-                            className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left"
+                            className="flex min-w-0 flex-1 flex-col px-3 py-2 text-left"
                           >
-                            <span
-                              className="flex size-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
-                              style={{ backgroundColor: team?.color ?? "#94a3b8" }}
-                            >
-                              {d.initials || d.name.slice(0, 2).toUpperCase()}
+                            <span className="flex w-full items-center gap-2">
+                              <span
+                                className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                                style={{ backgroundColor: team?.color ?? "#94a3b8" }}
+                              >
+                                {d.initials || d.name.slice(0, 2).toUpperCase()}
+                              </span>
+                              <span className="flex min-w-0 flex-col">
+                                <span className="truncate text-sm font-medium">{d.name}</span>
+                                {team ? (
+                                  <span className="truncate text-xs text-muted-foreground">
+                                    {team.name}
+                                  </span>
+                                ) : null}
+                              </span>
+                              <Pencil className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
                             </span>
-                            <span className="flex min-w-0 flex-col">
-                              <span className="truncate text-sm font-medium">{d.name}</span>
-                              {team ? (
-                                <span className="truncate text-[10px] text-muted-foreground">
-                                  {team.name}
-                                </span>
-                              ) : null}
-                            </span>
-                            <Pencil className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
+                            {headerSprint ? (
+                              <span className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                                {headerSprint.code}: {load}
+                              </span>
+                            ) : null}
                           </button>
                           {/* Ocultar a pessoa (#124): vale para leitor e editor. Não
                               inicia arraste de coluna nem abre o diálogo. */}
@@ -1025,7 +1055,7 @@ export function BoardGrid({
                               e.stopPropagation();
                               visibility.hideDev(d.id);
                             }}
-                            className="absolute right-7 top-1/2 -translate-y-1/2 rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-60"
+                            className="absolute right-7 top-4 rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-60"
                           >
                             <Eye className="size-3.5" />
                           </button>
@@ -1076,18 +1106,9 @@ export function BoardGrid({
                       requestReplicate(a);
                     }}
                     onDrop={(id, devId) => {
-                      if (!canEdit) return;
-                      const allocation = allocations.find((a) => a.id === id);
-                      if (!allocation) return;
-                      // Soltar na própria célula não move nada (#91).
-                      if (allocation.sprint_id === s.id && allocation.dev_id === devId) return;
-                      move.mutate({
-                        id,
-                        sprint_id: s.id,
-                        dev_id: devId,
-                        ...clampWeeksToSprint(allocation, s),
-                      });
+                      if (canEdit) moveCard(id, s, devId);
                     }}
+                    moved={moved}
                     replicatingIds={replicatingSet}
                   />
                 ))}
@@ -1103,7 +1124,11 @@ export function BoardGrid({
           draft={draft}
           sprint={sprints.find((s) => s.id === draft?.sprint_id) ?? null}
           project={project}
-          onOpenChange={(o) => !o && setDraft(null)}
+          onOpenChange={(o) => {
+            if (o) return;
+            if (draft) returnFocus.watch({ allocationId: draft.id ?? null, devId: draft.dev_id });
+            setDraft(null);
+          }}
           onReplicate={
             draft?.id
               ? () => {
@@ -1131,7 +1156,10 @@ export function BoardGrid({
           }
           devs={devsQ.data ?? []}
           project={project}
-          onOpenChange={(o) => setDevDialog({ open: o, dev: o ? devDialog.dev : null })}
+          onOpenChange={(o) => {
+            if (!o) returnFocus.watch({ allocationId: null, devId: devDialog.dev?.id ?? "" });
+            setDevDialog({ open: o, dev: o ? devDialog.dev : null });
+          }}
         />
         <SprintDialog
           // Versão viva: o estado do planejamento muda com o diálogo aberto.
@@ -1145,7 +1173,11 @@ export function BoardGrid({
               : 0
           }
           project={project}
-          onOpenChange={(o) => setSprintDialog({ open: o, sprint: o ? sprintDialog.sprint : null })}
+          onOpenChange={(o) => {
+            // Excluir a sprint tira o cabeçalho que a abriu; não há pessoa a focar.
+            if (!o) returnFocus.watch({ allocationId: null, devId: "" });
+            setSprintDialog({ open: o, sprint: o ? sprintDialog.sprint : null });
+          }}
         />
         <TeamsDialog open={teamsDialog} project={project} onOpenChange={setTeamsDialog} />
         <CategoriesDialog
@@ -1175,6 +1207,7 @@ function SprintRow({
   onEdit,
   onReplicate,
   onDrop,
+  moved,
   replicatingIds,
 }: {
   sprint: Sprint;
@@ -1194,12 +1227,15 @@ function SprintRow({
   onEdit: (a: Allocation) => void;
   onReplicate: (a: Allocation) => void;
   onDrop: (allocationId: string, devId: string) => void;
+  moved: Pick<Allocation, "id" | "sprint_id" | "dev_id"> | null;
   replicatingIds: ReadonlySet<string>;
 }) {
   // Com semanas, o botão da sprint e cada célula cobrem as W+1 linhas da grade
   // externa (#91); as células viram subgrid para que a mesma semana tenha a
   // mesma altura em todas as pessoas.
   const spanStyle = hasWeeked ? { gridRow: `span ${weekCount + 1}` } : undefined;
+  // Célula em que o botão do mouse desceu sem nada aberto por cima.
+  const pressedCell = useRef<string | null>(null);
   return (
     <>
       <button
@@ -1213,16 +1249,16 @@ function SprintRow({
       >
         <div className="flex items-start gap-2">
           {sprint.quarter ? (
-            <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+            <span className="rounded bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground">
               {sprint.quarter}
             </span>
           ) : null}
           <span className="min-w-0 break-words text-sm font-semibold">{sprint.code}</span>
           <Pencil className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
         </div>
-        {/* Com algarismos de largura fixa o período mede sempre ~113px e cabe
-            numa linha nos 144px da coluna (issue #94). */}
-        <p className="whitespace-nowrap text-[11px] leading-tight tabular-nums text-muted-foreground">
+        {/* Com algarismos de largura fixa o período mede sempre ~123px e cabe
+            numa linha nos 160px da coluna (issue #94). */}
+        <p className="whitespace-nowrap text-xs leading-tight tabular-nums text-muted-foreground">
           {formatRange(sprint.start_date, sprint.end_date)}
         </p>
       </button>
@@ -1235,6 +1271,8 @@ function SprintRow({
         // abrem no diálogo e podem ser arrastados PARA FORA — que é a ação
         // que corrige a inconsistência.
         const available = isDevAvailableInSprint(d, sprint);
+        const addable = canEdit && available;
+        const load = loadLabel(cellLoad(items, sprint));
 
         const renderChip = (a: Allocation, fill: boolean) => (
           <AllocationChip
@@ -1248,6 +1286,9 @@ function SprintRow({
             onEdit={() => onEdit(a)}
             onReplicate={() => onReplicate(a)}
             isReplicating={replicatingIds.has(a.id)}
+            highlighted={
+              moved?.id === a.id && moved.sprint_id === a.sprint_id && moved.dev_id === a.dev_id
+            }
           />
         );
 
@@ -1311,6 +1352,19 @@ function SprintRow({
         return (
           <div
             key={key}
+            onPointerDown={() => {
+              pressedCell.current = document.querySelector(OPEN_LAYER) ? null : key;
+            }}
+            onClick={(e) => {
+              const pressed = pressedCell.current === key;
+              pressedCell.current = null;
+              if (!addable || !pressed) return;
+              const target = e.target as Element;
+              // O evento do React borbulha também dos portais (cartão flutuante).
+              if (!e.currentTarget.contains(target)) return;
+              if (target.closest('a, button, [role="button"]')) return;
+              onAdd(d.id);
+            }}
             onDragOver={(e) => {
               // Só arraste de card acende a célula; o de coluna (#83) não.
               if (!e.dataTransfer.types.includes("text/allocation")) return;
@@ -1345,19 +1399,29 @@ function SprintRow({
             }
             className={`group/cell relative border-b border-r border-grid-line p-1.5 last:border-r-0 ${
               hasWeeked ? "" : "flex flex-col gap-1"
-            } ${
+            } ${load ? "pb-6" : ""} ${addable ? "cursor-pointer" : ""} ${
               available
                 ? ""
                 : "cursor-not-allowed bg-muted-foreground/40 bg-[repeating-linear-gradient(135deg,transparent_0_6px,color-mix(in_srgb,var(--muted-foreground)_12%,transparent)_6px_7px)]"
             } ${dragOver === key ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`}
           >
             {body}
+            {/* Absoluto para não ocupar faixa do subgrid; o `pb-6` abre o espaço. */}
+            {load ? (
+              <span
+                className={`pointer-events-none absolute bottom-1 right-1.5 text-xs tabular-nums ${
+                  available ? "text-muted-foreground" : "text-foreground"
+                }`}
+              >
+                {load}
+              </span>
+            ) : null}
             {/* :focus-visible em vez de focus-within: foco por clique (ex.: após replicar) não deve manter o botão visível */}
             {canEdit && available ? (
               <button
                 onClick={() => onAdd(d.id)}
                 aria-label={`Adicionar demanda para ${d.name} em ${sprint.code}`}
-                className="pointer-events-none absolute inset-x-1.5 top-full z-10 mt-0 flex items-center justify-center gap-1 rounded-md border border-dashed border-grid-line bg-surface/90 py-1 text-[11px] text-muted-foreground opacity-0 shadow-card backdrop-blur-sm transition-opacity hover:border-primary hover:text-primary focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/cell:pointer-events-auto group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:pointer-events-auto group-has-[:focus-visible]/cell:opacity-100"
+                className="pointer-events-none absolute inset-x-1.5 top-full z-10 mt-0 flex items-center justify-center gap-1 rounded-md border border-dashed border-grid-line bg-surface/90 py-1 text-xs text-muted-foreground opacity-0 shadow-card backdrop-blur-sm transition-opacity hover:border-primary hover:text-primary focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/cell:pointer-events-auto group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:pointer-events-auto group-has-[:focus-visible]/cell:opacity-100"
               >
                 <Plus className="size-3" /> demanda
               </button>
@@ -1366,63 +1430,6 @@ function SprintRow({
         );
       })}
     </>
-  );
-}
-
-/** Chave de um ticket: link (com ícone) quando há `url` válida, senão só o texto (link vazio ou inválido também cai no texto). */
-function TicketKey({
-  ticket,
-  stopPropagation,
-}: {
-  ticket: AllocationTicket;
-  stopPropagation?: boolean | undefined;
-}) {
-  if (!ticket.url?.trim() || ticketUrlProblem(ticket.url) !== null)
-    return <span className="font-mono">{ticket.key}</span>;
-  return (
-    <a
-      href={ticket.url}
-      target="_blank"
-      rel="noreferrer"
-      onClick={stopPropagation ? (e) => e.stopPropagation() : undefined}
-      className="inline-flex items-center gap-0.5 font-mono underline underline-offset-2"
-    >
-      {ticket.key}
-      <ExternalLink className="size-2.5" />
-    </a>
-  );
-}
-
-/**
- * Resumo dos tickets. Por padrão, 1º ticket + contador (`PIM-7862 +2`);
- * com `showAll`, lista todas as chaves (quebrando linha quando faltar espaço).
- */
-function TicketSummary({
-  tickets,
-  className,
-  stopPropagation,
-  showAll = false,
-}: {
-  tickets: AllocationTicket[];
-  className?: string;
-  stopPropagation?: boolean;
-  showAll?: boolean;
-}) {
-  if (tickets.length === 0) return null;
-  if (showAll) {
-    return (
-      <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 ${className ?? ""}`}>
-        {tickets.map((t) => (
-          <TicketKey key={t.key} ticket={t} stopPropagation={stopPropagation} />
-        ))}
-      </div>
-    );
-  }
-  return (
-    <span className={`inline-flex items-center gap-0.5 ${className ?? ""}`}>
-      <TicketKey ticket={tickets[0]!} stopPropagation={stopPropagation} />
-      {tickets.length > 1 ? <span className="font-mono">+{tickets.length - 1}</span> : null}
-    </span>
   );
 }
 
@@ -1436,6 +1443,7 @@ function AllocationChip({
   onEdit,
   onReplicate,
   isReplicating,
+  highlighted,
 }: {
   allocation: Allocation;
   dimmed: boolean;
@@ -1448,6 +1456,8 @@ function AllocationChip({
   onEdit: () => void;
   onReplicate: () => void;
   isReplicating: boolean;
+  /** Acabou de ser movido (#132). */
+  highlighted: boolean;
 }) {
   const chipClass = chipClassFor(allocation);
   const washClass = washClassFor(allocation);
@@ -1471,12 +1481,19 @@ function AllocationChip({
           onDragLeave={(e) => dnd.leave(e, allocation)}
           onDrop={(e) => dnd.drop(e, allocation)}
           onClick={onEdit}
+          // Nem o foco por clique nem o devolvido por um diálogo abrem o cartão
+          // flutuante, que taparia a coluna ao lado. Pelo teclado ele abre.
+          onFocus={(e) => {
+            if (isFocusGivenBack(e.target) || !e.target.matches(":focus-visible"))
+              e.preventDefault();
+          }}
           // Teclado: o card é o gatilho de edição, então precisa ser focável e
           // acionável por Enter/Espaço (o arrastar continua só com mouse; a
           // alternativa por teclado é o Sprint/Pessoa do diálogo).
           role="button"
           tabIndex={0}
-          aria-label={`Editar demanda: ${allocation.title}`}
+          data-allocations={allocation.id}
+          aria-label={`Editar demanda: ${tipoInfo(allocation.tipo).label}, ${allocation.title}`}
           onKeyDown={(e) => {
             // Só reage ao foco no próprio card: Enter/Espaço no "Replicar" ou
             // no link do ticket (filhos) têm a ação nativa deles.
@@ -1491,7 +1508,7 @@ function AllocationChip({
           // célula, ou último card do grupo de semanas).
           className={`group/chip relative shrink-0 overflow-hidden rounded-md border-l-[3px] px-2 py-1.5 text-left text-foreground shadow-card transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             canEdit ? "cursor-grab active:cursor-grabbing" : "cursor-default"
-          } ${fill ? "flex-1" : ""} ${washClass} ${accentClass} ${dimmed ? "opacity-25" : ""}`}
+          } ${fill ? "flex-1" : ""} ${washClass} ${accentClass} ${dimmed ? "opacity-25" : ""} ${highlighted ? "ring-2 ring-primary" : ""}`}
         >
           {dropSide ? (
             <span
@@ -1505,9 +1522,9 @@ function AllocationChip({
             // Some no hover do card quando editável: o botão de replicar ocupa o
             // mesmo canto.
             <span
-              className={`pointer-events-none absolute right-1.5 top-1 text-[10px] font-medium tabular-nums text-foreground/50 transition-opacity ${
+              className={`pointer-events-none absolute right-1.5 top-1.5 text-xs font-medium tabular-nums text-foreground/70 transition-opacity ${
                 canEdit
-                  ? "group-hover/chip:opacity-0 group-has-[:focus-visible]/chip:opacity-0"
+                  ? "group-hover/chip:opacity-0 group-focus-visible/chip:opacity-0 group-has-[:focus-visible]/chip:opacity-0"
                   : ""
               }`}
             >
@@ -1528,7 +1545,7 @@ function AllocationChip({
               aria-disabled={isReplicating}
               title={isReplicating ? "Replicando…" : "Replicar na próxima sprint"}
               aria-label={isReplicating ? "Replicando…" : "Replicar na próxima sprint"}
-              className={`absolute right-1 top-1 z-10 rounded p-0.5 text-foreground/60 transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/chip:opacity-100 group-focus-visible/chip:opacity-100 group-has-[:focus-visible]/chip:opacity-100 ${
+              className={`absolute right-1 top-1.5 z-10 rounded p-0.5 text-foreground/60 transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/chip:opacity-100 group-focus-visible/chip:opacity-100 group-has-[:focus-visible]/chip:opacity-100 ${
                 isReplicating ? "cursor-wait opacity-100" : "opacity-0"
               }`}
             >
@@ -1540,8 +1557,11 @@ function AllocationChip({
             </button>
           ) : null}
           <p
-            className={`text-xs font-medium leading-snug ${allowWrap ? "line-clamp-4" : "line-clamp-2"} ${badge ? "pr-9" : canEdit ? "pr-4" : ""}`}
+            className={`text-sm font-medium leading-snug ${allowWrap ? "line-clamp-4" : "line-clamp-2"} ${!badge && canEdit ? "pr-4" : ""}`}
           >
+            {/* Abre lugar para o selo só na primeira linha. */}
+            {badge ? <span aria-hidden className="float-right h-[1lh] w-11" /> : null}
+            <TipoIcon tipo={allocation.tipo} className="mr-1 inline align-[-2px]" />
             {allocation.title}
           </p>
           {allowWrap && (allocation.tickets.length > 0 || allocation.notes) ? (
@@ -1553,14 +1573,14 @@ function AllocationChip({
                   tickets={allocation.tickets}
                   stopPropagation
                   showAll
-                  className="mt-1 text-[10px] opacity-80"
+                  className="mt-1 text-xs opacity-80"
                 />
                 {allocation.notes ? (
-                  <p className="truncate text-[10px] opacity-80">{allocation.notes}</p>
+                  <p className="truncate text-xs opacity-80">{allocation.notes}</p>
                 ) : null}
               </>
             ) : (
-              <div className="mt-1 flex items-center gap-1.5 text-[10px] opacity-80">
+              <div className="mt-1 flex items-center gap-1.5 text-xs opacity-80">
                 <TicketSummary tickets={allocation.tickets} stopPropagation />
                 {allocation.notes ? <span className="truncate">{allocation.notes}</span> : null}
               </div>
@@ -1572,16 +1592,16 @@ function AllocationChip({
         <div className="flex flex-wrap items-center gap-1.5">
           {hasSpecStatus(allocation.tipo) ? (
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${statusInfo(allocation.status).chip}`}
+              className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusInfo(allocation.status).chip}`}
             >
               {statusInfo(allocation.status).label}
             </span>
           ) : null}
-          <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${chipClass}`}>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${chipClass}`}>
             {tipoInfo(allocation.tipo).label}
           </span>
           {badge ? (
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
               {badge}
             </span>
           ) : null}
@@ -1596,6 +1616,11 @@ function AllocationChip({
   );
 }
 
+function TipoIcon({ tipo, className = "" }: { tipo: AllocationTipo; className?: string }) {
+  const Icon = TIPO_ICON[tipo];
+  return <Icon aria-hidden className={`size-3.5 shrink-0 ${className}`} />;
+}
+
 function FilterChip({
   active,
   onClick,
@@ -1608,7 +1633,7 @@ function FilterChip({
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+      className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
         active
           ? "bg-primary/15 text-foreground"
           : "text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -1634,8 +1659,8 @@ function EmptyState({
     <div className="mx-auto max-w-md rounded-xl border border-dashed border-grid-line bg-surface p-10 text-center">
       <h2 className="text-lg font-semibold">Vamos montar as alocações do {project}</h2>
       <p className="mt-2 text-sm text-muted-foreground">
-        Cadastre as pessoas e as sprints do {project}. Depois é só clicar em cada célula para alocar
-        as demandas.
+        Cadastre as pessoas e as sprints do {project}. Depois é só clicar numa semana livre do Gantt
+        ou numa célula do Quadro para alocar as demandas.
       </p>
       <div className="mt-6 flex justify-center gap-2">
         <Button onClick={onAddDev} variant={hasDevs ? "outline" : "default"}>

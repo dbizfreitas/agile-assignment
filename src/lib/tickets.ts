@@ -124,3 +124,17 @@ export function parseTicketTokens(text: string): AllocationTicket[] {
       return true;
     });
 }
+
+const hasLink = (t: AllocationTicket) => !!t.url?.trim() && ticketUrlProblem(t.url) === null;
+
+/** Um ticket por chave, na ordem, preferindo o que tem link válido; chave vazia sai. */
+export function uniqueTickets(tickets: AllocationTicket[]): AllocationTicket[] {
+  const byKey = new Map<string, AllocationTicket>();
+  for (const ticket of tickets) {
+    const key = ticket.key.trim().toUpperCase();
+    const known = byKey.get(key);
+    // O Map mantém a posição da primeira vez mesmo quando o valor é trocado.
+    if (key && (!known || (!hasLink(known) && hasLink(ticket)))) byKey.set(key, ticket);
+  }
+  return [...byKey.values()];
+}

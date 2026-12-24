@@ -123,12 +123,11 @@ export const STATUS_LIST: {
 export const TIPO_LIST: {
   value: AllocationTipo;
   label: string;
-  dot: string;
 }[] = [
-  { value: "planejado", label: "Planejado", dot: "bg-muted-foreground/50" },
-  { value: "bug", label: "Bug", dot: "bg-st-bug-fg" },
-  { value: "evolutiva", label: "Evolutiva", dot: "bg-muted-foreground/50" },
-  { value: "ferias", label: "Férias / ausência", dot: "bg-st-ferias-fg" },
+  { value: "planejado", label: "Planejado" },
+  { value: "bug", label: "Bug" },
+  { value: "evolutiva", label: "Evolutiva" },
+  { value: "ferias", label: "Férias / ausência" },
 ];
 
 export const statusInfo = (s: AllocationStatus) =>

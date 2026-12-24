@@ -44,7 +44,7 @@ Junta, por projeto, o plano de quem faz o quê (dado próprio) com a execução 
 - **Compromisso:** itens da sprint, story points e burndown, a partir do Jira.
 - **Cycle Time:** tempo por status, a partir do changelog do Jira, nas visões Em Andamento e Histórico Completo.
 - **Retrospectivas:** roleta de participantes, com sorteados e ausentes, por projeto.
-- **Alocações:** visões Gantt (padrão) e Quadro. Permite criar, editar, mover, redimensionar, replicar e desfazer alterações no Gantt, além de cadastrar times, pessoas, sprints e categorias.
+- **Alocações:** visões Gantt (padrão) e Quadro. Permite criar, editar, mover, redimensionar, replicar, e desfazer alterações no Gantt e movimentações de cards no Quadro, além de cadastrar times, pessoas, sprints e categorias.
 - **Relatórios das Alocações:** por demanda, por pessoa e mudanças na sprint (planejado e executado).
 
 **Terminologia:** alocação, demanda, sprint (código no formato `26.1.1`), semana da sprint, trimestre, time, categoria, planejamento fechado ou reaberto. "Compromisso" é a label `COMPROMISSO` do Jira.

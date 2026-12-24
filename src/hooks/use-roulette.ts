@@ -47,6 +47,20 @@ type RouletteState = {
   lastWinnerEmail: string | null;
 };
 
+// Um giro em andamento, preso ao projeto em que começou.
+type Spin = {
+  project: JiraProjectKey;
+  // O estado no instante do clique. O sorteio é gravado no banco antes de a
+  // animação começar: a tela fica com esta foto para um refetch no meio do
+  // giro não revelar o vencedor.
+  before: RouletteState;
+  winner: string | null;
+};
+
+const EMPTY_STATE: RouletteState = { drawnEmails: [], skippedEmails: [], lastWinnerEmail: null };
+
+const stateKey = (project: JiraProjectKey) => ["retro-roulette-state", project] as const;
+
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -61,24 +75,51 @@ export function useRoulette(
 ): RouletteApi {
   const qc = useQueryClient();
   const [highlight, setHighlight] = useState<string | null>(null);
-  const [spinning, setSpinning] = useState(false);
+  const [current, setCurrent] = useState<Spin | null>(null);
+  // Mesmo valor de `current`, legível dentro do timer e das promises.
+  const runRef = useRef<Spin | null>(null);
+  const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  // Grava o vencedor no cache do projeto do giro antes de o refetch chegar;
+  // sem isto o vencedor anterior piscaria na tela.
+  const reveal = useCallback(
+    (spun: JiraProjectKey, winner: string) => {
+      qc.setQueryData<RouletteState>(stateKey(spun), (old = EMPTY_STATE) => ({
+        ...old,
+        drawnEmails: old.drawnEmails.includes(winner)
+          ? old.drawnEmails
+          : [...old.drawnEmails, winner],
+        lastWinnerEmail: winner,
+      }));
+      void qc.invalidateQueries({ queryKey: stateKey(spun) });
+    },
+    [qc],
+  );
 
   // Achado do code review do PR #38: sem isto, navegar para fora de
   // /retrospectivas (ou qualquer unmount) durante os ~1,4s da animação
   // deixa o setInterval de spin() rodando sozinho contra closures de um
   // componente já desmontado, até se auto-encerrar em TOTAL_FLASHES.
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      if (timerRef.current !== null) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
+      mountedRef.current = false;
+      stopTimer();
+      const run = runRef.current;
+      if (run?.winner) reveal(run.project, run.winner);
     };
-  }, []);
+  }, [reveal, stopTimer]);
 
   const stateQ = useQuery({
-    queryKey: ["retro-roulette-state", project],
+    queryKey: stateKey(project),
     queryFn: async (): Promise<RouletteState> => {
       const { data, error } = await supabase
         .from("retro_roulette_state")
@@ -88,7 +129,7 @@ export function useRoulette(
       if (error) throw error;
       // O estado do projeto nasce sob demanda, no primeiro uso das RPCs:
       // sem linha não é erro, é um sorteio que ainda não começou.
-      if (!data) return { drawnEmails: [], skippedEmails: [], lastWinnerEmail: null };
+      if (!data) return EMPTY_STATE;
       return {
         drawnEmails: data.drawn_emails,
         skippedEmails: data.skipped_emails,
@@ -97,12 +138,13 @@ export function useRoulette(
     },
   });
 
-  const drawn = useMemo(() => new Set(stateQ.data?.drawnEmails ?? []), [stateQ.data?.drawnEmails]);
-  const skipped = useMemo(
-    () => new Set(stateQ.data?.skippedEmails ?? []),
-    [stateQ.data?.skippedEmails],
-  );
-  const lastWinner = stateQ.data?.lastWinnerEmail ?? null;
+  // Trocar de projeto no meio de um giro não leva "Sorteando…" nem destaque
+  // para o outro.
+  const spinning = current?.project === project;
+  const shown = spinning ? current.before : stateQ.data;
+  const drawn = useMemo(() => new Set(shown?.drawnEmails ?? []), [shown?.drawnEmails]);
+  const skipped = useMemo(() => new Set(shown?.skippedEmails ?? []), [shown?.skippedEmails]);
+  const lastWinner = spinning ? null : (shown?.lastWinnerEmail ?? null);
 
   const available = useMemo(
     () =>
@@ -111,12 +153,12 @@ export function useRoulette(
   );
 
   const invalidateState = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: ["retro-roulette-state", project] });
+    void qc.invalidateQueries({ queryKey: stateKey(project) });
   }, [qc, project]);
 
   const spinMutation = useMutation({
-    mutationFn: async (): Promise<string> => {
-      const { data, error } = await supabase.rpc("spin_roulette", { _project: project });
+    mutationFn: async (spun: JiraProjectKey): Promise<string> => {
+      const { data, error } = await supabase.rpc("spin_roulette", { _project: spun });
       if (error) throw error;
       return data;
     },
@@ -167,19 +209,37 @@ export function useRoulette(
     onError: (error) => toast.error(rouletteErrorMessage(error)),
   });
 
-  const spin = useCallback(() => {
-    if (spinning || available.length === 0) return;
-    setSpinning(true);
+  const finish = useCallback(
+    (run: Spin) => {
+      if (run.winner) reveal(run.project, run.winner);
+      if (runRef.current !== run) return;
+      stopTimer();
+      runRef.current = null;
+      setHighlight(null);
+      setCurrent(null);
+    },
+    [reveal, stopTimer],
+  );
 
-    spinMutation.mutate(undefined, {
-      onSuccess: (winner) => {
-        if (prefersReducedMotion()) {
-          invalidateState();
-          setSpinning(false);
+  const spin = useCallback(() => {
+    if (runRef.current?.project === project || available.length === 0) return;
+    // Um giro de outro projeto ainda em andamento é encerrado sem animação.
+    if (runRef.current) finish(runRef.current);
+    const run: Spin = { project, before: stateQ.data ?? EMPTY_STATE, winner: null };
+    runRef.current = run;
+    setCurrent(run);
+
+    // mutateAsync, e não os callbacks de mutate(): estes não disparam se o
+    // componente desmontar antes da resposta, e o cache ficaria sem o sorteado.
+    spinMutation.mutateAsync(project).then(
+      (winner) => {
+        run.winner = winner;
+        if (!mountedRef.current || runRef.current !== run || prefersReducedMotion()) {
+          finish(run);
           return;
         }
 
-        if (timerRef.current !== null) clearInterval(timerRef.current);
+        stopTimer();
         let flashes = 0;
         timerRef.current = setInterval(() => {
           flashes += 1;
@@ -189,23 +249,17 @@ export function useRoulette(
               : available;
           setHighlight(pickRandom(roundPool) ?? winner);
 
-          if (flashes >= TOTAL_FLASHES) {
-            if (timerRef.current !== null) {
-              clearInterval(timerRef.current);
-              timerRef.current = null;
-            }
-            setHighlight(null);
-            setSpinning(false);
-            invalidateState();
-          }
+          if (flashes >= TOTAL_FLASHES) finish(run);
         }, FLASH_MS);
       },
-      onError: (error) => {
-        setSpinning(false);
+      (error) => {
+        finish(run);
+        // A resposta pode ter se perdido depois de o banco gravar o sorteio.
+        void qc.invalidateQueries({ queryKey: stateKey(run.project) });
         toast.error(rouletteErrorMessage(error));
       },
-    });
-  }, [available, invalidateState, spinMutation, spinning]);
+    );
+  }, [available, finish, project, qc, spinMutation, stateQ.data, stopTimer]);
 
   const reset = useCallback(() => {
     if (spinning) return;
@@ -240,7 +294,7 @@ export function useRoulette(
     drawn,
     skipped,
     lastWinner,
-    highlight,
+    highlight: spinning ? highlight : null,
     spinning,
     availableCount: available.length,
     spin,

@@ -49,10 +49,17 @@ export function useAllocationChanges(project: JiraProjectKey) {
   const stack = useRef<{ inverse: AllocationChanges }[]>([]);
   const busy = useRef(false);
   const [depth, setDepth] = useState(0);
-  // Troca de projeto remonta o board; um toast que sobre não desfaz nada.
+  const undoToast = useRef<string | number>(undefined);
+  // Sem id, `dismiss` fecharia todos os avisos da tela.
+  const dismissUndo = () => {
+    if (undoToast.current !== undefined) toast.dismiss(undoToast.current);
+    undoToast.current = undefined;
+  };
+  // Troca de projeto remonta o board; o aviso que sobrasse não desfaria nada.
   useEffect(
     () => () => {
       stack.current = [];
+      dismissUndo();
     },
     [],
   );
@@ -61,6 +68,7 @@ export function useAllocationChanges(project: JiraProjectKey) {
   const run = async (changes: AllocationChanges) => {
     if (busy.current) return null;
     busy.current = true;
+    dismissUndo();
     const before = new Map(qc.getQueryData<Allocation[]>(key)?.map((a) => [a.id, a.updated_at]));
     for (const a of changes.inserts) if (a.updated_at) before.set(a.id, a.updated_at);
     try {
@@ -98,7 +106,8 @@ export function useAllocationChanges(project: JiraProjectKey) {
     const entry = { inverse: invertChanges(changes, result.saved) };
     stack.current = [...stack.current, entry].slice(-UNDO_LIMIT);
     setDepth(stack.current.length);
-    toast.success(description, {
+    undoToast.current = toast.success(description, {
+      duration: 10_000,
       action: {
         label: "Desfazer",
         onClick: () => {

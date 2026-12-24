@@ -2,15 +2,15 @@ import { AlertCircle, CheckCircle2, ListChecks, Sparkles } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import {
   computeIssueGroups,
-  getCommitmentIssues,
   isDoneInSprint,
-  makeIsCommitmentIssueForSprint,
   makeIsHeader,
   sprintDoneBound,
   type SprintDataLike,
 } from "@/lib/compromisso/calc";
 import type { IssueResponse } from "@/lib/compromisso/types";
+import { splitDone } from "@/lib/compromisso/summary";
 import { JIRA_BASE } from "@/lib/jira-base";
+import type { CommitmentSummary } from "./CommitmentHeadline";
 import type { ViewMode } from "./CompromissoSidebar";
 
 function openJql(keys: string[]) {
@@ -25,15 +25,21 @@ function openJql(keys: string[]) {
 export function StatsCards({
   vis,
   all,
+  commitment,
+  summary,
   doneSP,
   viewMode,
   sprintData,
+  filtered,
 }: {
   vis: IssueResponse[];
   all: IssueResponse[];
+  commitment: IssueResponse[];
+  summary: CommitmentSummary;
   doneSP: number;
   viewMode: ViewMode;
   sprintData: SprintDataLike | null | undefined;
+  filtered: boolean;
 }) {
   const isHeader = makeIsHeader(computeIssueGroups(all));
   const countableSP = (i: IssueResponse) => (isHeader(i) ? 0 : (i.sp ?? 0));
@@ -43,17 +49,12 @@ export function StatsCards({
   const sp = vis.reduce((s, i) => s + countableSP(i), 0);
   const pct = vis.length ? Math.round((done.length / vis.length) * 100) : 0;
 
-  // Na visão "Concluídos", `vis` já É o conjunto de itens atendidos — o corte
-  // entre "do compromisso" e "extra" é só a tag COMPROMISSO em categorias.
-  // Cabeçalho (SP é rollup das filhas) e item sem SP não contam pro SP do
-  // card — por isso também ficam de fora da contagem de itens e da consulta.
-  const isCommitment = makeIsCommitmentIssueForSprint(sprintData);
-  const commitDoneItems =
-    viewMode === "done" ? vis.filter((i) => isCommitment(i) && countableSP(i) > 0) : [];
-  const extraDoneItems =
-    viewMode === "done" ? vis.filter((i) => !isCommitment(i) && countableSP(i) > 0) : [];
-  const commitDoneSP = commitDoneItems.reduce((s, i) => s + countableSP(i), 0);
-  const extraDoneSP = extraDoneItems.reduce((s, i) => s + countableSP(i), 0);
+  // Na visão "Concluídos", `vis` já É o conjunto de itens atendidos; o que é do
+  // compromisso (e quanto vale) vem pronto em `commitment`.
+  const { attended: commitDoneItems, extra: extraDoneItems } =
+    viewMode === "done" ? splitDone(vis, all, commitment) : { attended: [], extra: [] };
+  const commitDoneSP = commitDoneItems.reduce((s, i) => s + (i.sp ?? 0), 0);
+  const extraDoneSP = extraDoneItems.reduce((s, i) => s + (i.sp ?? 0), 0);
 
   // Bug nunca é estimado por convenção do time — SP em bug é a exceção, não a
   // regra; contá-lo aqui como "gap" apontaria um problema que não existe.
@@ -64,20 +65,15 @@ export function StatsCards({
   let doneSub = `${done.length} de ${vis.length} itens`;
   let doneKeys: string[] | null = null;
 
-  if (viewMode === "done") {
-    const commitItems = getCommitmentIssues(sprintData, all);
-    const commitDone = commitItems.filter((i) =>
-      isDoneInSprint(i, sprintData?.startDate, doneBound),
-    );
-    const commitPct = commitItems.length
-      ? Math.round((commitDone.length / commitItems.length) * 100)
-      : 0;
-    if (commitItems.length) {
-      doneLabel = "Concluído do compromisso";
-      doneValue = `${commitPct}%`;
-      doneSub = `${commitDone.length} de ${commitItems.length} itens`;
-      doneKeys = commitItems.map((i) => i.key);
-    }
+  if (viewMode === "done" && commitment.length) {
+    doneLabel = "Concluído do compromisso";
+    doneValue = `${summary.pct}%`;
+    doneSub =
+      summary.totalSP > 0
+        ? `${summary.doneSP} de ${summary.totalSP} SP`
+        : `${summary.doneItems} de ${summary.totalItems} itens`;
+    if (filtered) doneSub += " · sem os filtros";
+    doneKeys = commitment.map((i) => i.key);
   }
 
   return (

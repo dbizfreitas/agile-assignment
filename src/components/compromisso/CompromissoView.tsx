@@ -1,9 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { ErrorText } from "@/components/ErrorText";
+import { Button } from "@/components/ui/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getJiraIssues, getJiraSprint, getJiraSprints } from "@/integrations/jira/server-fns";
-import { computeContabilizados, isDoneInSprint, sprintDoneBound } from "@/lib/compromisso/calc";
+import {
+  computeContabilizados,
+  getCountedCommitment,
+  isDoneInSprint,
+  isRejected,
+  sprintDoneBound,
+} from "@/lib/compromisso/calc";
+import { computeCommitmentSummary } from "@/lib/compromisso/summary";
 import type { IssueResponse, SprintResponse } from "@/lib/compromisso/types";
 import { useShell } from "@/components/shell/shell-context";
 import { CompromissoSidebar, type ViewMode } from "./CompromissoSidebar";
@@ -12,20 +20,8 @@ import { StatsCards } from "./StatsCards";
 import { BurndownCard } from "./BurndownCard";
 import { IssuesTable } from "./IssuesTable";
 import { SPSummaryCard } from "./SPSummaryCard";
+import { CommitmentHeadline } from "./CommitmentHeadline";
 import { ChartsRow } from "./ChartsRow";
-
-const REJECTED_STATUSES = new Set([
-  "Rejeitada",
-  "Rejeitado",
-  "Rejected",
-  "Cancelada",
-  "Cancelado",
-  "Cancelled",
-  "Won't Do",
-  "Wont Do",
-  "Descartada",
-  "Descartado",
-]);
 
 const AUTO_REFRESH_MS = 10 * 60_000;
 
@@ -41,6 +37,7 @@ export function CompromissoView() {
   const [viewMode, setViewMode] = useState<ViewMode>("all");
   const [statusSel, setStatusSel] = useState<Set<string>>(new Set());
   const [assigneeSel, setAssigneeSel] = useState<Set<string>>(new Set());
+  const [showRejected, setShowRejected] = useState(false);
   const [lastUpdate, setLastUpdate] = useState<number | null>(null);
   const [, setTick] = useState(0);
 
@@ -55,6 +52,7 @@ export function CompromissoView() {
     setSprintId(null);
     setStatusSel(new Set());
     setAssigneeSel(new Set());
+    setShowRejected(false);
   }, [project]);
 
   useEffect(() => {
@@ -95,22 +93,23 @@ export function CompromissoView() {
   const sprintData = sprintQ.data;
   const issues = useMemo(() => issuesQ.data ?? [], [issuesQ.data]);
 
-  const statusOptions = useMemo(() => [...new Set(issues.map((i) => i.status))].sort(), [issues]);
-  const assigneeOptions = useMemo(
-    () => [...new Set(issues.map((i) => i.assignee))].sort(),
-    [issues],
+  // `issues` (tudo) só serve para reconhecer cabeçalhos; o que entra na conta é
+  // `counted`.
+  const counted = useMemo(
+    () => (showRejected ? issues : issues.filter((i) => !isRejected(i.status))),
+    [issues, showRejected],
+  );
+  const rejectedCount = useMemo(() => issues.filter((i) => isRejected(i.status)).length, [issues]);
+  const commitment = useMemo(
+    () => getCountedCommitment(sprintData, issues, showRejected),
+    [sprintData, issues, showRejected],
   );
 
-  // Sprint encerrada sem nenhum status escolhido ainda: pré-seleciona todos
-  // os status não-rejeitados (mesmo comportamento do jira-live).
-  useEffect(() => {
-    if (sprintData?.state === "closed" && statusSel.size === 0 && statusOptions.length > 0) {
-      const hasRejected = statusOptions.some((s) => REJECTED_STATUSES.has(s));
-      if (hasRejected)
-        setStatusSel(new Set(statusOptions.filter((s) => !REJECTED_STATUSES.has(s))));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sprintData?.state, statusOptions.join("|")]);
+  const statusOptions = useMemo(() => [...new Set(counted.map((i) => i.status))].sort(), [counted]);
+  const assigneeOptions = useMemo(
+    () => [...new Set(counted.map((i) => i.assignee))].sort(),
+    [counted],
+  );
 
   // Filtro de responsável persiste por projeto (não por sprint) — quem você
   // costuma filtrar tende a se repetir sprint a sprint.
@@ -151,8 +150,20 @@ export function CompromissoView() {
     });
   }
 
+  // Ao ocultar, um filtro que só as rejeitadas atendiam ficaria ativo sem chip
+  // para desligar. Não grava no localStorage: o filtro salvo continua lá.
+  function toggleRejected() {
+    if (showRejected) {
+      const kept = issues.filter((i) => !isRejected(i.status));
+      const assignees = new Set(kept.map((i) => i.assignee));
+      setStatusSel((prev) => new Set([...prev].filter((s) => !isRejected(s))));
+      setAssigneeSel((prev) => new Set([...prev].filter((a) => assignees.has(a))));
+    }
+    setShowRejected(!showRejected);
+  }
+
   const vis = useMemo(() => {
-    let list = issues;
+    let list = counted;
     if (viewMode === "done") {
       list = list.filter((i) =>
         isDoneInSprint(i, sprintData?.startDate, sprintDoneBound(sprintData)),
@@ -161,16 +172,16 @@ export function CompromissoView() {
     if (statusSel.size > 0) list = list.filter((i) => statusSel.has(i.status));
     if (assigneeSel.size > 0) list = list.filter((i) => assigneeSel.has(i.assignee));
     return list;
-  }, [issues, viewMode, statusSel, assigneeSel, sprintData]);
+  }, [counted, viewMode, statusSel, assigneeSel, sprintData]);
 
   const doneSP = useMemo(() => {
-    let doneVis = issues.filter((i) =>
+    let doneVis = counted.filter((i) =>
       isDoneInSprint(i, sprintData?.startDate, sprintDoneBound(sprintData)),
     );
     if (statusSel.size > 0) doneVis = doneVis.filter((i) => statusSel.has(i.status));
     if (assigneeSel.size > 0) doneVis = doneVis.filter((i) => assigneeSel.has(i.assignee));
     return computeContabilizados(doneVis, issues);
-  }, [issues, statusSel, assigneeSel, sprintData]);
+  }, [counted, issues, statusSel, assigneeSel, sprintData]);
 
   const showReviewer =
     viewMode === "all" &&
@@ -243,10 +254,15 @@ export function CompromissoView() {
               sprintData={sprintData}
               issues={issues}
               vis={vis}
+              commitment={commitment}
               doneSP={doneSP}
+              rejectedCount={rejectedCount}
+              showRejected={showRejected}
+              onToggleRejected={toggleRejected}
               viewMode={viewMode}
               singleStatus={singleStatus}
               showReviewer={showReviewer}
+              filtered={statusSel.size > 0 || assigneeSel.size > 0}
             />
           )}
         </main>
@@ -259,30 +275,63 @@ function CompromissoContent({
   sprintData,
   issues,
   vis,
+  commitment,
   doneSP,
+  rejectedCount,
+  showRejected,
+  onToggleRejected,
   viewMode,
   singleStatus,
   showReviewer,
+  filtered,
 }: {
   sprintData: SprintResponse;
   issues: IssueResponse[];
   vis: IssueResponse[];
+  commitment: IssueResponse[];
   doneSP: number;
+  rejectedCount: number;
+  showRejected: boolean;
+  onToggleRejected: () => void;
   viewMode: ViewMode;
   singleStatus: boolean;
   showReviewer: boolean;
+  filtered: boolean;
 }) {
+  const summary = computeCommitmentSummary(commitment, sprintData, Date.now());
+  const hasCommitment = commitment.length > 0;
+  // Há compromisso no Jira, mas nada sobrou depois de tirar as rejeitadas.
+  const allRejected = !hasCommitment && getCountedCommitment(sprintData, issues, true).length > 0;
+
   return (
     <>
-      <SprintBar sprint={sprintData} />
+      <SprintBar sprint={sprintData} hideGoal={hasCommitment} />
+      {hasCommitment ? (
+        <CommitmentHeadline summary={summary} goal={sprintData.goal} filtered={filtered} />
+      ) : null}
+      {rejectedCount > 0 ? (
+        <Button size="sm" variant="outline" onClick={onToggleRejected}>
+          {showRejected
+            ? `Contando ${rejectedCount} rejeitada${rejectedCount !== 1 ? "s" : ""} · Ocultar`
+            : `${rejectedCount} rejeitada${rejectedCount !== 1 ? "s" : ""} fora da conta · Mostrar`}
+        </Button>
+      ) : null}
       <StatsCards
         vis={vis}
         all={issues}
+        commitment={commitment}
+        summary={summary}
         doneSP={doneSP}
         viewMode={viewMode}
         sprintData={sprintData}
+        filtered={filtered}
       />
-      <BurndownCard sprintData={sprintData} all={issues} />
+      <BurndownCard
+        sprintData={sprintData}
+        commitment={commitment}
+        allRejected={allRejected}
+        filtered={filtered}
+      />
       <IssuesTable vis={vis} all={issues} singleStatus={singleStatus} showReviewer={showReviewer} />
       <SPSummaryCard vis={vis} all={issues} viewMode={viewMode} />
       <ChartsRow vis={vis} all={issues} sprintData={sprintData} />
