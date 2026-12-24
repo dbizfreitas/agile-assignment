@@ -9,6 +9,7 @@ import {
   displayNames,
   drawOrder,
   resetDescription,
+  roundComplete,
 } from "@/lib/retrospectivas/participants";
 
 const names = (...n: string[]) => [
@@ -155,5 +156,26 @@ describe("drawOrder", () => {
       ["b@x", 1],
       ["a@x", 2],
     ]);
+  });
+});
+
+describe("roundComplete", () => {
+  const done = { drawn: 3, available: 0, spinning: false };
+
+  test("sem ninguém sorteado não há rodada, ainda que todos estejam ausentes", () => {
+    expect(roundComplete({ ...done, drawn: 0 })).toBe(false);
+  });
+
+  test("sobrando alguém na lista, a rodada segue", () => {
+    expect(roundComplete({ ...done, available: 1 })).toBe(false);
+  });
+
+  test("girando ainda não terminou", () => {
+    expect(roundComplete({ ...done, spinning: true })).toBe(false);
+  });
+
+  test("ninguém disponível e ao menos um sorteado: completa", () => {
+    expect(roundComplete(done)).toBe(true);
+    expect(roundComplete({ ...done, drawn: 1 })).toBe(true);
   });
 });

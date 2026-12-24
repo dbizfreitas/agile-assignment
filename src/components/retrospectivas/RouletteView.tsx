@@ -28,9 +28,12 @@ import {
   groupByState,
   initialsColor,
   resetDescription,
+  roundComplete,
   rouletteScreen,
   shortName,
+  type Participant,
 } from "@/lib/retrospectivas/participants";
+import { cn } from "@/lib/utils";
 import { ParticipantCard } from "./ParticipantCard";
 
 export function RouletteView() {
@@ -49,10 +52,14 @@ export function RouletteView() {
 
   const names = displayNames(participants);
 
-  // O card do vencedor vive aqui: são ~15 linhas de JSX que não se repetem em
-  // lugar nenhum — extrair componente só espalharia props.
-  const winnerIndex = participants.findIndex((p) => p.email === roulette.lastWinner);
-  const winner = winnerIndex === -1 ? undefined : participants[winnerIndex];
+  const person = (email: string | null) => {
+    const index = participants.findIndex((p) => p.email === email);
+    const found = participants[index];
+    return found && { p: found, index, photoUrl: photos[found.email] };
+  };
+  // Girando, `lastWinner` é nulo: o vencedor só aparece no fim.
+  const winner = person(roulette.lastWinner);
+  const highlighted = person(roulette.highlight);
 
   // O grid exibe em ordem alfabética, mas a cor continua vindo da posição em
   // sort_order (o `index` original): reordenar a tela não troca a cor de ninguém.
@@ -77,6 +84,11 @@ export function RouletteView() {
   });
   const canSpin =
     canEdit && screen === "pronto" && !roulette.spinning && roulette.availableCount > 0;
+  const complete = roundComplete({
+    drawn: drawnCount,
+    available: roulette.availableCount,
+    spinning: roulette.spinning,
+  });
 
   const retry = () => {
     if (list.failed) list.retry();
@@ -191,38 +203,35 @@ export function RouletteView() {
             </div>
 
             <Card className="flex flex-col items-center gap-4 p-6">
-              {/* A região aria-live existe desde o primeiro render, mesmo vazia: é o
-              que faz o leitor de tela anunciar o vencedor quando ele aparece. A
-              altura mínima cabe o nome em duas linhas, para nada saltar. */}
-              <div
-                aria-live="polite"
-                className="flex min-h-[18rem] w-full items-center justify-center"
-              >
-                {roulette.spinning ? (
-                  <p className="text-2xl text-muted-foreground">Sorteando…</p>
-                ) : winner ? (
+              <div className="grid min-h-[18rem] w-full">
+                {/* A região aria-live existe desde o primeiro render, mesmo vazia: é o
+                que faz o leitor de tela anunciar o vencedor quando ele aparece. A
+                altura mínima cabe o nome em duas linhas, para nada saltar. */}
+                <div
+                  aria-live="polite"
+                  className="col-start-1 row-start-1 flex items-center justify-center"
+                >
+                  {roulette.spinning ? (
+                    // Com alguém em destaque na tela, o texto fica só para o leitor.
+                    <p className={highlighted ? "sr-only" : "text-2xl text-muted-foreground"}>
+                      Sorteando…
+                    </p>
+                  ) : winner ? (
+                    <Hero
+                      key={winner.p.email}
+                      {...winner}
+                      // Com movimento reduzido, só o esmaecer (#210).
+                      className="motion-safe:animate-in motion-safe:duration-500 motion-safe:zoom-in-50 motion-reduce:animate-in motion-reduce:duration-300 motion-reduce:fade-in-0"
+                    />
+                  ) : null}
+                </div>
+                {/* Fora da região viva: cada troca de destaque seria anunciada. */}
+                {highlighted ? (
                   <div
-                    key={winner.email}
-                    className="flex max-w-full flex-col items-center gap-2 motion-safe:animate-in motion-safe:duration-500 motion-safe:zoom-in-50"
+                    aria-hidden="true"
+                    className="col-start-1 row-start-1 flex items-center justify-center"
                   >
-                    <Avatar className="size-32 ring-2 ring-primary">
-                      <AvatarImage src={photos[winner.email]} alt="" />
-                      <AvatarFallback
-                        style={{
-                          backgroundColor: avatarColor(winner, winnerIndex),
-                          color: initialsColor(avatarColor(winner, winnerIndex)),
-                        }}
-                        className="text-4xl font-semibold"
-                      >
-                        {getInitials(winner.name)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <p className="max-w-full break-words text-center text-5xl font-bold leading-tight">
-                      {shortName(winner.name)}
-                    </p>
-                    <p className="text-base uppercase tracking-wider text-muted-foreground">
-                      sorteado!
-                    </p>
+                    <Hero key={highlighted.p.email} {...highlighted} drawing />
                   </div>
                 ) : null}
               </div>
@@ -249,6 +258,32 @@ export function RouletteView() {
                     Espaço
                   </kbd>
                 </Button>
+              ) : null}
+
+              {/* Fora da região viva: a releitura de 5 s não repete a lista. */}
+              {complete ? (
+                <div className="flex flex-col items-center gap-2 text-center">
+                  <h2 className="text-lg font-semibold">Rodada completa</h2>
+                  <ol className="flex max-w-full flex-wrap justify-center gap-x-4 gap-y-1">
+                    {groups.drawn.map(({ p }) => (
+                      <li key={p.email}>
+                        {roulette.order.get(p.email)}º {names.get(p.email) ?? p.name}
+                      </li>
+                    ))}
+                  </ol>
+                  {skippedCount > 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      {skippedCount === 1
+                        ? "1 ausente ficou de fora"
+                        : `${skippedCount} ausentes ficaram de fora`}
+                    </p>
+                  ) : null}
+                  {canEdit ? (
+                    <p className="text-sm text-muted-foreground">
+                      Para sortear de novo, use Reiniciar.
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
             </Card>
 
@@ -290,6 +325,48 @@ export function RouletteView() {
           </>
         )}
       </main>
+    </div>
+  );
+}
+
+/** O rosto grande do cartão: o vencedor ou, girando, quem está em destaque. */
+function Hero({
+  p,
+  index,
+  photoUrl,
+  drawing = false,
+  className,
+}: {
+  p: Participant;
+  index: number;
+  photoUrl: string | undefined;
+  drawing?: boolean;
+  className?: string;
+}) {
+  const color = avatarColor(p, index);
+  return (
+    <div className={cn("flex max-w-full flex-col items-center gap-2", className)}>
+      <Avatar className="size-32 ring-2 ring-primary">
+        <AvatarImage src={photoUrl} alt="" />
+        <AvatarFallback
+          style={{ backgroundColor: color, color: initialsColor(color) }}
+          className="text-4xl font-semibold"
+        >
+          {getInitials(p.name)}
+        </AvatarFallback>
+      </Avatar>
+      <p className="max-w-full break-words text-center text-5xl font-bold leading-tight">
+        {shortName(p.name)}
+      </p>
+      {/* No giro a linha só guarda o lugar: mesmo tamanho, nada salta. */}
+      <p
+        className={cn(
+          "text-base uppercase tracking-wider text-muted-foreground",
+          drawing && "invisible",
+        )}
+      >
+        sorteado!
+      </p>
     </div>
   );
 }
