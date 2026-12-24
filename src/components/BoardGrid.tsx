@@ -697,7 +697,7 @@ export function BoardGrid({
                 })}
                 {hiddenDevs.length > 0 ? (
                   <DropdownMenu>
-                    <DropdownMenuTrigger className="text-xs font-medium text-primary underline-offset-2 hover:underline">
+                    <DropdownMenuTrigger className="text-xs font-medium text-foreground underline underline-offset-2">
                       Ocultas ({hiddenDevs.length})
                     </DropdownMenuTrigger>
                     <DropdownMenuContent>
@@ -822,7 +822,7 @@ export function BoardGrid({
                 <button
                   type="button"
                   onClick={visibility.showAll}
-                  className="font-medium text-primary underline-offset-2 hover:underline"
+                  className="font-medium text-foreground underline underline-offset-2"
                 >
                   Exibir todos
                 </button>
@@ -1421,7 +1421,7 @@ function SprintRow({
               <button
                 onClick={() => onAdd(d.id)}
                 aria-label={`Adicionar demanda para ${d.name} em ${sprint.code}`}
-                className="pointer-events-none absolute inset-x-1.5 top-full z-10 mt-0 flex items-center justify-center gap-1 rounded-md border border-dashed border-grid-line bg-surface/90 py-1 text-xs text-muted-foreground opacity-0 shadow-card backdrop-blur-sm transition-opacity hover:border-primary hover:text-primary focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/cell:pointer-events-auto group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:pointer-events-auto group-has-[:focus-visible]/cell:opacity-100"
+                className="pointer-events-none absolute inset-x-1.5 top-full z-10 mt-0 flex items-center justify-center gap-1 rounded-md border border-dashed border-grid-line bg-surface/90 py-1 text-xs text-muted-foreground opacity-0 shadow-card backdrop-blur-sm transition-opacity hover:border-primary hover:text-foreground hover:underline focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/cell:pointer-events-auto group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:pointer-events-auto group-has-[:focus-visible]/cell:opacity-100"
               >
                 <Plus className="size-3" /> demanda
               </button>

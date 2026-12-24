@@ -18,10 +18,10 @@
  * grid-line, header, st-*). Each :root holds LIGHT values; the .dark block
  * immediately below it holds DARK values for that same set of variables
  * (applied by toggling the `dark` class on <html>, see
- * src/hooks/use-theme.ts). Both pairs are matched 1:1 to the Way2 "Visão
- * Agile" dashboard (apontamentos.way2.com.br) so both internal tools share
- * one design system in either mode. Values are written as hsl()/rgba() to
- * stay traceable to the values measured on that reference dashboard.
+ * src/hooks/use-theme.ts). The colors are the official Way2 ones (skill
+ * `way2-marca`), written as hex; tests/theme-contrast.test.ts guards the
+ * text contrast of both themes. Na escura, o ciano (`primary`) é fundo,
+ * borda e ícone, nunca texto sobre cartão.
  *
  * To add a new semantic color:
  * 1. Add the variable to the RIGHT :root/.dark pair for what it belongs to
@@ -81,83 +81,83 @@
   --radius: 0.5rem;
   color-scheme: light;
 
-  --background: hsl(0 0% 98%);
-  --foreground: hsl(217 33% 17%);
-  --card: hsl(0 0% 100%);
-  --card-foreground: hsl(217 33% 17%);
-  --popover: hsl(0 0% 100%);
-  --popover-foreground: hsl(217 33% 17%);
+  --background: #f0f7fc;
+  --foreground: #1e1e1e;
+  --card: #ffffff;
+  --card-foreground: #1e1e1e;
+  --popover: #ffffff;
+  --popover-foreground: #1e1e1e;
 
-  --primary: hsl(212 100% 40%);
-  --primary-foreground: hsl(0 0% 100%);
-  --secondary: hsl(210 40% 96%);
-  --secondary-foreground: hsl(217 33% 17%);
-  --muted: hsl(210 40% 96%);
-  --muted-foreground: hsl(215 16% 47%);
-  --accent: hsl(212 100% 95%);
-  --accent-foreground: hsl(212 100% 40%);
+  --primary: #0e6db1;
+  --primary-foreground: #ffffff;
+  --secondary: #dceef9;
+  --secondary-foreground: #1e1e1e;
+  --muted: #e8e8e8;
+  --muted-foreground: #5e5e5e;
+  --accent: #dceef9;
+  --accent-foreground: #1e1e1e;
   /* `destructive` é fundo, borda e ícone; texto usa `destructive-text` (#245). */
   --destructive: #da1c2b;
   --destructive-foreground: #ffffff;
   --destructive-text: #c0121f;
-  --border: hsl(214 32% 91%);
-  --input: hsl(214 32% 91%);
-  --ring: hsl(212 100% 40%);
+  --border: #c9d9e8;
+  --input: #c9d9e8;
+  --ring: #0e6db1;
 
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: hsl(0 0% 100%);
-  --sidebar-foreground: hsl(217 33% 17%);
-  --sidebar-primary: hsl(212 100% 40%);
-  --sidebar-primary-foreground: hsl(0 0% 100%);
-  --sidebar-accent: hsl(210 40% 96%);
-  --sidebar-accent-foreground: hsl(217 33% 17%);
-  --sidebar-border: hsl(214 32% 91%);
-  --sidebar-ring: hsl(212 100% 40%);
+  --chart-1: #0e6db1;
+  --chart-2: #007f32;
+  --chart-3: #d9b11c;
+  --chart-4: #da1c2b;
+  --chart-5: #203460;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1e1e1e;
+  --sidebar-primary: #0e6db1;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #dceef9;
+  --sidebar-accent-foreground: #1e1e1e;
+  --sidebar-border: #c9d9e8;
+  --sidebar-ring: #0e6db1;
 }
 
 /* shadcn base tokens — dark */
 .dark {
   color-scheme: dark;
 
-  --background: hsl(217 33% 10%);
-  --foreground: hsl(210 40% 98%);
-  --card: hsl(217 33% 13%);
-  --card-foreground: hsl(210 40% 98%);
-  --popover: hsl(217 33% 13%);
-  --popover-foreground: hsl(210 40% 98%);
+  --background: #0a1730;
+  --foreground: #ffffff;
+  --card: #203460;
+  --card-foreground: #ffffff;
+  --popover: #203460;
+  --popover-foreground: #ffffff;
 
-  --primary: hsl(212 100% 50%);
-  --primary-foreground: hsl(0 0% 100%);
-  --secondary: hsl(217 33% 17%);
-  --secondary-foreground: hsl(210 40% 98%);
-  --muted: hsl(217 33% 17%);
-  --muted-foreground: hsl(215 20% 65%);
-  --accent: hsl(217 33% 20%);
-  --accent-foreground: hsl(210 40% 98%);
+  --primary: #00cbfe;
+  --primary-foreground: #0a1730;
+  --secondary: #10254a;
+  --secondary-foreground: #ffffff;
+  --muted: #10254a;
+  --muted-foreground: #d1d1d1;
+  --accent: #3a5285;
+  --accent-foreground: #ffffff;
   --destructive: #da1c2b;
   --destructive-foreground: #ffffff;
   --destructive-text: #fbe2e4;
-  --border: hsl(217 33% 17%);
-  --input: hsl(217 33% 17%);
-  --ring: hsl(212 100% 50%);
+  --border: #3a5285;
+  --input: #3a5285;
+  --ring: #00cbfe;
 
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: hsl(217 33% 13%);
-  --sidebar-foreground: hsl(210 40% 98%);
-  --sidebar-primary: hsl(212 100% 50%);
-  --sidebar-primary-foreground: hsl(0 0% 100%);
-  --sidebar-accent: hsl(217 33% 17%);
-  --sidebar-accent-foreground: hsl(210 40% 98%);
-  --sidebar-border: hsl(217 33% 17%);
-  --sidebar-ring: hsl(212 100% 50%);
+  --chart-1: #00cbfe;
+  --chart-2: #00b856;
+  --chart-3: #ffc61a;
+  --chart-4: #ff2436;
+  --chart-5: #dceef9;
+  --sidebar: #10254a;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #00cbfe;
+  --sidebar-primary-foreground: #0a1730;
+  --sidebar-accent: #3a5285;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #3a5285;
+  --sidebar-ring: #00cbfe;
 }
 
 @layer base {
@@ -173,8 +173,8 @@
 
 /* ---------------------------------------------------------------
  * Sprint Board — design system
- * Matches the Way2 "Visão Agile" dashboard in both light and dark:
- * vivid blue primary, semantic status colours (blue/amber/red/green).
+ * Tokens próprios do app, em claro e escuro: superfícies, linhas da
+ * grade, cabeçalho e cores de status (azul/âmbar/vermelho/verde).
  * ------------------------------------------------------------- */
 
 @theme inline {
@@ -202,8 +202,8 @@
 /* board tokens — light */
 :root {
   --surface: var(--card);
-  --surface-2: hsl(210 40% 98%);
-  --grid-line: hsl(214 32% 85%);
+  --surface-2: #f0f7fc;
+  --grid-line: #c9d9e8;
   --header: var(--card);
   --header-foreground: var(--foreground);
 
@@ -219,8 +219,8 @@
 
 /* board tokens — dark */
 .dark {
-  --surface-2: hsl(217 33% 15%);
-  --grid-line: hsl(217 33% 22%);
+  --surface-2: #10254a;
+  --grid-line: #3a5285;
 
   --st-nao-especificada: rgba(234, 179, 8, 0.12);
   --st-nao-especificada-fg: #facc15;
