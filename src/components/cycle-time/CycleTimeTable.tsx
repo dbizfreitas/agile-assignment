@@ -71,14 +71,12 @@ const PIN_RIGHT = "right-0 border-l";
 
 export function CycleTimeTable({
   title,
-  subtitle,
   issues,
   columns,
   mode,
   truncated,
 }: {
   title: string;
-  subtitle: string | null;
   issues: CycleTimeIssue[];
   columns: string[];
   mode: CycleTimeMode;
@@ -89,6 +87,8 @@ export function CycleTimeTable({
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState<CycleTimeFilter>(() => initialFilter(issues, mode));
   const [showAged, setShowAged] = useState(false);
+  // Chaves das linhas com o resumo aberto.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const tableRef = useRef<HTMLTableElement>(null);
 
   // O "padrão" sai da visão inteira sem os antigos: nem filtro nem o botão de
@@ -137,6 +137,14 @@ export function CycleTimeTable({
     setFilter(next);
   }
 
+  function toggleSummary(key: string) {
+    setExpanded((open) => {
+      const next = new Set(open);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
+
   function toggleAged() {
     setPage(0);
     setShowAged((v) => !v);
@@ -160,10 +168,7 @@ export function CycleTimeTable({
   return (
     <Card className="flex flex-1 flex-col">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
-        <div>
-          <CardTitle className="text-sm font-semibold">{title}</CardTitle>
-          {subtitle ? <p className="text-xs text-muted-foreground">{subtitle}</p> : null}
-        </div>
+        <CardTitle className="text-sm font-semibold">{title}</CardTitle>
         <div className="flex items-center gap-2">
           <HowItWorks />
           <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
@@ -252,7 +257,6 @@ export function CycleTimeTable({
             >
               <TableHeader>
                 <TableRow>
-                  <TableHead className={`w-8 ${HEAD_CLASS}`}>#</TableHead>
                   <SortHead label="Chave" {...fixedHead("key")} className={`${PIN_LEFT} z-30`} />
                   <SortHead label="Resumo" {...fixedHead("summary")} />
                   <SortHead label="Status atual" {...fixedHead("current_status")} />
@@ -274,11 +278,9 @@ export function CycleTimeTable({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((row, idx) => (
-                  <TableRow key={row.key} className="group">
-                    <TableCell className="text-xs text-muted-foreground">
-                      {start + idx + 1}
-                    </TableCell>
+                {rows.map((row) => (
+                  // Altura fixa: cabe o destaque âmbar, e a linha sem ele não encolhe.
+                  <TableRow key={row.key} className="group [&_td]:h-11 [&_td]:whitespace-nowrap">
                     <TableCell className={`${PINNED_CLASS} ${PIN_LEFT}`}>
                       <a
                         href={row.url}
@@ -287,11 +289,24 @@ export function CycleTimeTable({
                         className="inline-flex items-center gap-1 whitespace-nowrap underline-offset-2 hover:underline"
                       >
                         {row.key}
-                        <ExternalLink className="size-2.5 opacity-50" />
+                        <ExternalLink aria-hidden="true" className="size-2.5 opacity-50" />
+                        <span className="sr-only"> (abre no Jira)</span>
                       </a>
                     </TableCell>
-                    <TableCell className="max-w-xs truncate" title={row.summary}>
-                      {row.summary}
+                    <TableCell>
+                      <button
+                        type="button"
+                        onClick={() => toggleSummary(row.key)}
+                        aria-expanded={expanded.has(row.key)}
+                        title={row.summary}
+                        // A largura vai no botão: fechado ou aberto, a coluna é a mesma.
+                        className={cn(
+                          "block w-80 min-w-full text-left",
+                          expanded.has(row.key) ? "whitespace-normal break-words" : "truncate",
+                        )}
+                      >
+                        {row.summary}
+                      </button>
                     </TableCell>
                     <TableCell>
                       <span className="inline-flex whitespace-nowrap rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
@@ -364,7 +379,7 @@ function revealFocused(e: FocusEvent<HTMLTableElement>) {
   const head = e.currentTarget.tHead?.rows[0]?.cells;
   const scroller = e.currentTarget.parentElement;
   if (!cell || !head || !scroller || !e.target.matches(":focus-visible")) return;
-  const [key, total] = [head[1]!, head[head.length - 1]!];
+  const [key, total] = [head[0]!, head[head.length - 1]!];
   if (cell.cellIndex === key.cellIndex || cell.cellIndex === total.cellIndex) return;
   const target = e.target.getBoundingClientRect();
   const before = key.getBoundingClientRect().right - target.left;
