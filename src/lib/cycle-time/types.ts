@@ -27,6 +27,11 @@ export const CYCLE_TIME_MAX_ITEMS: Record<CycleTimeMode, number> = {
 export const CYCLE_TIME_MAX_PAGES: Record<CycleTimeMode, number> = { standard: 100, full: 200 };
 export const CYCLE_TIME_PAGE_ITEMS = 100;
 
+export interface CycleTimeSprint {
+  name: string;
+  active: boolean;
+}
+
 export interface CycleTimeIssue {
   key: string;
   url: string;
@@ -35,6 +40,8 @@ export interface CycleTimeIssue {
   assignee: string;
   current_status: string;
   fix_versions: string;
+  /** Todas as sprints por onde o item passou, inclusive as encerradas. */
+  sprints: CycleTimeSprint[];
   /** Dias por status, arredondados a 2 casas decimais. */
   status_days: Record<string, number>;
   /** Soma de `status_days`, arredondada a 2 casas decimais. */

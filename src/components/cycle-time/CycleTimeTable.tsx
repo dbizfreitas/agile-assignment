@@ -41,8 +41,12 @@ import {
 } from "@/lib/cycle-time/calc";
 import {
   AGED_DAYS,
+  CURRENT_SPRINT,
+  NO_FILTER,
   filterIssues,
+  initialFilter,
   isAged,
+  sprintOptions,
   statusOptions,
   versionOptions,
   withSelected,
@@ -57,8 +61,6 @@ import { CycleTimeOverview } from "./CycleTimeOverview";
 
 const OUTLIER_CLASS =
   "inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-950 dark:text-amber-200";
-
-const NO_FILTER: CycleTimeFilter = { text: "", status: null, version: null };
 
 // Células fixas precisam de fundo opaco, senão o que rola por baixo aparece.
 const HEAD_CLASS = "sticky top-0 z-20 bg-card";
@@ -85,7 +87,7 @@ export function CycleTimeTable({
   const { fmt, pageSize } = CYCLE_TIME_CONFIG[mode];
   const [sort, setSort] = useState<CycleTimeSort | null>(null);
   const [page, setPage] = useState(0);
-  const [filter, setFilter] = useState<CycleTimeFilter>(NO_FILTER);
+  const [filter, setFilter] = useState<CycleTimeFilter>(() => initialFilter(issues, mode));
   const [showAged, setShowAged] = useState(false);
   const tableRef = useRef<HTMLTableElement>(null);
 
@@ -99,7 +101,11 @@ export function CycleTimeTable({
   );
   const agedCount = matches.filter(isAged).length;
   const unfilteredCount = showAged ? issues.length : baseline.length;
-  const filtering = filter.text.trim() !== "" || filter.status !== null || filter.version !== null;
+  const filtering =
+    filter.text.trim() !== "" ||
+    filter.status !== null ||
+    filter.version !== null ||
+    filter.sprint !== null;
 
   // Ordena a lista INTEIRA (já filtrada) e fatia depois, nunca o contrário: paginar antes de
   // ordenar faria a ordenação valer só para a página visível.
@@ -184,6 +190,10 @@ export function CycleTimeTable({
             filter={filter}
             statuses={withSelectedStatus(statusOptions(issues), filter.status)}
             versions={withSelected(versionOptions(issues), filter.version)}
+            sprints={withSelected(
+              sprintOptions(issues),
+              filter.sprint === CURRENT_SPRINT ? null : filter.sprint,
+            )}
             active={filtering}
             onChange={changeFilter}
             onClear={() => changeFilter(NO_FILTER)}
@@ -402,6 +412,10 @@ function HowItWorks() {
           </li>
           <li>
             Itens com mais de {AGED_DAYS} dias no total ficam fora da mediana, do P85 e do resumo.
+          </li>
+          <li>
+            “Em Andamento” abre na sprint atual. Para ver os outros itens, escolha “Todas as
+            sprints”.
           </li>
           <li>“Onde mais se gasta tempo” é o status com a maior soma de dias entre os itens.</li>
         </ul>

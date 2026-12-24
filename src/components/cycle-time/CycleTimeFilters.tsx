@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { CycleTimeFilter } from "@/lib/cycle-time/filter";
+import { CURRENT_SPRINT, type CycleTimeFilter } from "@/lib/cycle-time/filter";
 import { statusLabel } from "@/lib/cycle-time/labels";
 
 // O Radix não aceita item com valor vazio: "todos" precisa de um sentinela.
@@ -17,6 +17,7 @@ export function CycleTimeFilters({
   filter,
   statuses,
   versions,
+  sprints,
   active,
   onChange,
   onClear,
@@ -24,6 +25,7 @@ export function CycleTimeFilters({
   filter: CycleTimeFilter;
   statuses: string[];
   versions: string[];
+  sprints: string[];
   active: boolean;
   onChange: (next: CycleTimeFilter) => void;
   onClear: () => void;
@@ -37,6 +39,14 @@ export function CycleTimeFilters({
         aria-label="Buscar por chave, resumo ou responsável"
         placeholder="Chave, resumo ou responsável"
         className="w-64"
+      />
+      <FilterSelect
+        label="Sprint"
+        allLabel="Todas as sprints"
+        value={filter.sprint}
+        options={[CURRENT_SPRINT, ...sprints]}
+        optionLabel={(s) => (s === CURRENT_SPRINT ? "Sprint atual" : s)}
+        onChange={(sprint) => onChange({ ...filter, sprint })}
       />
       <FilterSelect
         label="Status atual"

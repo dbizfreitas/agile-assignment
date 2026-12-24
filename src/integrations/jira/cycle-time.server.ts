@@ -5,7 +5,7 @@
 import { jiraGet } from "./client.server";
 import { getCache, setCache, withCacheCoalescing } from "./cache.server";
 import { withConcurrencyGate } from "./concurrency-gate.server";
-import { ALLOWED_PROJECTS, JIRA_BASE } from "./config.server";
+import { ALLOWED_PROJECTS, JIRA_BASE, SPRINT_FLD } from "./config.server";
 import {
   CYCLE_TIME_MAX_ITEMS,
   CYCLE_TIME_MAX_PAGES,
@@ -13,6 +13,7 @@ import {
   type CycleTimeIssue,
   type CycleTimeMode,
   type CycleTimeResponse,
+  type CycleTimeSprint,
 } from "@/lib/cycle-time/types";
 
 // ── Bases compartilhadas para os Sets de exclusão ────────────────────────────
@@ -81,6 +82,8 @@ interface CycleTimeIssueRaw {
     assignee?: { displayName?: string } | null;
     created?: string;
     fixVersions?: Array<{ name?: string }>;
+    // O id do campo de sprint é configurável: chega por `SPRINT_FLD`.
+    [customField: string]: unknown;
   };
   changelog?: {
     histories: Array<{
@@ -115,7 +118,7 @@ async function fetchCycleTimeIssues(
   for (let pageNum = 0; pageNum < maxPages && out.length < maxItems; pageNum++) {
     const params: Record<string, string> = {
       jql,
-      fields: "summary,status,issuetype,assignee,created,fixVersions",
+      fields: `summary,status,issuetype,assignee,created,fixVersions,${SPRINT_FLD}`,
       expand: "changelog",
       maxResults: String(CYCLE_TIME_PAGE_ITEMS),
     };
@@ -171,6 +174,13 @@ async function fetchProjectStatuses(
     console.error(`[jira/cycle-time] Falha ao listar status de "${project}":`, err);
     return [];
   }
+}
+
+function parseSprints(raw: unknown): CycleTimeSprint[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as Array<{ name?: string; state?: string } | null>).flatMap((s) =>
+    s?.name ? [{ name: s.name, active: s.state === "active" }] : [],
+  );
 }
 
 // Exportada para ser exercitada por script avulso — o cálculo é puro dado o
@@ -270,6 +280,7 @@ function buildCtPayload(
           assignee: f.assignee?.displayName ?? "—",
           current_status: f.status?.name ?? "—",
           fix_versions: fixVersions,
+          sprints: parseSprints(f[SPRINT_FLD]),
           status_days: filteredDays,
           total_days:
             Math.round(Object.values(filteredDays).reduce((s, v) => s + v, 0) * 100) / 100,
