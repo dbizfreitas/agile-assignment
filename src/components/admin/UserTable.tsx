@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Link2, MailX, Trash2 } from "lucide-react";
@@ -62,6 +62,11 @@ const ROLE_OPTIONS = [
 // Gravações de papel e guias, inclusive os desfazeres: uma trava as outras.
 const ACCESS_KEY = ["platform-access"];
 
+// Aviso com "Desfazer" em aberto por usuário, um só para papel e guias. Um
+// aviso antigo desfaria por cima de uma mudança mais nova da mesma pessoa.
+// Fica no módulo porque o aviso sobrevive à tabela, desmontada na aba Histórico.
+const undoToasts = new Map<string, string | number>();
+
 type RoutesChange = {
   userId: string;
   email: string;
@@ -97,10 +102,6 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
   const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
   const [roleConfirmOpen, setRoleConfirmOpen] = useState(false);
 
-  // Aviso com "Desfazer" em aberto por usuário, um só para papel e guias. Um
-  // aviso antigo desfaria por cima de uma mudança mais nova da mesma pessoa.
-  const undoToasts = useRef(new Map<string, string | number>());
-
   const usersQ = useQuery({
     queryKey: ["platform-users"],
     queryFn: () => listPlatformUsers(),
@@ -132,13 +133,15 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
     void qc.invalidateQueries({ queryKey: ["role-audit"] });
     void qc.invalidateQueries({ queryKey: ["user-role"] });
     void qc.invalidateQueries({ queryKey: ["user-routes"] });
-    return qc.invalidateQueries({ queryKey: ["platform-users"] });
+    // "all": com a tabela desmontada, a lista também precisa ser recarregada,
+    // senão a remontagem começa editável sobre os valores velhos.
+    return qc.invalidateQueries({ queryKey: ["platform-users"], refetchType: "all" });
   }
 
   function dismissUndo(userId: string) {
-    const id = undoToasts.current.get(userId);
+    const id = undoToasts.get(userId);
     if (id === undefined) return;
-    undoToasts.current.delete(userId);
+    undoToasts.delete(userId);
     toast.dismiss(id);
   }
 
@@ -150,13 +153,13 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
         label: "Desfazer",
         onClick: () => {
           // O aviso ainda clicável enquanto some já pode estar superado.
-          if (undoToasts.current.get(userId) !== id) return;
-          undoToasts.current.delete(userId);
+          if (undoToasts.get(userId) !== id) return;
+          undoToasts.delete(userId);
           undo();
         },
       },
     });
-    undoToasts.current.set(userId, id);
+    undoToasts.set(userId, id);
   }
 
   const undoRole = useMutation({
@@ -203,9 +206,10 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
     mutationFn: (change: RoutesChange) => writeRoutes(change.userId, change.next),
     onMutate: (change) => dismissUndo(change.userId),
     onSuccess: (_data, change) => {
-      offerUndo(change.userId, `${change.email}: guias atualizadas`, () =>
-        undoRoutes.mutate(change),
-      );
+      const message = `${change.email}: guias atualizadas`;
+      // Sem guia antes, desfazer regravaria a lista vazia.
+      if (change.previous.length === 0) toast.success(message);
+      else offerUndo(change.userId, message, () => undoRoutes.mutate(change));
     },
     onError: (error) => toast.error(adminErrorMessage(error)),
     onSettled: invalidateAccess,
@@ -394,7 +398,7 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
                     size="sm"
                     variant="ghost"
                     className="text-muted-foreground hover:text-destructive-text"
-                    disabled={u.id === currentUserId || removeUser.isPending}
+                    disabled={u.id === currentUserId || removeUser.isPending || busy}
                     title={
                       u.id === currentUserId
                         ? "Você não pode excluir a própria conta"
