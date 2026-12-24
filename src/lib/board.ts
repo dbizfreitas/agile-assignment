@@ -452,6 +452,11 @@ export function demandasPhrase(n: number) {
   return n === 1 ? "1 demanda" : `${n} demandas`;
 }
 
+/** "1 pessoa" / "N pessoas", na lista de times e no aviso de exclusão. */
+export function pessoasPhrase(n: number) {
+  return n === 1 ? "1 pessoa" : `${n} pessoas`;
+}
+
 /** Busca, tipo e status das Alocações, iguais no Gantt e no Quadro. */
 export function matchesBoardFilters(
   a: Allocation,

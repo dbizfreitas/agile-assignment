@@ -47,7 +47,7 @@ function diffDays(a: string, b: string) {
   return Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000) + 1;
 }
 
-// O Radix Select não aceita item com value "", então "sem quarter" usa um
+// O Radix Select não aceita item com value "", então "sem trimestre" usa um
 // sentinela e é convertido para "" no estado.
 const NO_QUARTER = "none";
 
@@ -84,7 +84,7 @@ export function SprintDialog({
   const [quarter, setQuarter] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  // Quarter gravado antes da issue #47 fora de Q1–Q4 (ex.: "Q9"): o Select
+  // Trimestre gravado antes da issue #47 fora de Q1–Q4 (ex.: "Q9"): o Select
   // não consegue exibi-lo, então avisamos em vez de descartá-lo em silêncio.
   const [legacyQuarter, setLegacyQuarter] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -190,115 +190,131 @@ export function SprintDialog({
             </DialogTitle>
           </DialogHeader>
 
-          <DialogBody className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="scode">Sprint</Label>
-                <Input
-                  id="scode"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  placeholder="26.3.1"
-                  autoFocus
-                />
-                {issues.duplicate ? (
-                  <ErrorText>
-                    Já existe a sprint &quot;{issues.duplicate.code}&quot; neste projeto.
-                  </ErrorText>
-                ) : null}
+          {/* `contents`: o corpo segue sendo o que rola (#257). */}
+          <form
+            noValidate
+            className="contents"
+            onSubmit={(e) => {
+              e.preventDefault();
+              // `!open`: tecla repetida enquanto o diálogo sai criaria um registro.
+              if (!open || !canSave || save.isPending) return;
+              requestSave();
+            }}
+          >
+            <DialogBody className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="scode">Sprint</Label>
+                  <Input
+                    id="scode"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    placeholder="26.3.1"
+                    autoFocus
+                  />
+                  {issues.duplicate ? (
+                    <ErrorText>
+                      Já existe a sprint &quot;{issues.duplicate.code}&quot; neste projeto.
+                    </ErrorText>
+                  ) : null}
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="squarter">Trimestre</Label>
+                  <Select
+                    value={quarter || NO_QUARTER}
+                    onValueChange={(v) => {
+                      setQuarter(v === NO_QUARTER ? "" : v);
+                      setLegacyQuarter(null);
+                    }}
+                  >
+                    <SelectTrigger id="squarter">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_QUARTER}>Sem trimestre</SelectItem>
+                      {QUARTERS.map((q) => (
+                        <SelectItem key={q} value={q}>
+                          {q}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {legacyQuarter ? (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                      O trimestre salvo (&quot;{legacyQuarter}&quot;) não é válido. Escolha Q1–Q4.
+                    </p>
+                  ) : null}
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="squarter">Quarter</Label>
-                <Select
-                  value={quarter || NO_QUARTER}
-                  onValueChange={(v) => {
-                    setQuarter(v === NO_QUARTER ? "" : v);
-                    setLegacyQuarter(null);
-                  }}
-                >
-                  <SelectTrigger id="squarter">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_QUARTER}>Sem quarter</SelectItem>
-                    {QUARTERS.map((q) => (
-                      <SelectItem key={q} value={q}>
-                        {q}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {legacyQuarter ? (
-                  <p className="text-xs text-amber-600 dark:text-amber-400">
-                    O quarter salvo (&quot;{legacyQuarter}&quot;) não é válido. Escolha Q1–Q4.
-                  </p>
-                ) : null}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="sstart">Início</Label>
+                  <Input
+                    id="sstart"
+                    type="date"
+                    value={start}
+                    onChange={(e) => setStart(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="send">Fim</Label>
+                  <Input
+                    id="send"
+                    type="date"
+                    value={end}
+                    onChange={(e) => setEnd(e.target.value)}
+                  />
+                </div>
               </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="sstart">Início</Label>
-                <Input
-                  id="sstart"
-                  type="date"
-                  value={start}
-                  onChange={(e) => setStart(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="send">Fim</Label>
-                <Input id="send" type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
-              </div>
-            </div>
-            {issues.inverted ? (
-              <ErrorText>A data de fim não pode ser anterior à de início.</ErrorText>
-            ) : start && end ? (
-              <p className="text-xs text-muted-foreground">
-                Duração: {diffDays(start, end)} dias corridos
-              </p>
-            ) : null}
-            {issues.overlaps.length > 0 ? (
-              <p className="text-xs text-amber-600 dark:text-amber-400">
-                As datas se sobrepõem {issues.overlaps.length === 1 ? "à sprint" : "às sprints"}{" "}
-                {issues.overlaps.map((s) => s.code).join(", ")}. Você ainda pode salvar.
-              </p>
-            ) : null}
-            {sprint ? (
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              {issues.inverted ? (
+                <ErrorText>A data de fim não pode ser anterior à de início.</ErrorText>
+              ) : start && end ? (
                 <p className="text-xs text-muted-foreground">
-                  {sprint.planning_locked_at
-                    ? `Planejamento fechado em ${new Date(sprint.planning_locked_at).toLocaleString(
-                        "pt-BR",
-                        { dateStyle: "short", timeStyle: "short" },
-                      )}`
-                    : "Planejamento em aberto"}
+                  Duração: {diffDays(start, end)} dias corridos
                 </p>
-                <PlanningLockButton sprint={sprint} />
-              </div>
-            ) : null}
-          </DialogBody>
+              ) : null}
+              {issues.overlaps.length > 0 ? (
+                <p className="text-xs text-amber-600 dark:text-amber-400">
+                  As datas se sobrepõem {issues.overlaps.length === 1 ? "à sprint" : "às sprints"}{" "}
+                  {issues.overlaps.map((s) => s.code).join(", ")}. Você ainda pode salvar.
+                </p>
+              ) : null}
+              {sprint ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">
+                    {sprint.planning_locked_at
+                      ? `Planejamento fechado em ${new Date(
+                          sprint.planning_locked_at,
+                        ).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
+                      : "Planejamento em aberto"}
+                  </p>
+                  <PlanningLockButton sprint={sprint} />
+                </div>
+              ) : null}
+            </DialogBody>
 
-          <DialogFooter className="sm:justify-between">
-            {sprint ? (
-              <Button
-                variant="ghost"
-                className="text-destructive-text hover:text-destructive-text"
-                onClick={() => setConfirming(true)}
-              >
-                <Trash2 className="size-4" /> Excluir
-              </Button>
-            ) : (
-              <span />
-            )}
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={close} disabled={busy}>
-                Cancelar
-              </Button>
-              <Button onClick={requestSave} disabled={!canSave || save.isPending}>
-                Salvar
-              </Button>
-            </div>
-          </DialogFooter>
+            <DialogFooter className="sm:justify-between">
+              {sprint ? (
+                <Button
+                  variant="ghost"
+                  className="text-destructive-text hover:text-destructive-text"
+                  onClick={() => setConfirming(true)}
+                >
+                  <Trash2 className="size-4" /> Excluir
+                </Button>
+              ) : (
+                <span />
+              )}
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={close} disabled={busy}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={!canSave || save.isPending}>
+                  Salvar
+                </Button>
+              </div>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
