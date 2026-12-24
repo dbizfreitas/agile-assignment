@@ -7,8 +7,9 @@ import { useRoutes } from "./use-routes";
 // do papel e a das rotas.
 export function useAuthorizedSession() {
   const { session, loading: sessionLoading } = useSession();
-  const { role, isAdmin, canEdit, canView, loading: roleLoading } = useRole(session?.user.id);
-  const { routes, loading: routesLoading } = useRoutes(session?.user.id);
+  const roleQ = useRole(session?.user.id);
+  const routesQ = useRoutes(session?.user.id);
+  const { role, isAdmin, canEdit, canView } = roleQ;
 
   return {
     session,
@@ -16,7 +17,16 @@ export function useAuthorizedSession() {
     isAdmin,
     canEdit,
     canView,
-    routes,
-    loading: sessionLoading || (Boolean(session) && (roleLoading || routesLoading)),
+    routes: routesQ.routes,
+    loading: sessionLoading || (Boolean(session) && (roleQ.loading || routesQ.loading)),
+    /** Não deu para saber o papel. */
+    roleFailed: roleQ.failed,
+    /** Não deu para saber o papel ou, tendo papel, as rotas. */
+    accessFailed: roleQ.failed || (canView && routesQ.failed),
+    /** Refaz só o que falhou. */
+    retryAccess: () => {
+      if (roleQ.failed) void roleQ.refetch();
+      if (routesQ.failed) void routesQ.refetch();
+    },
   };
 }

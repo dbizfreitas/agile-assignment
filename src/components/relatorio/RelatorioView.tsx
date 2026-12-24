@@ -3,7 +3,8 @@ import { ArrowLeft, Info } from "lucide-react";
 import { ChangeTimeline } from "@/components/relatorio/ChangeTimeline";
 import { ComparisonTable } from "@/components/relatorio/ComparisonTable";
 import { PlanningLockButton } from "@/components/relatorio/PlanningLockButton";
-import { Filter, LoadError, Message } from "@/components/relatorio/ReportControls";
+import { LoadError } from "@/components/LoadError";
+import { Filter, Message } from "@/components/relatorio/ReportControls";
 import { ReportSummary } from "@/components/relatorio/ReportSummary";
 import { Button } from "@/components/ui/button";
 import { useAllocationReport } from "@/hooks/use-allocation-report";
@@ -79,9 +80,21 @@ export function RelatorioView({
 
   const renderBody = () => {
     if (sprintsQ.isLoading || report.isLoading) return <Message>Carregando relatório…</Message>;
-    if (sprintsQ.error && !sprintsQ.data) return <LoadError onRetry={() => sprintsQ.refetch()} />;
+    if (sprintsQ.error && !sprintsQ.data)
+      return (
+        <LoadError
+          message="Não foi possível carregar o relatório."
+          onRetry={() => sprintsQ.refetch()}
+        />
+      );
     if (!sprint) return <Message>O {project} ainda não tem sprints cadastradas.</Message>;
-    if (report.error) return <LoadError onRetry={() => report.refetch()} />;
+    if (report.error)
+      return (
+        <LoadError
+          message="Não foi possível carregar o relatório."
+          onRetry={() => report.refetch()}
+        />
+      );
     if (!data) return null;
 
     const { notice, finalAt, endAt } = data.window;

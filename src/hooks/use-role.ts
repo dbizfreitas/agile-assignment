@@ -27,6 +27,9 @@ export function useRole(userId: string | undefined) {
     isAdmin: role === "admin",
     canEdit: role === "admin" || role === "editor",
     canView: role !== null,
-    loading: q.isLoading,
+    // Sem resposta não é "sem papel": quem consome precisa distinguir (#255).
+    loading: q.data === undefined && !q.isError,
+    failed: q.data === undefined && q.isError,
+    refetch: q.refetch,
   };
 }

@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useAuthorizedSession } from "@/hooks/use-authorized-session";
 import { AuthCard } from "@/components/AuthCard";
+import { AccessCheckFailed } from "@/components/AccessCheckFailed";
 import { AccessDenied } from "@/components/AccessDenied";
 import { AdminView } from "@/components/admin/AdminView";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/admin")({
 });
 
 function AdminPage() {
-  const { session, loading, isAdmin } = useAuthorizedSession();
+  const { session, loading, isAdmin, roleFailed, retryAccess } = useAuthorizedSession();
 
   if (loading) {
     return (
@@ -25,6 +26,8 @@ function AdminPage() {
   }
 
   if (!session) return <AuthCard />;
+
+  if (roleFailed) return <AccessCheckFailed onRetry={retryAccess} />;
 
   if (!isAdmin) {
     return (

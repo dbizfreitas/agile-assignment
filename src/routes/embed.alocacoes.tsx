@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { BoardGrid } from "@/components/BoardGrid";
 import { AuthCard } from "@/components/AuthCard";
+import { AccessCheckFailed } from "@/components/AccessCheckFailed";
 import { AccessDenied } from "@/components/AccessDenied";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -64,7 +65,8 @@ export const Route = createFileRoute("/embed/alocacoes")({
 function EmbedAlocacoes() {
   const { project: fromUrl, ...filters } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { session, loading, canEdit, canView, routes } = useAuthorizedSession();
+  const { session, loading, canEdit, canView, routes, accessFailed, retryAccess } =
+    useAuthorizedSession();
 
   // `replace`: não polui o histórico; patch com `undefined` remove a chave.
   const onFiltersChange = (patch: Partial<BoardSearch>) =>
@@ -79,6 +81,8 @@ function EmbedAlocacoes() {
   }
 
   if (!session) return <AuthCard />;
+
+  if (accessFailed) return <AccessCheckFailed onRetry={retryAccess} />;
 
   if (!canView) {
     return (

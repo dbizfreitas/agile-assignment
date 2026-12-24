@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -146,7 +147,7 @@ export function SprintDialog({
             </DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-4">
+          <DialogBody className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="scode">Sprint</Label>
@@ -234,7 +235,7 @@ export function SprintDialog({
                 <PlanningLockButton sprint={sprint} />
               </div>
             ) : null}
-          </div>
+          </DialogBody>
 
           <DialogFooter className="sm:justify-between">
             {sprint ? (
