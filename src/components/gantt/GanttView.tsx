@@ -44,7 +44,7 @@ import { ContextBar, type Selected } from "./ContextBar";
 import { GanttLegend } from "./GanttLegend";
 import { GanttQuarterSection } from "./GanttQuarterSection";
 import type { GanttGhost, GanttRowActions } from "./GanttRowView";
-import { DEV_COL_PX, WEEK_MIN_PX } from "./layout";
+import { DEV_COL_PX, STICKY_TOP_PX, WEEK_MIN_PX } from "./layout";
 import { useBarDrag } from "./use-bar-drag";
 
 /** A barra que contém o primeiro dos cards que ainda existir. */
@@ -64,8 +64,10 @@ function findBar(
   return null;
 }
 
-/** Espaço que a barra de contexto cobre no rodapé da grade. */
-const CONTEXT_BAR_PX = 60;
+/** Mínimo reservado no rodapé da grade: a barra de contexto de uma linha. */
+const CONTEXT_BAR_MIN_PX = 60;
+/** `bottom-4` da barra de contexto e uma folga. */
+const CONTEXT_BAR_GAP_PX = 20;
 
 type Editing = {
   bar: GanttBar;
@@ -353,6 +355,10 @@ export function GanttView({
     }
   }, [quarters, today]);
 
+  // O que a barra de contexto cobre no rodapé da grade.
+  const [panelHeight, setPanelHeight] = useState(0);
+  const covered = Math.max(CONTEXT_BAR_MIN_PX, panelHeight + CONTEXT_BAR_GAP_PX);
+
   // A barra de contexto não pode cobrir a demanda que acabou de ser
   // selecionada. No arraste, quem rola a grade é o próprio gesto.
   const selectedId = selected?.bar.id;
@@ -362,9 +368,12 @@ export function GanttView({
     if (!container || !selectedId || dragging) return;
     const bar = container.querySelector(`[data-bar="${CSS.escape(selectedId)}"]`);
     if (!bar) return;
-    const limit = container.getBoundingClientRect().bottom - CONTEXT_BAR_PX;
-    container.scrollTop += Math.max(0, bar.getBoundingClientRect().bottom - limit);
-  }, [selectedId, dragging]);
+    const view = container.getBoundingClientRect();
+    const rect = bar.getBoundingClientRect();
+    // Em janela baixa, subir demais esconderia a barra sob o cabeçalho fixo.
+    const room = rect.top - view.top - STICKY_TOP_PX;
+    container.scrollTop += Math.max(0, Math.min(rect.bottom - (view.bottom - covered), room));
+  }, [selectedId, dragging, covered]);
 
   const maxWeeks = Math.max(0, ...quarters.map((q) => q.slots.length));
   const lossy = confirmation ? lossyDeletes(confirmation.changes) : [];
@@ -384,13 +393,13 @@ export function GanttView({
         <div
           ref={scrollRef}
           className="h-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
-          style={{ scrollPaddingBottom: CONTEXT_BAR_PX }}
+          style={{ scrollPaddingBottom: covered }}
         >
           {/* Largura mínima explícita: com `min-w-max` os rótulos truncados
             esticariam as colunas até o texto inteiro. */}
           <div
             className="w-full"
-            style={{ minWidth: DEV_COL_PX + maxWeeks * WEEK_MIN_PX, paddingBottom: CONTEXT_BAR_PX }}
+            style={{ minWidth: DEV_COL_PX + maxWeeks * WEEK_MIN_PX, paddingBottom: covered }}
           >
             {quarters.map((q) => {
               // Colunas do trimestre que a prévia toca.
@@ -472,6 +481,7 @@ export function GanttView({
             focusBar();
           }}
           onUndo={undo}
+          onHeight={setPanelHeight}
         />
       </div>
 

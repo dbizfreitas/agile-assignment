@@ -1,14 +1,17 @@
+import { useLayoutEffect, useRef } from "react";
 import { Undo2, X } from "lucide-react";
+import { TicketSummary } from "@/components/TicketLinks";
 import { Button } from "@/components/ui/button";
-import type { Allocation } from "@/lib/board";
+import { formatRange, hasSpecStatus, tipoInfo, type Allocation } from "@/lib/board";
 import { categoryOf, type AllocationCategory } from "@/lib/categories";
 import type { GanttBar, GanttQuarter, GanttRow } from "@/lib/gantt";
 import type { BarEdit } from "@/lib/gantt-edit";
+import { uniqueTickets } from "@/lib/tickets";
 
 export type Selected = { quarter: GanttQuarter; row: GanttRow; bar: GanttBar };
 
 /**
- * Resumo da barra selecionada ou da prévia do gesto. Flutua sobre o rodapé da
+ * Detalhes da barra selecionada ou prévia do gesto. Flutua sobre o rodapé da
  * grade em vez de ocupar uma linha: aparecer não pode deslocar as linhas no
  * meio de um arraste (#256).
  */
@@ -25,6 +28,7 @@ export function ContextBar({
   onConfirm,
   onCancel,
   onUndo,
+  onHeight,
 }: {
   selected: Selected | null;
   preview: { mode: BarEdit["mode"]; text: string } | null;
@@ -39,30 +43,97 @@ export function ContextBar({
   onConfirm: () => void;
   onCancel: () => void;
   onUndo: () => void;
+  /** Altura do painel em px (0 sem painel). Não muda durante um gesto. */
+  onHeight: (px: number) => void;
 }) {
   const undoable = canEdit && canUndo;
-  if (!selected && !preview && !undoable) return null;
+  const visible = selected != null || preview != null || undoable;
+  const previewing = preview != null;
 
-  let text = "";
+  const panelRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // No gesto o painel encolhe para uma linha: repassar isso encurtaria a
+    // rolagem da grade e faria as linhas pularem.
+    if (previewing) return;
+    const panel = panelRef.current;
+    if (!panel) {
+      onHeight(0);
+      return;
+    }
+    const measure = () => onHeight(panel.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [visible, previewing, onHeight]);
+
+  // Outra demanda começa do topo.
+  const contentRef = useRef<HTMLDivElement>(null);
+  const barId = selected?.bar.id;
+  useLayoutEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  }, [barId]);
+
+  if (!visible) return null;
+
+  let summary = null;
+  let details = null;
   if (preview) {
-    text = preview.text;
+    summary = <p>{preview.text}</p>;
   } else if (selected) {
     const { quarter, row, bar } = selected;
     const first = quarter.slots[bar.from]!;
     const last = quarter.slots[bar.to]!;
-    text = [
-      `Selecionado — ${row.dev.name}`,
-      `${quarter.label} ${quarter.year}`,
-      `${first.sprint.code} · sem. ${first.week.number} → ${last.sprint.code} · sem. ${last.week.number}`,
+    const specified = bar.segments.every((s) => s.allocation.status === "especificada");
+    const meta = [
+      row.dev.name,
+      hasSpecStatus(bar.tipo) ? (specified ? "Especificada" : "Não especificada") : null,
+      tipoInfo(bar.tipo).label,
       categoryOf(bar.segments[0]!.allocation, categories).name,
-    ].join(" · ");
+      formatRange(first.week.start, last.week.end),
+      `${first.sprint.code} · sem. ${first.week.number} → ${last.sprint.code} · sem. ${last.week.number}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const tickets = uniqueTickets(bar.segments.flatMap((s) => s.allocation.tickets));
+    const notes = [
+      ...new Set(bar.segments.map((s) => s.allocation.notes?.trim() ?? "").filter(Boolean)),
+    ];
+    summary = (
+      <>
+        <p className="text-base font-semibold">{bar.title}</p>
+        <p className="text-muted-foreground">{meta}</p>
+      </>
+    );
+    details = (
+      <>
+        <TicketSummary tickets={tickets} showAll className="mt-1 break-all" />
+        {notes.map((note) => (
+          <p key={note} className="mt-1 whitespace-pre-wrap">
+            {note}
+          </p>
+        ))}
+      </>
+    );
   }
 
   return (
-    <div className="absolute inset-x-3 bottom-4 z-50 flex h-10 items-center gap-2 overflow-x-auto whitespace-nowrap rounded-md border border-border bg-surface-2 px-3 text-sm shadow-lg board-scroll">
-      <p aria-live="polite" className={selected ? "" : "text-muted-foreground"}>
-        {text}
-      </p>
+    <div
+      ref={panelRef}
+      className={`absolute inset-x-3 bottom-4 z-50 flex gap-2 rounded-md border border-border bg-surface-2 px-3 text-sm shadow-lg ${
+        preview
+          ? "h-10 items-center overflow-x-auto whitespace-nowrap board-scroll"
+          : "max-h-[min(10rem,calc(100%-2rem))] flex-col py-1.5"
+      }`}
+    >
+      {/* `contents` na prévia: o texto entra direto na linha dos botões. */}
+      <div
+        ref={contentRef}
+        className={preview ? "contents" : "min-h-0 flex-1 overflow-y-auto break-words board-scroll"}
+      >
+        <div aria-live="polite">{summary}</div>
+        {details}
+      </div>
       {preview ? (
         <>
           <span className="text-xs text-muted-foreground">
@@ -78,7 +149,8 @@ export function ContextBar({
           </Button>
         </>
       ) : (
-        <>
+        // Muitos "Editar" rolam aqui sem tomar o lugar dos detalhes.
+        <div className="flex max-h-[4.25rem] shrink-0 flex-wrap gap-2 overflow-y-auto p-0.5 board-scroll">
           {selected && canEdit ? (
             <>
               <Button
@@ -138,7 +210,7 @@ export function ContextBar({
               </Button>
             ) : null}
           </div>
-        </>
+        </div>
       )}
     </div>
   );
