@@ -12,6 +12,7 @@ import { formatRange, type Sprint } from "@/lib/board";
 import type { JiraProjectKey } from "@/lib/projects";
 import type { SprintWindow } from "@/lib/relatorio/compare";
 import { defaultSprint, TIME_ZONE, todayIso, type ReportSearch } from "@/lib/relatorio/search";
+import { chosenSprint } from "@/lib/relatorio/switch";
 import { CHANGE_KINDS, type ChangeKind } from "@/lib/relatorio/types";
 
 const ALL = "todos";
@@ -135,7 +136,10 @@ export function RelatorioView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      <ReportHeader current="relatorio" search={{ sprint: sprint?.id ?? filters.sprint, pessoa }}>
+      <ReportHeader
+        current="relatorio"
+        search={{ sprint: chosenSprint(sprintsQ.data, filters.sprint), pessoa }}
+      >
         {sprint ? (
           <>
             <Filter

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { shellBlock, tabForRouteId, type AppRoute } from "@/components/shell/tabs";
+import { brandTag, shellBlock, tabForRouteId, type AppRoute } from "@/components/shell/tabs";
 
 const routes = (...r: AppRoute[]) => new Set<AppRoute>(r);
 
@@ -33,4 +33,11 @@ describe("shellBlock", () => {
     expect(shellBlock("/_shell/alocacoes_/pessoas", access)).toBeNull();
     expect(shellBlock("/_shell/", access)).toBeNull();
   });
+});
+
+test("a marca só cede o h1 quando o relatório é exibido", () => {
+  const liberada = { isAdmin: false, routes: routes("alocacoes") };
+  expect(brandTag("/_shell/alocacoes_/pessoas", liberada)).toBe("p");
+  expect(brandTag("/_shell/alocacoes_/pessoas", { isAdmin: false, routes: routes() })).toBe("h1");
+  expect(brandTag("/_shell/alocacoes", liberada)).toBe("h1");
 });

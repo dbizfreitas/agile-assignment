@@ -6,7 +6,7 @@ import { SkipLink } from "@/components/SkipLink";
 import { ProjectSelect, type ProjectOption } from "@/components/ProjectSelect";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { supabase } from "@/integrations/supabase/client";
-import { ADMIN_ROUTE_ID, TABS, tabForRouteId, type AppRoute } from "./tabs";
+import { ADMIN_ROUTE_ID, TABS, brandTag, tabForRouteId, type AppRoute } from "./tabs";
 
 const TAB_BASE =
   "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors";
@@ -37,8 +37,7 @@ export function AppShell({
   const visibleTabs = TABS.filter((t) => routes.has(t.id));
   // Usuários não é de um projeto.
   const adminPage = routeId === ADMIN_ROUTE_ID;
-  // Cada relatório tem o próprio `h1` (`ReportHeader`).
-  const Brand = routeId?.startsWith("/_shell/alocacoes_/") ? "p" : "h1";
+  const Brand = brandTag(routeId, { isAdmin, routes });
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background">

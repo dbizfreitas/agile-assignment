@@ -62,3 +62,16 @@ export function shellBlock(
   const tab = tabForRouteId(routeId);
   return tab && !routes.has(tab.id) ? "guia" : null;
 }
+
+/**
+ * Cada relatório tem o próprio `h1` (`ReportHeader`), e a marca cede o dela.
+ * Com a guia barrada o relatório não aparece, e a página ficaria sem `h1`.
+ */
+export function brandTag(
+  routeId: string | undefined,
+  access: { isAdmin: boolean; routes: ReadonlySet<AppRoute> },
+): "h1" | "p" {
+  return routeId?.startsWith("/_shell/alocacoes_/") && shellBlock(routeId, access) === null
+    ? "p"
+    : "h1";
+}
