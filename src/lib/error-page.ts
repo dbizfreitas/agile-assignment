@@ -1,4 +1,5 @@
 import { CONFIG_ERROR_MARKER, isConfigError } from "./config-error";
+import { pageTitle } from "./page-meta";
 
 export function renderErrorPage(error?: unknown): string {
   const config = isConfigError(error);
@@ -11,7 +12,7 @@ export function renderErrorPage(error?: unknown): string {
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <title>${title}</title>
+    <title>${pageTitle(title)}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <style>
       body { font: 15px/1.5 system-ui, -apple-system, sans-serif; background: #111822; color: #f8fafc; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
@@ -25,14 +26,14 @@ export function renderErrorPage(error?: unknown): string {
     </style>
   </head>
   <body>
-    <div class="card">
+    <main class="card">
       <h1>${title}</h1>
       <p>${detail}</p>
       <div class="actions">
         <button class="primary" onclick="location.reload()">Tentar de novo</button>
         <a class="secondary" href="/">Ir para o início</a>
       </div>
-    </div>
+    </main>
   </body>
 </html>`;
 }

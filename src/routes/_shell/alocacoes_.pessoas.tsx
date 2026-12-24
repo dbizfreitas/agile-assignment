@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PessoasView } from "@/components/relatorio/PessoasView";
 import { useShell } from "@/components/shell/shell-context";
 import { parsePersonSearch, type PersonSearch } from "@/lib/relatorio/demand-search";
+import { pageMeta } from "@/lib/page-meta";
 
 const DESCRIPTION = "Em quais demandas cada pessoa esteve alocada, com sprints e dias.";
 
@@ -10,16 +11,7 @@ const DESCRIPTION = "Em quais demandas cada pessoa esteve alocada, com sprints e
 export const Route = createFileRoute("/_shell/alocacoes_/pessoas")({
   ssr: false,
   validateSearch: parsePersonSearch,
-  head: () => ({
-    meta: [
-      { title: "Relatório por pessoa — Sprint Board" },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Relatório por pessoa — Sprint Board" },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: pageMeta({ name: "Relatório por pessoa", description: DESCRIPTION }) }),
   component: PessoasPage,
 });
 

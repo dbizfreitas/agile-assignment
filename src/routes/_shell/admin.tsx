@@ -2,12 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AccessDenied } from "@/components/AccessDenied";
 import { AdminView } from "@/components/admin/AdminView";
 import { useShell } from "@/components/shell/shell-context";
+import { pageMeta } from "@/lib/page-meta";
 
 export const Route = createFileRoute("/_shell/admin")({
   ssr: false,
-  head: () => ({
-    meta: [{ title: "Usuários — Sprint Board" }, { name: "robots", content: "noindex" }],
-  }),
+  head: () => ({ meta: pageMeta({ name: "Usuários", noindex: true }) }),
   component: AdminPage,
 });
 

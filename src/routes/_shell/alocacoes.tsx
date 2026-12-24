@@ -15,6 +15,7 @@ import {
 } from "@/lib/board-session";
 import { decodeVisibility, storageKey } from "@/lib/board-visibility";
 import { ls, save } from "@/lib/local-storage";
+import { pageMeta } from "@/lib/page-meta";
 
 const DESCRIPTION =
   "Alocações de sprints × pessoas, com status coloridos, tickets, férias e realocação por arrastar e soltar.";
@@ -25,16 +26,7 @@ export const Route = createFileRoute("/_shell/alocacoes")({
   // opcionais: `<Link to="/alocacoes">` e o redirect da casca seguem sem
   // `search`. O projeto NÃO entra aqui: é da casca (seletor do cabeçalho).
   validateSearch: parseBoardSearch,
-  head: () => ({
-    meta: [
-      { title: "Alocações — Sprint Board" },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Alocações — Sprint Board" },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: pageMeta({ name: "Alocações", description: DESCRIPTION }) }),
   component: AlocacoesPage,
 });
 

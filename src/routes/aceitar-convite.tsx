@@ -10,12 +10,11 @@ import { Label } from "@/components/ui/label";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ErrorText } from "@/components/ErrorText";
 import { authErrorMessage } from "@/lib/auth-errors";
+import { pageMeta } from "@/lib/page-meta";
 
 export const Route = createFileRoute("/aceitar-convite")({
   ssr: false,
-  head: () => ({
-    meta: [{ title: "Aceitar convite — Sprint Board" }, { name: "robots", content: "noindex" }],
-  }),
+  head: () => ({ meta: pageMeta({ name: "Aceitar convite", noindex: true }) }),
   component: AcceptInvite,
 });
 
@@ -47,15 +46,16 @@ function AcceptInvite() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
+      <main className="flex min-h-screen items-center justify-center bg-background">
+        <h1 className="sr-only">Aceitar convite</h1>
         <p className="text-sm text-muted-foreground">Validando convite...</p>
-      </div>
+      </main>
     );
   }
 
   if (!session) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+      <main className="flex min-h-screen items-center justify-center bg-background px-4">
         <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-8 text-center shadow-pop">
           <h1 className="text-lg font-semibold">Convite inválido ou expirado</h1>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -65,12 +65,12 @@ function AcceptInvite() {
             <Link to="/">Ir para o login</Link>
           </Button>
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-8 shadow-pop">
         <div className="mb-6 flex items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-lg bg-primary/15 text-primary">
@@ -123,6 +123,6 @@ function AcceptInvite() {
           </Button>
         </form>
       </div>
-    </div>
+    </main>
   );
 }

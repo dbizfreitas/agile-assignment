@@ -56,14 +56,16 @@ export function AuthCard() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-8 shadow-pop">
         <div className="mb-6 flex items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-lg bg-primary/15 text-primary">
             <LayoutGrid className="size-5" />
           </span>
           <div>
-            <h1 className="text-lg font-semibold">Sprint Board</h1>
+            <h1 className="text-lg font-semibold">
+              <span className="sr-only">Entrar no </span>Sprint Board
+            </h1>
             <p className="text-xs text-muted-foreground">Alocação de demandas do time</p>
           </div>
           <div className="ml-auto">
@@ -140,6 +142,6 @@ export function AuthCard() {
           e senha.
         </p>
       </div>
-    </div>
+    </main>
   );
 }
