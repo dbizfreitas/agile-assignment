@@ -1,6 +1,7 @@
 -- Suíte de verificação das issues #298 e #300 (migrations 20261226120000 a
 -- 20261226122000). Roda numa transação com ROLLBACK: não deixa resíduo.
--- Colar no SQL Editor do Supabase e executar por completo.
+-- Colar no SQL Editor do Supabase e executar por completo, separada das migrations:
+-- o valor novo do enum só vale depois do COMMIT delas.
 -- Sucesso = um NOTICE 'Seção N OK' por seção. Falha = ERROR com a asserção.
 --
 -- A disputa entre dois administradores precisa de duas sessões e não cabe aqui.
@@ -20,9 +21,6 @@ BEGIN
 
   IF NOT has_function_privilege('authenticated', 'public.record_access_link(text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'FALHA 1.1: authenticated não tem EXECUTE em record_access_link';
-  END IF;
-  IF has_function_privilege('authenticated', 'private.lock_role_changes()', 'EXECUTE') THEN
-    RAISE EXCEPTION 'FALHA 1.2: lock_role_changes liberada para authenticated';
   END IF;
   RAISE NOTICE 'Seção 1 OK';
 END $$;
@@ -70,13 +68,22 @@ BEGIN
     RAISE EXCEPTION 'FALHA 2.3: esperada 1 linha no histórico, achou %', n;
   END IF;
 
-  -- 2.4 — sem conta: devolve false e não grava
-  IF public.record_access_link('link-smoke-ninguem@test.local') THEN
-    RAISE EXCEPTION 'FALHA 2.4: e-mail sem conta devolveu true';
+  -- 2.4 — sem conta e sem convite: recusa
+  BEGIN
+    PERFORM public.record_access_link('link-smoke-novo@test.local');
+    RAISE EXCEPTION 'FALHA 2.4: e-mail sem conta nem convite foi aceito';
+  EXCEPTION WHEN sqlstate 'W2004' THEN NULL;
+  END;
+
+  -- 2.5 — convite novo: devolve false e fica só a linha de create_invitation
+  PERFORM public.create_invitation('link-smoke-novo@test.local', 'viewer');
+  IF public.record_access_link('link-smoke-novo@test.local') THEN
+    RAISE EXCEPTION 'FALHA 2.5: convite novo devolveu true';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.role_audit_log
-              WHERE target_email = 'link-smoke-ninguem@test.local') THEN
-    RAISE EXCEPTION 'FALHA 2.5: e-mail sem conta gravou no histórico';
+  SELECT count(*) INTO n FROM public.role_audit_log
+   WHERE target_email = 'link-smoke-novo@test.local';
+  IF n <> 1 THEN
+    RAISE EXCEPTION 'FALHA 2.6: convite novo gravou % linhas, esperada 1', n;
   END IF;
   RAISE NOTICE 'Seção 2 OK';
 END $$;

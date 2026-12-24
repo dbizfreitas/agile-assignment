@@ -54,3 +54,10 @@ test("quem perdeu o papel recebe falta de permissão", async () => {
     ADMIN_SERVER_ERRORS.forbidden,
   );
 });
+
+test("sem conta nem convite é recusado, mesmo pedindo convite", async () => {
+  const { client } = fakeClient({ data: null, error: { code: "W2004" } });
+  expect(recordAccessLink(client, { email, kind: "invite" })).rejects.toThrow(
+    ADMIN_SERVER_ERRORS.unknownAccount,
+  );
+});

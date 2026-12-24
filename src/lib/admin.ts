@@ -60,5 +60,5 @@ export const ACTION_LABELS: Record<AuditEntry["action"], string> = {
   route_grant: "Guia concedida",
   route_revoke: "Guia revogada",
   delete: "Exclusão",
-  access_link: "Link de acesso gerado",
+  access_link: "Link de acesso",
 };

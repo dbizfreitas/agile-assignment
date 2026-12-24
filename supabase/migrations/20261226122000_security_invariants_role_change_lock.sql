@@ -284,7 +284,7 @@ BEGIN
   -- colapsados) contra o texto aplicado em
   -- 20261226121000_role_change_lock_and_access_link.sql.
   -- ============================================================
-  v_expected_src := 'BEGIN IF OLD.role <> ''admin''::public.app_role THEN IF TG_OP = ''DELETE'' THEN RETURN OLD; ELSE RETURN NEW; END IF; END IF; IF TG_OP = ''UPDATE'' AND NEW.role = ''admin''::public.app_role THEN RETURN NEW; END IF; -- Sem a trava, duas transações contam uma à outra e as duas passam. PERFORM private.lock_role_changes(); IF (SELECT count(*) FROM public.user_roles WHERE role = ''admin''::public.app_role AND user_id <> OLD.user_id) = 0 THEN RAISE EXCEPTION ''É necessário ao menos um administrador na plataforma'' USING ERRCODE = ''W2003''; END IF; IF TG_OP = ''DELETE'' THEN RETURN OLD; ELSE RETURN NEW; END IF; END';
+  v_expected_src := 'BEGIN IF OLD.role <> ''admin''::public.app_role THEN IF TG_OP = ''DELETE'' THEN RETURN OLD; ELSE RETURN NEW; END IF; END IF; IF TG_OP = ''UPDATE'' AND NEW.role = ''admin''::public.app_role THEN RETURN NEW; END IF; -- Sem a trava, duas transações contam uma à outra e as duas passam. PERFORM pg_advisory_xact_lock(hashtext(''public.user_roles'')); IF (SELECT count(*) FROM public.user_roles WHERE role = ''admin''::public.app_role AND user_id <> OLD.user_id) = 0 THEN RAISE EXCEPTION ''É necessário ao menos um administrador na plataforma'' USING ERRCODE = ''W2003''; END IF; IF TG_OP = ''DELETE'' THEN RETURN OLD; ELSE RETURN NEW; END IF; END';
 
   SELECT trim(regexp_replace(prosrc, '\s+', ' ', 'g')) INTO v_actual_src
     FROM pg_proc

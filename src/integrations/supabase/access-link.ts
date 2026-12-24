@@ -16,8 +16,9 @@ export async function recordAccessLink(
   const { data: recorded, error } = await client.rpc("record_access_link", { _email: email });
   if (error) {
     console.error("[admin] record_access_link falhou:", error);
-    throw new Error(error.code === "W2001" ? ERRORS.forbidden : ERRORS.recordLink);
+    if (error.code === "W2001") throw new Error(ERRORS.forbidden);
+    throw new Error(error.code === "W2004" ? ERRORS.unknownAccount : ERRORS.recordLink);
   }
-  // Sem conta: no convite é o esperado, e create_invitation já registrou.
+  // Convidado que ainda não tem conta: create_invitation já registrou.
   if (!recorded && kind !== "invite") throw new Error(ERRORS.unknownAccount);
 }

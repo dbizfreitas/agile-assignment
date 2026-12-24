@@ -10,19 +10,11 @@
 -- convite. O servidor antigo funciona com esta migration aplicada.
 
 -- ============================================================
--- 1. Trava única das mudanças de papel
+-- 1. A trava: pg_advisory_xact_lock(hashtext('public.user_roles'))
 -- ============================================================
--- Vale até o fim da transação. O comando seguinte enxerga o que a transação
--- anterior gravou, porque funções VOLATILE leem um retrato novo a cada comando.
-CREATE OR REPLACE FUNCTION private.lock_role_changes()
-RETURNS void
-LANGUAGE sql
-SET search_path = public
-AS $$
-  SELECT pg_advisory_xact_lock(hashtext('public.user_roles'));
-$$;
-
-REVOKE ALL ON FUNCTION private.lock_role_changes() FROM PUBLIC, anon, authenticated;
+-- A mesma chave nas três funções. Vale até o fim da transação; em READ COMMITTED
+-- (o padrão, e o do PostgREST) o comando seguinte enxerga o que a transação
+-- anterior gravou. SQL manual em REPEATABLE READ não fica protegido.
 
 -- ============================================================
 -- 2. guard_last_admin: cobre também mudança direta no banco e cascade
@@ -43,7 +35,7 @@ BEGIN
   END IF;
 
   -- Sem a trava, duas transações contam uma à outra e as duas passam.
-  PERFORM private.lock_role_changes();
+  PERFORM pg_advisory_xact_lock(hashtext('public.user_roles'));
 
   IF (SELECT count(*) FROM public.user_roles
       WHERE role = 'admin'::public.app_role AND user_id <> OLD.user_id) = 0 THEN
@@ -68,7 +60,7 @@ DECLARE
   v_current public.app_role;
 BEGIN
   -- Antes da permissão: quem foi rebaixado enquanto esperava é barrado abaixo.
-  PERFORM private.lock_role_changes();
+  PERFORM pg_advisory_xact_lock(hashtext('public.user_roles'));
 
   IF v_actor IS NULL OR NOT private.has_role(v_actor, 'admin'::public.app_role) THEN
     RAISE EXCEPTION 'Sem permissão' USING ERRCODE = 'W2001';
@@ -120,7 +112,7 @@ DECLARE
   v_role public.app_role;
 BEGIN
   -- Antes da permissão: quem foi rebaixado enquanto esperava é barrado abaixo.
-  PERFORM private.lock_role_changes();
+  PERFORM pg_advisory_xact_lock(hashtext('public.user_roles'));
 
   IF v_actor IS NULL OR NOT private.has_role(v_actor, 'admin'::public.app_role) THEN
     RAISE EXCEPTION 'Sem permissão' USING ERRCODE = 'W2001';
@@ -177,8 +169,9 @@ GRANT EXECUTE ON FUNCTION public.delete_platform_user(uuid) TO authenticated;
 -- ============================================================
 -- 4. Registro do link de acesso
 -- ============================================================
--- Devolve false, sem gravar, quando não há conta com o e-mail: é o convite novo,
--- que create_invitation já registrou. O link em si nunca chega ao banco.
+-- Devolve false, sem gravar, quando ainda não há conta mas quem chama acabou de
+-- convidar o e-mail: create_invitation já registrou. Sem conta e sem convite é
+-- erro, senão sairia um link sem registro. O link em si nunca chega ao banco.
 CREATE OR REPLACE FUNCTION public.record_access_link(_email text)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -197,6 +190,13 @@ BEGIN
   SELECT id, email INTO v_target, v_email
     FROM auth.users WHERE lower(email) = lower(trim(_email));
   IF v_target IS NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.invitations
+       WHERE email = lower(trim(_email)) AND invited_by = v_actor
+         AND consumed_at IS NULL AND expires_at > now()
+    ) THEN
+      RAISE EXCEPTION 'Não há conta nem convite pendente com este e-mail' USING ERRCODE = 'W2004';
+    END IF;
     RETURN false;
   END IF;
 
