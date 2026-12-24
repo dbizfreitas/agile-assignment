@@ -18,6 +18,10 @@ type CycleTimeSubView = "status" | "full";
 
 const LS_VIEW = "cycleTimeView";
 
+// `flex` só no ativo: solto, venceria o `hidden` do painel inativo.
+const PANE_CLASS =
+  "data-[state=active]:flex data-[state=active]:flex-1 data-[state=active]:flex-col";
+
 function prepare(
   resp: CycleTimeResponse | undefined,
   mode: CycleTimeMode,
@@ -89,8 +93,10 @@ export function CycleTimeView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      <main className="flex-1 overflow-y-auto p-4">
-        <Tabs value={subView} onValueChange={handleSubViewChange}>
+      <main className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+        {/* Cadeia flex até a tabela, sem `min-h-0` de propósito: em janela baixa a
+            altura mínima dela precisa empurrar e fazer o <main> rolar. */}
+        <Tabs value={subView} onValueChange={handleSubViewChange} className="flex flex-1 flex-col">
           {/* Toolbar do painel: as sub-visões e o "Recalcular" na mesma linha.
               "Recalcular" NÃO virou um botão global de atualizar: ele precisa
               mandar `force` ao servidor e o "Atualizar dados" do Compromisso
@@ -112,7 +118,7 @@ export function CycleTimeView() {
             </Button>
           </div>
 
-          <TabsContent value="status">
+          <TabsContent value="status" className={PANE_CLASS}>
             <CycleTimePane
               project={project}
               isLoading={stdQ.isLoading}
@@ -125,7 +131,7 @@ export function CycleTimeView() {
             />
           </TabsContent>
 
-          <TabsContent value="full">
+          <TabsContent value="full" className={PANE_CLASS}>
             <CycleTimePane
               project={project}
               isLoading={fullQ.isLoading}
