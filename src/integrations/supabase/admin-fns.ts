@@ -2,6 +2,7 @@
 // admin.server.ts e só é importada dinamicamente dentro dos handlers.
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { AccessLinkRequest } from "@/integrations/supabase/access-link";
 import type { PlatformUser } from "@/lib/admin";
 
 export const listPlatformUsers = createServerFn({ method: "GET" })
@@ -13,12 +14,12 @@ export const listPlatformUsers = createServerFn({ method: "GET" })
   });
 
 export const generateInviteLink = createServerFn({ method: "POST" })
-  .validator((data: { email: string; kind: "invite" | "magiclink" }) => data)
+  .validator((data: AccessLinkRequest) => data)
   .middleware([requireSupabaseAuth])
   .handler(async ({ context, data }): Promise<{ link: string }> => {
     const { assertAdmin, createInviteLink } = await import("./admin.server");
     await assertAdmin(context.supabase, context.userId);
-    return createInviteLink(data);
+    return createInviteLink(context.supabase, data);
   });
 
 export const deletePlatformUser = createServerFn({ method: "POST" })

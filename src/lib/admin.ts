@@ -26,7 +26,8 @@ export type AuditEntry = {
     | "cancel"
     | "route_grant"
     | "route_revoke"
-    | "delete";
+    | "delete"
+    | "access_link";
   target_email: string | null;
   actor_email: string | null;
   previous_role: AppRole | null;
@@ -59,4 +60,5 @@ export const ACTION_LABELS: Record<AuditEntry["action"], string> = {
   route_grant: "Guia concedida",
   route_revoke: "Guia revogada",
   delete: "Exclusão",
+  access_link: "Link de acesso",
 };

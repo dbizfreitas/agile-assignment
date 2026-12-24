@@ -516,6 +516,7 @@ export type Database = {
         Returns: undefined
       }
       provision_sso_user: { Args: { p_user_id: string }; Returns: boolean }
+      record_access_link: { Args: { _email: string }; Returns: boolean }
       reset_roulette: { Args: { _project: string }; Returns: undefined }
       set_user_role: {
         Args: {
@@ -560,6 +561,7 @@ export type Database = {
         | "route_grant"
         | "route_revoke"
         | "delete"
+        | "access_link"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -700,6 +702,7 @@ export const Constants = {
         "route_grant",
         "route_revoke",
         "delete",
+        "access_link",
       ],
     },
   },
