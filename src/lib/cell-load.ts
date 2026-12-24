@@ -1,4 +1,11 @@
-import { clampWeeksToSprint, demandasPhrase, type Allocation, type Sprint } from "@/lib/board";
+import {
+  clampWeeksToSprint,
+  demandasPhrase,
+  isDevAvailableInSprint,
+  type Allocation,
+  type Dev,
+  type Sprint,
+} from "@/lib/board";
 
 /** Carga de uma pessoa numa sprint (#129). */
 export type CellLoad = { demands: number; weeks: number };
@@ -19,4 +26,12 @@ export function loadLabel({ demands, weeks }: CellLoad): string | null {
   if (demands === 0) return null;
   const phrase = demandasPhrase(demands);
   return weeks === 0 ? phrase : `${phrase} · ${weeks} sem.`;
+}
+
+/** Cabeçalho da pessoa: sem demandas, diz por que a célula está vazia. */
+export function headerLoad(items: Allocation[], dev: Dev, sprint: Sprint): string {
+  const label = loadLabel(cellLoad(items, sprint));
+  if (label) return label;
+  if (!isDevAvailableInSprint(dev, sprint)) return "indisponível";
+  return items.length > 0 ? "férias" : "livre";
 }

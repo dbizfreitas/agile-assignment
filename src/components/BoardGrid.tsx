@@ -6,7 +6,7 @@ import { CategoriesDialog } from "@/components/CategoriesDialog";
 import { LoadError } from "@/components/LoadError";
 import { GanttView } from "@/components/gantt/GanttView";
 import { TIPO_ICON } from "@/components/gantt/category";
-import { cellLoad, loadLabel } from "@/lib/cell-load";
+import { cellLoad, headerLoad, loadLabel } from "@/lib/cell-load";
 import { sprintQuarterYear } from "@/lib/gantt";
 import { Input } from "@/components/ui/input";
 import {
@@ -123,8 +123,7 @@ const WEEK_BAND_MIN_PX = 30;
 const MOVED_HIGHLIGHT_MS = 2000;
 
 // O que fecha com um clique fora: esse clique não pode virar "nova demanda".
-const OPEN_LAYER =
-  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-hover-card]';
+const OPEN_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
 type CardDnd = {
   /** Lado do indicador de soltar neste card, ou `null` se ele não é o alvo. */
@@ -897,9 +896,7 @@ export function BoardGrid({
                   const team = teamById.get(d.team_id);
                   const availability = formatAvailability(d);
                   const load = headerSprint
-                    ? loadLabel(
-                        cellLoad(byCell.get(`${headerSprint.id}:${d.id}`) ?? [], headerSprint),
-                      )
+                    ? headerLoad(byCell.get(`${headerSprint.id}:${d.id}`) ?? [], d, headerSprint)
                     : null;
                   if (hidden(d)) {
                     // Faixa estreita no lugar do cabeçalho E das células da
@@ -1037,7 +1034,7 @@ export function BoardGrid({
                             </span>
                             {headerSprint ? (
                               <span className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-                                {headerSprint.code}: {load ?? "livre"}
+                                {headerSprint.code}: {load}
                               </span>
                             ) : null}
                           </button>
@@ -1621,7 +1618,7 @@ function AllocationChip({
           ) : null}
         </div>
       </HoverCardTrigger>
-      <HoverCardContent data-hover-card side="right" className="w-72 space-y-2">
+      <HoverCardContent side="right" className="w-72 space-y-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {hasSpecStatus(allocation.tipo) ? (
             <span

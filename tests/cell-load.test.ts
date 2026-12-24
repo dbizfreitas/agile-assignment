@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { Allocation, Sprint } from "@/lib/board";
-import { cellLoad, loadLabel } from "@/lib/cell-load";
+import type { Allocation, Dev, Sprint } from "@/lib/board";
+import { cellLoad, headerLoad, loadLabel } from "@/lib/cell-load";
 
 // 21 dias = 3 semanas.
 const SPRINT = { start_date: "2026-12-07", end_date: "2026-12-27" } as Sprint;
@@ -44,5 +44,26 @@ describe("rótulo da carga (#129)", () => {
 
   test("demandas e semanas", () => {
     expect(loadLabel({ demands: 3, weeks: 2 })).toBe("3 demandas · 2 sem.");
+  });
+});
+
+describe("carga no cabeçalho da pessoa (#129)", () => {
+  const dev = { available_from: null, available_to: null } as Dev;
+  const away = { available_from: null, available_to: "2026-12-20" } as Dev;
+
+  test("com demandas, o rótulo de carga, mesmo fora da disponibilidade", () => {
+    expect(headerLoad([card(1)], away, SPRINT)).toBe("1 demanda · 1 sem.");
+  });
+
+  test("sem demandas e fora da disponibilidade", () => {
+    expect(headerLoad([card(1, null, "ferias")], away, SPRINT)).toBe("indisponível");
+  });
+
+  test("só com férias", () => {
+    expect(headerLoad([card(1, 3, "ferias")], dev, SPRINT)).toBe("férias");
+  });
+
+  test("sem nada", () => {
+    expect(headerLoad([], dev, SPRINT)).toBe("livre");
   });
 });
