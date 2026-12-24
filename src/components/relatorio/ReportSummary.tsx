@@ -24,7 +24,7 @@ export function ReportSummary({ summary }: { summary: Summary }) {
           </Card>
         ))}
       </div>
-      <p className="mt-1.5 text-[11px] text-muted-foreground">Sprint inteira, sem contar férias.</p>
+      <p className="mt-1.5 text-xs text-muted-foreground">Sprint inteira, sem contar férias.</p>
     </section>
   );
 }

@@ -270,8 +270,8 @@ function truncate(s: string | undefined, n: number): string {
   return str.length > n ? str.slice(0, n) + "…" : str;
 }
 
-// Detalhamento de SP por origem (subtasks de história, histórias sem
-// subtasks, melhorias, tarefas, bugs, subtasks órfãs) — port de
+// Detalhamento de SP por origem (subtarefas de história, histórias sem
+// subtarefas, melhorias, tarefas, bugs, subtarefas órfãs) — port de
 // computeSPSummaryData em table.js.
 export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[]): SPSummaryData {
   const groups = computeIssueGroups(all);
@@ -292,12 +292,15 @@ export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[])
     const subSP = doneSubs.reduce((s, i) => s + (i.sp ?? 0), 0);
     const label =
       doneSubs.length > 0
-        ? `Subtasks de ${parent.key} (${truncate(parent.summary, 55)})`
-        : `${parent.key} (${truncate(parent.summary, 55)}) — subtasks não concluídas`;
+        ? `Subtarefas de ${parent.key} (${truncate(parent.summary, 55)})`
+        : `${parent.key} (${truncate(parent.summary, 55)}) — subtarefas não concluídas`;
     rows.push({
       label,
       labelHref: parent.url,
-      items: doneSubs.length > 0 ? `${doneSubs.length} subtasks` : "0 subtasks concluídas",
+      items:
+        doneSubs.length > 0
+          ? `${doneSubs.length} subtarefa${doneSubs.length !== 1 ? "s" : ""}`
+          : "0 subtarefas concluídas",
       sp: subSP,
     });
     totalSP += subSP;
@@ -314,7 +317,7 @@ export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[])
     const oSP = orphanSubs.reduce((s, i) => s + (i.sp ?? 0), 0);
     rows.push({
       label: "Subtarefas independentes (pai fora da sprint ou não concluído)",
-      items: `${orphanSubs.length} subtasks`,
+      items: `${orphanSubs.length} subtarefa${orphanSubs.length !== 1 ? "s" : ""}`,
       sp: oSP,
     });
     totalSP += oSP;
@@ -322,7 +325,7 @@ export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[])
 
   const storiesNoSub = vis.filter((i) => isStoryType(i.type) && !isHeader(i));
   const snsSP = storiesNoSub.reduce((s, i) => s + (i.sp ?? 0), 0);
-  rows.push({ label: "Histórias sem subtasks", items: storiesNoSub.length, sp: snsSP });
+  rows.push({ label: "Histórias sem subtarefas", items: storiesNoSub.length, sp: snsSP });
   totalSP += snsSP;
 
   const melh = vis.filter(
@@ -361,6 +364,18 @@ export function computeSPSummaryData(vis: IssueResponse[], all: IssueResponse[])
   const noSPItems = vis.filter((i) => i.sp == null && !isHeader(i) && i.type !== "Bug");
   const headers = doneParents.length + rollupHeaders.length;
   return { rows, totalSP, ignoredSP, noSPItems, headers, countable: vis.length - headers };
+}
+
+const SPRINT_DAY = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "America/Sao_Paulo",
+});
+
+// Fuso fixo: o Jira grava o fim do dia em UTC, que já é o dia seguinte lá.
+export function sprintDateLabel(iso: string | undefined): string {
+  const date = iso ? new Date(iso) : null;
+  return date && !Number.isNaN(date.getTime()) ? SPRINT_DAY.format(date) : "?";
 }
 
 // Carimbo de hora vivo: "há Xmin" muda sozinho e comunica a defasagem de

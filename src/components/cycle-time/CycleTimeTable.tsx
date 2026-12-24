@@ -151,7 +151,7 @@ export function CycleTimeTable({
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
         <div>
           <CardTitle className="text-sm font-semibold">{title}</CardTitle>
-          {subtitle ? <p className="text-[11px] text-muted-foreground">{subtitle}</p> : null}
+          {subtitle ? <p className="text-xs text-muted-foreground">{subtitle}</p> : null}
         </div>
         <div className="flex items-center gap-2">
           <HowItWorks />
@@ -296,11 +296,11 @@ export function CycleTimeTable({
                       {row.summary}
                     </TableCell>
                     <TableCell>
-                      <span className="inline-flex whitespace-nowrap rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      <span className="inline-flex whitespace-nowrap rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                         {row.current_status}
                       </span>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                       {row.fix_versions}
                     </TableCell>
                     {columns.map((st) => {

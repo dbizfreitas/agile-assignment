@@ -95,7 +95,7 @@ export function ComparisonTable({
               {group.name}
             </h3>
             {onlyCurrent ? null : (
-              <div className="grid grid-cols-2 gap-3 border-b border-border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="grid grid-cols-2 gap-3 border-b border-border px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 <span>Planejamento inicial</span>
                 <span>{currentLabel}</span>
               </div>
@@ -115,7 +115,7 @@ export function ComparisonTable({
                       {CHANGE_KINDS.filter((k) => e.row.kinds.includes(k.value)).map((k) => (
                         <span
                           key={k.value}
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${TAG_CLASS[k.value]}`}
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${TAG_CLASS[k.value]}`}
                         >
                           {k.label}
                         </span>
@@ -144,7 +144,7 @@ function Side({ state, note }: { state: AllocState | null; note?: string | undef
   return (
     <div className="min-w-0 break-words">
       <p className="text-sm">{demandLabel(state) || "(sem título)"}</p>
-      <p className="text-[11px] text-muted-foreground">{details.join(" · ")}</p>
+      <p className="text-xs text-muted-foreground">{details.join(" · ")}</p>
     </div>
   );
 }

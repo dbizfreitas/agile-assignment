@@ -8,8 +8,14 @@ import {
   getCountedCommitment,
   isRejected,
   makeIsHeader,
+  sprintDateLabel,
 } from "@/lib/compromisso/calc";
-import { computeStatusChartData } from "@/lib/compromisso/charts-data";
+import {
+  chartSummary,
+  computeSPChartData,
+  computeStatusChartData,
+  wrapName,
+} from "@/lib/compromisso/charts-data";
 import { daysTone } from "@/lib/compromisso/days-tone";
 import { keepAvailable, restorableAssignees } from "@/lib/compromisso/filters";
 import { buildRows } from "@/lib/compromisso/rows";
@@ -421,5 +427,44 @@ describe("restorableAssignees", () => {
 
   test("seleção vazia recebe o salvo de volta", () => {
     expect(restorableAssignees(new Set(), saved, ["Ana"], true)).toEqual(["Ana"]);
+  });
+});
+
+describe("datas e gráfico de SP (#164, #167, #272)", () => {
+  test("sprintDateLabel usa dd/MM no fuso de São Paulo", () => {
+    expect(sprintDateLabel("2026-10-19T02:00:00.000Z")).toBe("18/10");
+    expect(sprintDateLabel(undefined)).toBe("?");
+    expect(sprintDateLabel("")).toBe("?");
+  });
+
+  test("responsável inteiro; sem nome vira 'Sem responsável'", () => {
+    const list = [
+      issue("A-1", { assignee: "Ana Maria Prado", sp: 3 }),
+      issue("A-2", { assignee: "—", sp: 2 }),
+      issue("A-3", { assignee: "", sp: 1 }),
+    ];
+    expect(computeSPChartData(list, list, sprint)).toEqual([
+      { assignee: "Ana Maria Prado", done: 0, resto: 3 },
+      { assignee: "Sem responsável", done: 0, resto: 3 },
+    ]);
+  });
+
+  test("chartSummary", () => {
+    expect(chartSummary([{ assignee: "Ana", done: 3, resto: 5 }])).toBe(
+      "1 pessoa, 8 SP no total, 3 concluídos.",
+    );
+    expect(
+      chartSummary([
+        { assignee: "Ana", done: 1, resto: 0 },
+        { assignee: "Bia", done: 0, resto: 2 },
+        { assignee: "Sem responsável", done: 0, resto: 4 },
+      ]),
+    ).toBe("2 pessoas, 7 SP no total, 1 concluído.");
+  });
+
+  test("wrapName quebra em até duas linhas sem cortar", () => {
+    expect(wrapName("Ana Prado")).toEqual(["Ana Prado"]);
+    expect(wrapName("Maria Aparecida dos Santos")).toEqual(["Maria Aparecida", "dos Santos"]);
+    expect(wrapName("Bartholomeudossantos")).toEqual(["Bartholomeudossantos"]);
   });
 });

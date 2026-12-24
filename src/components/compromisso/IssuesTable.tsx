@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, ExternalLink } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -16,6 +16,7 @@ import { buildRows, typeKind, type SortCol } from "@/lib/compromisso/rows";
 import { statusTone, TONE_BADGE } from "@/lib/compromisso/status-tone";
 import type { IssueResponse } from "@/lib/compromisso/types";
 import type { ViewMode } from "./CompromissoSidebar";
+import { HelpPopover } from "./HelpPopover";
 
 const TYPE_BADGE: Record<string, string> = {
   story: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30",
@@ -29,7 +30,7 @@ const TYPE_BADGE: Record<string, string> = {
 function TypeBadge({ type }: { type: string }) {
   return (
     <span
-      className={`inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${TYPE_BADGE[typeKind(type)]}`}
+      className={`inline-flex rounded-md border px-1.5 py-0.5 text-xs font-semibold ${TYPE_BADGE[typeKind(type)]}`}
     >
       {type}
     </span>
@@ -47,14 +48,14 @@ function ChamadosCell({ values }: { values: string[] }) {
       {visible.map((c) => (
         <span
           key={c}
-          className="inline-flex rounded-md border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground"
+          className="inline-flex rounded-md border bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground"
         >
           {c}
         </span>
       ))}
       {extra > 0 ? (
         <span
-          className="inline-flex rounded-md border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground"
+          className="inline-flex rounded-md border bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground"
           title={values.join(", ")}
         >
           +{extra}
@@ -84,7 +85,7 @@ const DAYS_STYLE: Record<DaysTone, { cls: string; mark: string }> = {
 function DaysInStatus({ item }: { item: IssueResponse }) {
   const d = item.days_in_status;
   if (d == null) return <span className="text-muted-foreground">—</span>;
-  if (d === 0) return <span className="text-xs text-muted-foreground">&lt;1d</span>;
+  if (d === 0) return <span className="text-muted-foreground">&lt;1d</span>;
   const tone = DAYS_STYLE[daysTone(d, item.status, item.statusCategory)];
   return (
     <span
@@ -145,7 +146,7 @@ export function IssuesTable({
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
         <CardTitle className="text-sm font-semibold">Demandas</CardTitle>
-        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
           {vis.length}
         </span>
       </CardHeader>
@@ -169,6 +170,15 @@ export function IssuesTable({
                 sort={sort}
                 onSort={toggleSort}
                 className="whitespace-nowrap"
+                help={
+                  <HelpPopover label="Dias no status">
+                    <p>Dias corridos desde a última mudança de status.</p>
+                    <p className="mt-2">
+                      A cor e o símbolo mudam a partir de 4 (▲), 8 (◆) e 15 dias (■). Itens
+                      concluídos ou rejeitados não ganham destaque.
+                    </p>
+                  </HelpPopover>
+                }
               />
               <SortableHead col="sp" label="SP" sort={sort} onSort={toggleSort} />
             </TableRow>
@@ -253,12 +263,14 @@ function SortableHead({
   sort,
   onSort,
   className,
+  help,
 }: {
   col: SortCol;
   label: string;
   sort: Sort;
   onSort: (col: SortCol) => void;
   className?: string;
+  help?: ReactNode;
 }) {
   const active = sort.col === col;
   const Icon = active ? (sort.dir === 1 ? ArrowUp : ArrowDown) : ArrowUpDown;
@@ -275,6 +287,7 @@ function SortableHead({
         {label}
         <Icon className={`size-3 ${active ? "text-primary" : "opacity-40"}`} />
       </button>
+      {help}
     </TableHead>
   );
 }

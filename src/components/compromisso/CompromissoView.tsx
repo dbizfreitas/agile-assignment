@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getJiraIssues, getJiraSprint, getJiraSprints } from "@/integrations/jira/server-fns";
 import {
+  commitmentLabelFor,
   computeContabilizados,
   getCountedCommitment,
   isDoneInSprint,
@@ -402,9 +403,14 @@ function CompromissoContent({
           ) : null}
         </div>
       ) : null}
-      <SprintBar sprint={sprintData} hideGoal={hasCommitment} />
+      <SprintBar sprint={sprintData} withHeadline={hasCommitment} />
       {hasCommitment ? (
-        <CommitmentHeadline summary={summary} goal={sprintData.goal} filtered={filtered} />
+        <CommitmentHeadline
+          summary={summary}
+          goal={sprintData.goal}
+          filtered={filtered}
+          label={commitmentLabelFor(sprintData)}
+        />
       ) : null}
       {rejectedCount > 0 ? (
         <Button size="sm" variant="outline" onClick={onToggleRejected}>
