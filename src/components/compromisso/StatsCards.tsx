@@ -61,7 +61,7 @@ export function StatsCards({
 
   let doneLabel = "Concluído";
   let doneValue = `${pct}%`;
-  let doneSub = `${done.length} de ${vis.length} itens`;
+  let doneSub = `${done.length} de ${vis.length} ${vis.length === 1 ? "item" : "itens"}`;
   let doneKeys: string[] | null = null;
 
   if (viewMode === "done" && commitment.length) {
@@ -70,7 +70,7 @@ export function StatsCards({
     doneSub =
       summary.totalSP > 0
         ? `${fmtSP(summary.doneSP)} de ${fmtSP(summary.totalSP)} SP`
-        : `${summary.doneItems} de ${summary.totalItems} itens`;
+        : `${summary.doneItems} de ${summary.totalItems} ${summary.totalItems === 1 ? "item" : "itens"}`;
     if (filtered) doneSub += " · sem os filtros";
     doneKeys = commitment.map((i) => i.key);
   }

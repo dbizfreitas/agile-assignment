@@ -75,7 +75,6 @@ export function CompromissoView({
   // O projeto a que os filtros da URL pertencem. Atrasa em relação a `project`
   // até a URL do anterior ser limpa.
   const [urlProject, setUrlProject] = useState(project);
-  const [lastUpdate, setLastUpdate] = useState<number | null>(null);
   const [, setTick] = useState(0);
 
   const sprintsQ = useQuery({
@@ -108,10 +107,6 @@ export function CompromissoView({
     enabled: sprintId != null,
     staleTime: 60_000,
   });
-
-  useEffect(() => {
-    if (issuesQ.data) setLastUpdate(Date.now());
-  }, [issuesQ.data]);
 
   // Re-renderiza a cada 15s só pra atualizar o texto "há Xmin" — não refaz
   // nenhuma chamada de rede.
@@ -291,7 +286,8 @@ export function CompromissoView({
   const loading = sprintsQ.isLoading || issuesQ.isLoading || sprintQ.isLoading;
 
   // Um texto só para a barra lateral e a da sprint: o mesmo relógio (#174).
-  const updatedLabel = lastUpdate ? `Atualizado ${fmtRelativeTime(lastUpdate)}` : "";
+  // Conta da última busca, mesmo que ela tenha trazido os mesmos dados.
+  const updatedLabel = hasData ? `Atualizado ${fmtRelativeTime(dataAt)}` : "";
 
   return (
     // `min-h-0 flex-1` em vez de `h-screen`: quem ocupa a viewport é a casca.
