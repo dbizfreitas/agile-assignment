@@ -64,6 +64,9 @@ function findBar(
   return null;
 }
 
+/** Espaço que a barra de contexto cobre no rodapé da grade. */
+const CONTEXT_BAR_PX = 60;
+
 type Editing = {
   bar: GanttBar;
   edit: BarEdit;
@@ -350,6 +353,19 @@ export function GanttView({
     }
   }, [quarters, today]);
 
+  // A barra de contexto não pode cobrir a demanda que acabou de ser
+  // selecionada. No arraste, quem rola a grade é o próprio gesto.
+  const selectedId = selected?.bar.id;
+  const dragging = editing?.source === "mouse";
+  useLayoutEffect(() => {
+    const container = scrollRef.current;
+    if (!container || !selectedId || dragging) return;
+    const bar = container.querySelector(`[data-bar="${CSS.escape(selectedId)}"]`);
+    if (!bar) return;
+    const limit = container.getBoundingClientRect().bottom - CONTEXT_BAR_PX;
+    container.scrollTop += Math.max(0, bar.getBoundingClientRect().bottom - limit);
+  }, [selectedId, dragging]);
+
   const maxWeeks = Math.max(0, ...quarters.map((q) => q.slots.length));
   const lossy = confirmation ? lossyDeletes(confirmation.changes) : [];
   const lossyCodes = [
@@ -359,96 +375,104 @@ export function GanttView({
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       <GanttLegend categories={categories} />
-      <ContextBar
-        selected={selected}
-        preview={editing ? { mode: editing.edit.mode, text: previewText } : null}
-        categories={categories}
-        canEdit={actions.canEdit}
-        canUndo={history.canUndo}
-        pending={history.isPending}
-        onEdit={actions.onEditAllocation}
-        onClear={() => setSelection(null)}
-        onStart={(mode) => {
-          if (!selected) return;
-          startByKeyboard(selected.bar, mode);
-          focusBar();
-        }}
-        onConfirm={() => {
-          if (!editing) return;
-          focusBar();
-          commit(editing.bar, editing.edit, "teclado");
-        }}
-        onCancel={() => {
-          setEditing(null);
-          focusBar();
-        }}
-        onUndo={undo}
-      />
       {actions.canEdit ? (
         <p id="gantt-keys" className="sr-only">
           M move a demanda e R redimensiona.
         </p>
       ) : null}
-      <div
-        ref={scrollRef}
-        className="min-h-0 flex-1 overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
-      >
-        {/* Largura mínima explícita: com `min-w-max` os rótulos truncados
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={scrollRef}
+          className="h-full overflow-auto rounded-xl border border-grid-line bg-surface shadow-card board-scroll"
+          style={{ scrollPaddingBottom: CONTEXT_BAR_PX }}
+        >
+          {/* Largura mínima explícita: com `min-w-max` os rótulos truncados
             esticariam as colunas até o texto inteiro. */}
-        <div className="w-full" style={{ minWidth: DEV_COL_PX + maxWeeks * WEEK_MIN_PX }}>
-          {quarters.map((q) => {
-            // Colunas do trimestre que a prévia toca.
-            const touched = ghost
-              ? columns
-                  .get(q.key)!
-                  .flatMap((global, i) => (global >= ghost.from && global <= ghost.to ? [i] : []))
-              : [];
-            return (
-              <GanttQuarterSection
-                key={q.key}
-                quarter={q}
-                rows={rows.get(q.key) ?? []}
-                teams={teamById}
-                today={today}
-                collapsed={isCollapsed(q.key) && !(typed && touched.length > 0)}
-                onToggle={() => setToggled((prev) => new Map(prev).set(q.key, !isCollapsed(q.key)))}
-                onEditSprint={onEditSprint}
-                selection={
-                  selected && {
-                    barId: selected.bar.id,
-                    allocationId: selected.bar.segments.some(
-                      (s) => s.allocation.id === selection!.active,
-                    )
-                      ? selection!.active
-                      : selected.bar.segments[0]!.allocation.id,
-                  }
-                }
-                onSelect={(barId, allocationId) => {
-                  const bar = rows
+          <div
+            className="w-full"
+            style={{ minWidth: DEV_COL_PX + maxWeeks * WEEK_MIN_PX, paddingBottom: CONTEXT_BAR_PX }}
+          >
+            {quarters.map((q) => {
+              // Colunas do trimestre que a prévia toca.
+              const touched = ghost
+                ? columns
                     .get(q.key)!
-                    .flatMap((r) => r.bars)
-                    .find((b) => b.id === barId);
-                  if (bar) select(bar, allocationId);
-                }}
-                gesture={{
-                  editingId: editing?.bar.id ?? null,
-                  onStart: startByKeyboard,
-                  onPointerDown,
-                }}
-                ghost={
-                  ghost && touched.length > 0
-                    ? { ...ghost, from: touched[0]!, to: touched[touched.length - 1]! }
-                    : null
-                }
-                {...actions}
-                onEditAllocation={(a: Allocation) => {
-                  setEditing(null);
-                  actions.onEditAllocation(a);
-                }}
-              />
-            );
-          })}
+                    .flatMap((global, i) => (global >= ghost.from && global <= ghost.to ? [i] : []))
+                : [];
+              return (
+                <GanttQuarterSection
+                  key={q.key}
+                  quarter={q}
+                  rows={rows.get(q.key) ?? []}
+                  teams={teamById}
+                  today={today}
+                  collapsed={isCollapsed(q.key) && !(typed && touched.length > 0)}
+                  onToggle={() =>
+                    setToggled((prev) => new Map(prev).set(q.key, !isCollapsed(q.key)))
+                  }
+                  onEditSprint={onEditSprint}
+                  selection={
+                    selected && {
+                      barId: selected.bar.id,
+                      allocationId: selected.bar.segments.some(
+                        (s) => s.allocation.id === selection!.active,
+                      )
+                        ? selection!.active
+                        : selected.bar.segments[0]!.allocation.id,
+                    }
+                  }
+                  onSelect={(barId, allocationId) => {
+                    const bar = rows
+                      .get(q.key)!
+                      .flatMap((r) => r.bars)
+                      .find((b) => b.id === barId);
+                    if (bar) select(bar, allocationId);
+                  }}
+                  gesture={{
+                    editingId: editing?.bar.id ?? null,
+                    onStart: startByKeyboard,
+                    onPointerDown,
+                  }}
+                  ghost={
+                    ghost && touched.length > 0
+                      ? { ...ghost, from: touched[0]!, to: touched[touched.length - 1]! }
+                      : null
+                  }
+                  {...actions}
+                  onEditAllocation={(a: Allocation) => {
+                    setEditing(null);
+                    actions.onEditAllocation(a);
+                  }}
+                />
+              );
+            })}
+          </div>
         </div>
+        <ContextBar
+          selected={selected}
+          preview={editing ? { mode: editing.edit.mode, text: previewText } : null}
+          categories={categories}
+          canEdit={actions.canEdit}
+          canUndo={history.canUndo}
+          pending={history.isPending}
+          onEdit={actions.onEditAllocation}
+          onClear={() => setSelection(null)}
+          onStart={(mode) => {
+            if (!selected) return;
+            startByKeyboard(selected.bar, mode);
+            focusBar();
+          }}
+          onConfirm={() => {
+            if (!editing) return;
+            focusBar();
+            commit(editing.bar, editing.edit, "teclado");
+          }}
+          onCancel={() => {
+            setEditing(null);
+            focusBar();
+          }}
+          onUndo={undo}
+        />
       </div>
 
       <AlertDialog

@@ -7,7 +7,11 @@ import type { BarEdit } from "@/lib/gantt-edit";
 
 export type Selected = { quarter: GanttQuarter; row: GanttRow; bar: GanttBar };
 
-/** Resumo da barra selecionada ou da prévia do gesto. Altura fixa, para a grade não pular. */
+/**
+ * Resumo da barra selecionada ou da prévia do gesto. Flutua sobre o rodapé da
+ * grade em vez de ocupar uma linha: aparecer não pode deslocar as linhas no
+ * meio de um arraste (#256).
+ */
 export function ContextBar({
   selected,
   preview,
@@ -36,7 +40,10 @@ export function ContextBar({
   onCancel: () => void;
   onUndo: () => void;
 }) {
-  let text = "Clique numa barra para ver os detalhes.";
+  const undoable = canEdit && canUndo;
+  if (!selected && !preview && !undoable) return null;
+
+  let text = "";
   if (preview) {
     text = preview.text;
   } else if (selected) {
@@ -52,7 +59,7 @@ export function ContextBar({
   }
 
   return (
-    <div className="flex h-10 shrink-0 items-center gap-2 overflow-x-auto whitespace-nowrap rounded-md border border-border bg-surface-2 px-3 text-sm board-scroll">
+    <div className="absolute inset-x-3 bottom-4 z-50 flex h-10 items-center gap-2 overflow-x-auto whitespace-nowrap rounded-md border border-border bg-surface-2 px-3 text-sm shadow-lg board-scroll">
       <p aria-live="polite" className={selected ? "" : "text-muted-foreground"}>
         {text}
       </p>
@@ -113,7 +120,7 @@ export function ContextBar({
             </>
           ) : null}
           <div className="ml-auto flex shrink-0 gap-2">
-            {canEdit && canUndo ? (
+            {undoable ? (
               <Button
                 size="sm"
                 variant="ghost"

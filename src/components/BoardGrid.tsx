@@ -552,9 +552,10 @@ export function BoardGrid({
   return (
     <TooltipProvider delayDuration={300}>
       {/* `min-h-0 flex-1` e não `h-screen`: a casca já ocupa a viewport, e um
-          filho `h-screen` dentro dela produz rolagem dupla. O
-          `overflow-y-auto` do container do grid continua sendo o que rola. */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+          filho `h-screen` dentro dela produz rolagem dupla. Quem rola é o
+          container do grid; este só rola em janela baixa ou com zoom, quando a
+          altura mínima do `<main>` não cabe (#256). */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-background">
         {/* Toolbar DO PAINEL: só controles do quadro. Navegação, projeto, tema,
             logout e "Usuários" moram no cabeçalho da casca. */}
         <div className="shrink-0 border-b border-border bg-surface-2">
@@ -775,7 +776,7 @@ export function BoardGrid({
           </div>
         ) : null}
 
-        <main className="min-h-0 flex-1 p-4">
+        <main className="min-h-[26rem] flex-1 p-4">
           {failed ? (
             <LoadError message="Não foi possível carregar as alocações." onRetry={retry} />
           ) : loading ? (
