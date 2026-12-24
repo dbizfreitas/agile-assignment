@@ -30,26 +30,28 @@ export function replicaCandidates(
 ): ReplicaCandidate[] {
   const next = resolveNextSprint(sprints, sprint.id);
   const order = new Map(devs.map((d, i) => [d.id, i]));
-  return allocations
-    // Pessoa fora da lista não aparece na prévia: a demanda dela não vai escondida.
-    .filter((a) => a.sprint_id === sprint.id && order.has(a.dev_id))
-    .sort((a, b) => order.get(a.dev_id)! - order.get(b.dev_id)! || compareAllocations(a, b))
-    .map((allocation) => {
-      const blocked = replicaBlockReason(allocation, sprints, devs);
-      const there = allocations.some(
-        (a) =>
-          a.sprint_id === next?.id &&
-          a.dev_id === allocation.dev_id &&
-          a.tipo === allocation.tipo &&
-          a.title.trim() === allocation.title.trim(),
-      );
-      const note = there
-        ? `já está em ${next!.code}`
-        : allocation.tipo === "ferias"
-          ? "férias"
-          : null;
-      return { allocation, checked: !blocked && !note, blocked, note };
-    });
+  return (
+    allocations
+      // Pessoa fora da lista não aparece na prévia: a demanda dela não vai escondida.
+      .filter((a) => a.sprint_id === sprint.id && order.has(a.dev_id))
+      .sort((a, b) => order.get(a.dev_id)! - order.get(b.dev_id)! || compareAllocations(a, b))
+      .map((allocation) => {
+        const blocked = replicaBlockReason(allocation, sprints, devs);
+        const there = allocations.some(
+          (a) =>
+            a.sprint_id === next?.id &&
+            a.dev_id === allocation.dev_id &&
+            a.tipo === allocation.tipo &&
+            a.title.trim() === allocation.title.trim(),
+        );
+        const note = there
+          ? `já está em ${next!.code}`
+          : allocation.tipo === "ferias"
+            ? "férias"
+            : null;
+        return { allocation, checked: !blocked && !note, blocked, note };
+      })
+  );
 }
 
 /** As cópias na próxima sprint, no fim de cada célula e na ordem recebida. */

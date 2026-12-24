@@ -257,7 +257,7 @@ export function SprintRow({
               // para a célula não pesar mais que os cards.
               available
                 ? ""
-                : "cursor-not-allowed bg-muted-foreground/10 bg-[repeating-linear-gradient(135deg,transparent_0_6px,var(--hatch)_6px_7px)] [--hatch:color-mix(in_srgb,var(--muted-foreground)_70%,transparent)] dark:bg-muted-foreground/15 dark:[--hatch:color-mix(in_srgb,var(--muted-foreground)_60%,transparent)]"
+                : "cursor-not-allowed bg-muted-foreground/10 bg-[repeating-linear-gradient(135deg,transparent_0_11px,var(--hatch)_11px_12px)] [--hatch:color-mix(in_srgb,var(--muted-foreground)_70%,transparent)] dark:bg-muted-foreground/15 dark:[--hatch:color-mix(in_srgb,var(--muted-foreground)_60%,transparent)]"
             } ${dragOver === key ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`}
           >
             {body}
