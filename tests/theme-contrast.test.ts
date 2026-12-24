@@ -31,12 +31,29 @@ function contrast(a: string, b: string): number {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
+/** Cor `rgba()` pintada sobre um fundo opaco; `#rrggbb` passa como está. */
+function over(color: string, bg: string) {
+  const m = color.match(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/);
+  if (!m) return color;
+  const alpha = Number(m[4]);
+  const channels = [1, 2, 3].map((i) => {
+    const under = parseInt(bg.slice(2 * i - 1, 2 * i + 1), 16);
+    return Math.round(alpha * Number(m[i]) + (1 - alpha) * under);
+  });
+  return `#${channels.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
+
 describe.each([":root", ".dark"] as const)("contraste em %s (#243, #244, #234)", (theme) => {
   const t = tokens(theme);
 
   test.each(["background", "card", "muted", "secondary", "accent"])("texto sobre %s", (bg) => {
     expect(contrast(t["foreground"]!, t[bg]!)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t["muted-foreground"]!, t[bg]!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test.each(["nao-especificada", "especificada", "bug", "ferias"])("chip de status %s", (st) => {
+    const bg = over(t[`st-${st}`]!, t["card"]!);
+    expect(contrast(t[`st-${st}-fg`]!, bg)).toBeGreaterThanOrEqual(4.5);
   });
 
   test("texto sobre botões e texto de erro", () => {
