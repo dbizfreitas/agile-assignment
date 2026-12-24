@@ -34,6 +34,8 @@ export function AppShell({
   const pathname = useLocation({ select: (l) => l.pathname });
   const activeTab = TABS.find((t) => pathname.startsWith(t.to));
   const visibleTabs = TABS.filter((t) => routes.has(t.id));
+  // Usuários não é de um projeto.
+  const adminPage = pathname.startsWith("/admin");
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background">
@@ -46,11 +48,14 @@ export function AppShell({
               uma das quatro coisas que ele faz, não o todo. */}
           <h1 className="mr-auto text-base font-semibold leading-tight">Sprint Board</h1>
 
-          <ProjectSelect value={project} options={options} onChange={onProjectChange} />
+          {adminPage ? null : (
+            <ProjectSelect value={project} options={options} onChange={onProjectChange} />
+          )}
 
           {isAdmin ? (
             <Button size="sm" variant="ghost" asChild>
-              <Link to="/admin">
+              {/* O `aria-current="page"` vem do próprio Link quando a rota é a atual. */}
+              <Link to="/admin" activeProps={{ className: "bg-primary/15" }}>
                 <Users className="size-4" /> Usuários
               </Link>
             </Button>
@@ -66,42 +71,44 @@ export function AppShell({
             Tab + Enter e alimentam o histórico; ficam SEM navegação por setas
             de propósito, porque meia implementação de roving tabindex seria
             pior que nenhuma. */}
-        <nav
-          role="tablist"
-          aria-label="Navegação principal"
-          className="flex flex-wrap items-center gap-1 border-t border-border px-4 py-1.5"
-        >
-          {visibleTabs.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <Link
-                key={tab.id}
-                id={`tab-${tab.id}`}
-                role="tab"
-                to={tab.to}
-                activeOptions={{ exact: false }}
-                activeProps={{
-                  "aria-selected": true,
-                  className: `${TAB_BASE} bg-primary/15 text-foreground`,
-                }}
-                inactiveProps={{
-                  "aria-selected": false,
-                  className: `${TAB_BASE} text-muted-foreground hover:bg-accent hover:text-foreground`,
-                }}
-              >
-                <Icon className="size-4" /> {tab.label}
-              </Link>
-            );
-          })}
-        </nav>
+        {visibleTabs.length > 0 ? (
+          <nav
+            role="tablist"
+            aria-label="Navegação principal"
+            className="flex flex-wrap items-center gap-1 border-t border-border px-4 py-1.5"
+          >
+            {visibleTabs.map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <Link
+                  key={tab.id}
+                  id={`tab-${tab.id}`}
+                  role="tab"
+                  to={tab.to}
+                  activeOptions={{ exact: false }}
+                  activeProps={{
+                    "aria-selected": true,
+                    className: `${TAB_BASE} bg-primary/15 text-foreground`,
+                  }}
+                  inactiveProps={{
+                    "aria-selected": false,
+                    className: `${TAB_BASE} text-muted-foreground hover:bg-accent hover:text-foreground`,
+                  }}
+                >
+                  <Icon className="size-4" /> {tab.label}
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
       </header>
 
       {/* `min-h-0 flex-1` + `overflow-hidden`: a casca ocupa a viewport e cada
           painel controla a própria rolagem. É o que permite tirar o `h-screen`
           dos quatro painéis sem produzir barra de rolagem dupla. */}
       <div
-        role="tabpanel"
-        {...(activeTab ? { "aria-labelledby": `tab-${activeTab.id}` } : {})}
+        // `/admin` não é uma das guias: sem guia ativa não há painel de guia.
+        {...(activeTab ? { role: "tabpanel", "aria-labelledby": `tab-${activeTab.id}` } : {})}
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         {children}

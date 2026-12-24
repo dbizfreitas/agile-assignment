@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Link2, MailX, Trash2 } from "lucide-react";
+import { Link2, Loader2, MailX, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   deletePlatformUser,
@@ -13,13 +13,16 @@ import {
   blockedRoleReason,
   confirmationCopy,
   needsConfirmation,
+  roleChangedMessage,
   roleLabel,
   type RoleChange,
 } from "@/lib/role-change";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, type AppRole, type PlatformUser } from "@/lib/admin";
 import type { AppRoute } from "@/components/shell/tabs";
 import { RouteChips } from "./RouteChips";
-import { ErrorText } from "@/components/ErrorText";
+import { LoadError } from "@/components/LoadError";
+import { copyText } from "@/lib/clipboard";
+import { CopyLinkField } from "./CopyLinkField";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -31,6 +34,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -59,8 +69,9 @@ const ROLE_OPTIONS = [
   { value: NO_ROLE, role: null, label: "Sem acesso", description: "Não enxerga a plataforma" },
 ];
 
-// Gravações de papel e guias, inclusive os desfazeres: uma trava as outras.
-const ACCESS_KEY = ["platform-access"];
+// Gravações por usuário, inclusive os desfazeres: a chave é [..., userId, tipo] e
+// trava só a linha dele. "role" cobre o que muda a contagem de administradores.
+const ACCESS_KEY = "platform-access";
 
 // Aviso com "Desfazer" em aberto por usuário, um só para papel e guias. Um
 // aviso antigo desfaria por cima de uma mudança mais nova da mesma pessoa.
@@ -84,30 +95,93 @@ function formatDate(value: string | null): string {
 }
 
 export function UserTable({ currentUserId }: { currentUserId: string }) {
-  const qc = useQueryClient();
-
-  // Guarda o usuário ALVO (não só o id): o diálogo continua exibindo nome e
-  // e-mail durante a exclusão, e a linha some da lista no invalidate.
-  //
-  // A abertura é um estado SEPARADO, e `target` nunca volta a null no
-  // fechamento. Derivar `open` de `target !== null` parece mais enxuto, mas
-  // zerar o alvo ao fechar re-renderiza o texto sem ele enquanto o Radix
-  // ainda leva ~200 ms desaparecendo — a frase aparecia órfã ("perde o
-  // acesso imediatamente e sai desta lista.") em todo cancelamento. Manter o
-  // último alvo até a próxima abertura o sobrescrever custa nada.
-  const [target, setTarget] = useState<PlatformUser | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-
-  // Mesmo padrão do diálogo de exclusão: alvo e abertura separados.
-  const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
-  const [roleConfirmOpen, setRoleConfirmOpen] = useState(false);
-
   const usersQ = useQuery({
     queryKey: ["platform-users"],
     queryFn: () => listPlatformUsers(),
   });
 
-  const busy = useIsMutating({ mutationKey: ACCESS_KEY }) > 0;
+  if (usersQ.isLoading) {
+    return (
+      <p className="py-10 text-center text-sm text-muted-foreground">Carregando usuários...</p>
+    );
+  }
+
+  if (usersQ.isError) {
+    return (
+      <LoadError message={adminErrorMessage(usersQ.error)} onRetry={() => void usersQ.refetch()} />
+    );
+  }
+
+  const users = usersQ.data ?? [];
+  const adminCount = users.filter((u) => u.role === "admin").length;
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-border bg-surface">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>E-mail</TableHead>
+            <TableHead className="w-48">Papel</TableHead>
+            <TableHead className="w-64">Guias liberadas</TableHead>
+            <TableHead className="w-32">Último acesso</TableHead>
+            <TableHead className="w-48">Situação</TableHead>
+            <TableHead className="w-12">
+              <span className="sr-only">Ações</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {users.map((u) => (
+            <UserRow key={u.id} user={u} isSelf={u.id === currentUserId} adminCount={adminCount} />
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+function Saving({ label }: { label: string }) {
+  return (
+    <span role="status" className="shrink-0">
+      <Loader2 aria-hidden className="size-4 animate-spin text-muted-foreground" />
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+/** Cada linha tem as próprias gravações: a espera de uma não trava as outras. */
+function UserRow({
+  user: u,
+  isSelf,
+  adminCount,
+}: {
+  user: PlatformUser;
+  isSelf: boolean;
+  adminCount: number;
+}) {
+  const qc = useQueryClient();
+  const roleKey = [ACCESS_KEY, u.id, "role"];
+  const routesKey = [ACCESS_KEY, u.id, "routes"];
+
+  const savingRole = useIsMutating({ mutationKey: roleKey }) > 0;
+  const savingRoutes = useIsMutating({ mutationKey: routesKey }) > 0;
+  const busy = savingRole || savingRoutes;
+  const roleWritePending =
+    useIsMutating({
+      mutationKey: [ACCESS_KEY],
+      predicate: (m) => m.options.mutationKey?.[2] === "role",
+    }) > 0;
+
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  // Alvo e abertura separados: zerar o alvo ao fechar deixaria o texto do
+  // diálogo órfão enquanto o Radix ainda o está desaparecendo.
+  const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
+  const [roleConfirmOpen, setRoleConfirmOpen] = useState(false);
+
+  // Link que não deu para copiar sozinho.
+  const [link, setLink] = useState("");
+  const [linkOpen, setLinkOpen] = useState(false);
 
   async function writeRole(userId: string, role: AppRole | null) {
     const { error } = await supabase.rpc("set_user_role", {
@@ -163,7 +237,7 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
   }
 
   const undoRole = useMutation({
-    mutationKey: ACCESS_KEY,
+    mutationKey: roleKey,
     mutationFn: async (change: RoleChange) => {
       await writeRole(change.userId, change.from);
       // Revogar apagou as rotas no banco; devolver o papel não as traz de volta.
@@ -178,15 +252,13 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
   });
 
   const setRole = useMutation({
-    mutationKey: ACCESS_KEY,
+    mutationKey: roleKey,
     mutationFn: (change: RoleChange) => writeRole(change.userId, change.to),
     onMutate: (change) => dismissUndo(change.userId),
     onSuccess: (_data, change) => {
       setRoleConfirmOpen(false);
-      offerUndo(
-        change.userId,
-        `${change.email}: ${roleLabel(change.from)} → ${roleLabel(change.to)}`,
-        () => undoRole.mutate(change),
+      offerUndo(change.userId, roleChangedMessage(change.email, change.to), () =>
+        undoRole.mutate(change),
       );
     },
     onError: (error) => toast.error(adminErrorMessage(error)),
@@ -194,7 +266,7 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
   });
 
   const undoRoutes = useMutation({
-    mutationKey: ACCESS_KEY,
+    mutationKey: routesKey,
     mutationFn: (change: RoutesChange) => writeRoutes(change.userId, change.previous),
     onSuccess: () => toast.success("Alteração desfeita"),
     onError: (error) => toast.error(adminErrorMessage(error)),
@@ -202,7 +274,7 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
   });
 
   const setRoutes = useMutation({
-    mutationKey: ACCESS_KEY,
+    mutationKey: routesKey,
     mutationFn: (change: RoutesChange) => writeRoutes(change.userId, change.next),
     onMutate: (change) => dismissUndo(change.userId),
     onSuccess: (_data, change) => {
@@ -216,290 +288,262 @@ export function UserTable({ currentUserId }: { currentUserId: string }) {
   });
 
   // O link de convite do Supabase pode expirar antes do convite em si
-  // (Email OTP Expiration, padrão 24 h). "magiclink" funciona para um
-  // usuário que já existe — "invite" falharia.
+  // (Email OTP Expiration, padrão 24 h), e quem já entrou pode ter esquecido a
+  // senha. "magiclink" serve aos dois: é para usuário que já existe.
   const newLink = useMutation({
     mutationFn: async (email: string): Promise<string> => {
       const result = await generateInviteLink({ data: { email, kind: "magiclink" } });
       return result.link;
     },
-    onSuccess: async (link) => {
-      await navigator.clipboard.writeText(link);
-      toast.success("Novo link copiado");
+    onSuccess: async (value, email) => {
+      if (await copyText(value)) {
+        toast.success(`Link de ${email} copiado`);
+        return;
+      }
+      setLink(value);
+      setLinkOpen(true);
     },
     onError: (error) => toast.error(adminErrorMessage(error)),
   });
 
   const removeUser = useMutation({
+    mutationKey: roleKey,
     mutationFn: async (user: PlatformUser) => {
       await deletePlatformUser({ data: { userId: user.id } });
     },
     // Desfazer depois da exclusão devolveria acesso a quem acabou de perdê-lo.
     onMutate: (user) => dismissUndo(user.id),
     onSuccess: (_data, user) => {
-      toast.success(user.pendingInvite ? "Convite cancelado" : "Usuário excluído");
+      toast.success(
+        `${user.email}: ${user.pendingInvite ? "convite cancelado" : "usuário excluído"}`,
+      );
       setConfirmOpen(false);
-      void qc.invalidateQueries({ queryKey: ["platform-users"] });
-      void qc.invalidateQueries({ queryKey: ["role-audit"] });
     },
     onError: (error) => toast.error(adminErrorMessage(error)),
+    onSettled: invalidateAccess,
   });
 
-  if (usersQ.isLoading) {
-    return (
-      <p className="py-10 text-center text-sm text-muted-foreground">Carregando usuários...</p>
-    );
-  }
-
-  if (usersQ.isError) {
-    return (
-      <ErrorText className="justify-center py-10 text-sm">
-        {adminErrorMessage(usersQ.error)}
-      </ErrorText>
-    );
-  }
-
-  const users = usersQ.data ?? [];
-  const adminCount = users.filter((u) => u.role === "admin").length;
   const roleCopy = roleChange ? confirmationCopy(roleChange) : null;
 
   return (
-    <>
-      <div className="overflow-hidden rounded-xl border border-border bg-surface">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>E-mail</TableHead>
-              <TableHead className="w-40">Papel</TableHead>
-              <TableHead className="w-64">Guias liberadas</TableHead>
-              <TableHead className="w-32">Último acesso</TableHead>
-              <TableHead className="w-48">Situação</TableHead>
-              <TableHead className="w-12">
-                <span className="sr-only">Ações</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users.map((u) => (
-              <TableRow key={u.id}>
-                <TableCell className="font-medium">
-                  {u.email}
-                  {u.id === currentUserId ? (
-                    <span className="ml-2 text-[10px] text-muted-foreground">(você)</span>
-                  ) : null}
-                </TableCell>
-                <TableCell>
-                  <Select
-                    value={u.role ?? NO_ROLE}
-                    disabled={busy}
-                    onValueChange={(value) => {
-                      const change: RoleChange = {
-                        userId: u.id,
-                        email: u.email,
-                        from: u.role,
-                        to: value === NO_ROLE ? null : (value as AppRole),
-                        routes: u.routes,
-                      };
-                      if (needsConfirmation(change)) {
-                        setRoleChange(change);
-                        setRoleConfirmOpen(true);
-                      } else {
-                        setRole.mutate(change);
-                      }
-                    }}
-                  >
-                    <SelectTrigger className="h-8" aria-label={`Papel de ${u.email}`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ROLE_OPTIONS.map((option) => {
-                        const reason = blockedRoleReason({
-                          isSelf: u.id === currentUserId,
-                          from: u.role,
-                          to: option.role,
-                          adminCount,
-                        });
-                        return (
-                          <SelectItem
-                            key={option.value}
-                            value={option.value}
-                            disabled={reason !== null}
-                            // O motivo precisa ser lido: sem a opacidade de desabilitado.
-                            className="data-[disabled]:text-muted-foreground data-[disabled]:opacity-100"
-                          >
-                            <span className="flex flex-col">
-                              <span>{option.label}</span>
-                              {reason ? (
-                                <span className="max-w-64 whitespace-normal text-xs">{reason}</span>
-                              ) : (
-                                <span className="text-[10px] text-muted-foreground">
-                                  {option.description}
-                                </span>
-                              )}
-                            </span>
-                          </SelectItem>
-                        );
-                      })}
-                    </SelectContent>
-                  </Select>
-                </TableCell>
-                <TableCell>
-                  <RouteChips
-                    label={`Guias de ${u.email}`}
-                    value={u.routes}
-                    disabled={busy || u.role === null}
-                    onChange={(next) => {
-                      if (next.length === 0) {
-                        toast.error(
-                          "Deixe ao menos uma guia liberada. Para tirar o acesso, mude o papel para Sem acesso.",
-                        );
-                        return;
-                      }
-                      setRoutes.mutate({
-                        userId: u.id,
-                        email: u.email,
-                        previous: u.routes,
-                        next,
-                      });
-                    }}
-                  />
-                  {u.role !== null && u.routes.length === 0 ? (
-                    <p className="mt-1 text-xs text-muted-foreground">Nenhuma guia liberada</p>
-                  ) : null}
-                </TableCell>
-                <TableCell className="text-sm text-muted-foreground">
-                  {formatDate(u.lastSignInAt)}
-                </TableCell>
-                <TableCell>
-                  {u.pendingInvite ? (
-                    <div className="flex items-center gap-1.5">
-                      <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground">
-                        Pendente
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-xs"
-                        title="Gerar e copiar um novo link de acesso"
-                        aria-label={`Gerar e copiar novo link para ${u.email}`}
-                        disabled={newLink.isPending}
-                        onClick={() => newLink.mutate(u.email)}
-                      >
-                        <Link2 className="size-3.5" />
-                        Novo link
-                      </Button>
-                    </div>
-                  ) : (
-                    <span className="text-[11px] text-muted-foreground">Ativo</span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-muted-foreground hover:text-destructive-text"
-                    disabled={u.id === currentUserId || removeUser.isPending || busy}
-                    title={
-                      u.id === currentUserId
-                        ? "Você não pode excluir a própria conta"
-                        : u.pendingInvite
-                          ? "Cancelar convite"
-                          : "Excluir usuário"
-                    }
-                    aria-label={
-                      u.pendingInvite ? `Cancelar convite de ${u.email}` : `Excluir ${u.email}`
-                    }
-                    onClick={() => {
-                      setTarget(u);
-                      setConfirmOpen(true);
-                    }}
-                  >
-                    {u.pendingInvite ? (
-                      <MailX className="size-3.5" />
-                    ) : (
-                      <Trash2 className="size-3.5" />
-                    )}
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-
-      <AlertDialog open={roleConfirmOpen} onOpenChange={setRoleConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{roleCopy?.title}</AlertDialogTitle>
-            <AlertDialogDescription>{roleCopy?.description}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={setRole.isPending}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={setRole.isPending}
-              className={
-                roleCopy?.destructive
-                  ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                  : undefined
+    <TableRow>
+      <TableCell className="font-medium">
+        {u.email}
+        {isSelf ? <span className="ml-2 text-xs text-muted-foreground">(você)</span> : null}
+      </TableCell>
+      <TableCell>
+        <div className="flex items-center gap-2">
+          <Select
+            value={u.role ?? NO_ROLE}
+            disabled={busy}
+            onValueChange={(value) => {
+              const change: RoleChange = {
+                userId: u.id,
+                email: u.email,
+                from: u.role,
+                to: value === NO_ROLE ? null : (value as AppRole),
+                routes: u.routes,
+              };
+              if (needsConfirmation(change)) {
+                setRoleChange(change);
+                setRoleConfirmOpen(true);
+              } else {
+                setRole.mutate(change);
               }
-              onClick={(event) => {
-                // Fecha só no sucesso (ver o diálogo de exclusão).
-                event.preventDefault();
-                if (roleChange) setRole.mutate(roleChange);
-              }}
-            >
-              {setRole.isPending ? "Salvando..." : roleCopy?.action}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            }}
+          >
+            <SelectTrigger className="h-8" aria-label={`Papel de ${u.email}`}>
+              {/* Só o nome: a descrição fica na lista. */}
+              <SelectValue>{roleLabel(u.role)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {ROLE_OPTIONS.map((option) => {
+                const reason = blockedRoleReason({
+                  isSelf,
+                  from: u.role,
+                  to: option.role,
+                  adminCount,
+                  roleWritePending,
+                });
+                return (
+                  <SelectItem
+                    key={option.value}
+                    value={option.value}
+                    disabled={reason !== null}
+                    // O motivo precisa ser lido: sem a opacidade de desabilitado.
+                    className="data-[disabled]:text-muted-foreground data-[disabled]:opacity-100"
+                  >
+                    <span className="flex flex-col">
+                      <span>{option.label}</span>
+                      {reason ? (
+                        <span className="max-w-64 whitespace-normal text-xs">{reason}</span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">{option.description}</span>
+                      )}
+                    </span>
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+          {savingRole ? <Saving label={`Salvando o papel de ${u.email}`} /> : null}
+        </div>
+      </TableCell>
+      <TableCell>
+        <div className="flex items-center gap-2">
+          <RouteChips
+            label={`Guias de ${u.email}`}
+            value={u.routes}
+            disabled={busy || u.role === null}
+            onChange={(next) => {
+              if (next.length === 0) {
+                toast.error(
+                  "Deixe ao menos uma guia liberada. Para tirar o acesso, mude o papel para Sem acesso.",
+                );
+                return;
+              }
+              setRoutes.mutate({ userId: u.id, email: u.email, previous: u.routes, next });
+            }}
+          />
+          {savingRoutes ? <Saving label={`Salvando as guias de ${u.email}`} /> : null}
+        </div>
+        {u.role !== null && u.routes.length === 0 ? (
+          <p className="mt-1 text-xs text-muted-foreground">Nenhuma guia liberada</p>
+        ) : null}
+      </TableCell>
+      <TableCell className="text-sm text-muted-foreground">{formatDate(u.lastSignInAt)}</TableCell>
+      <TableCell>
+        <div className="flex items-center gap-1.5">
+          {u.pendingInvite ? (
+            <span className="rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground">
+              Pendente
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">Ativo</span>
+          )}
+          {/* `aria-disabled`, e não `disabled`: o botão segura o foco para o diálogo devolver. */}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-xs aria-disabled:opacity-50"
+            title="Gerar e copiar um novo link de acesso"
+            aria-label={`Gerar link de acesso para ${u.email}`}
+            aria-disabled={newLink.isPending}
+            onClick={() => {
+              if (!newLink.isPending) newLink.mutate(u.email);
+            }}
+          >
+            <Link2 className="size-3.5" />
+            Novo link
+          </Button>
+        </div>
+      </TableCell>
+      <TableCell>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-muted-foreground hover:text-destructive-text"
+          disabled={isSelf || busy}
+          title={
+            isSelf
+              ? "Você não pode excluir a própria conta"
+              : u.pendingInvite
+                ? "Cancelar convite"
+                : "Excluir usuário"
+          }
+          aria-label={u.pendingInvite ? `Cancelar convite de ${u.email}` : `Excluir ${u.email}`}
+          onClick={() => setConfirmOpen(true)}
+        >
+          {u.pendingInvite ? <MailX className="size-3.5" /> : <Trash2 className="size-3.5" />}
+        </Button>
 
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {target?.pendingInvite ? "Cancelar convite?" : "Excluir usuário?"}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {target?.pendingInvite ? (
-                <>
-                  {target.email} não poderá mais entrar com o link enviado. Para voltar atrás, será
-                  preciso convidar de novo.
-                </>
-              ) : (
-                <>
-                  {target?.name ? `${target.name} (${target.email})` : target?.email} perde o acesso
-                  imediatamente e sai desta lista. O histórico de alterações dele é mantido. Para
-                  voltar, precisará de um acesso concedido de novo.
-                </>
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={removeUser.isPending}>
-              {target?.pendingInvite ? "Manter convite" : "Cancelar"}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={removeUser.isPending}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={(event) => {
-                // Sem isto o Radix fecha o diálogo no clique, e uma falha na
-                // exclusão viraria um toast sem contexto nenhum na tela.
-                event.preventDefault();
-                if (target) removeUser.mutate(target);
-              }}
-            >
-              {target?.pendingInvite
-                ? removeUser.isPending
-                  ? "Cancelando..."
-                  : "Cancelar convite"
-                : removeUser.isPending
-                  ? "Excluindo..."
-                  : "Excluir"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+        {/* Em portal: nada disto vira elemento dentro da célula. */}
+        <AlertDialog open={roleConfirmOpen} onOpenChange={setRoleConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{roleCopy?.title}</AlertDialogTitle>
+              <AlertDialogDescription>{roleCopy?.description}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={setRole.isPending}>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={setRole.isPending}
+                className={
+                  roleCopy?.destructive
+                    ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    : undefined
+                }
+                onClick={(event) => {
+                  // Fecha só no sucesso (ver o diálogo de exclusão).
+                  event.preventDefault();
+                  if (roleChange) setRole.mutate(roleChange);
+                }}
+              >
+                {setRole.isPending ? "Salvando..." : roleCopy?.action}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {u.pendingInvite ? "Cancelar convite?" : "Excluir usuário?"}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {u.pendingInvite ? (
+                  <>
+                    {u.email} não poderá mais entrar com o link enviado. Para voltar atrás, será
+                    preciso convidar de novo.
+                  </>
+                ) : (
+                  <>
+                    {u.name ? `${u.name} (${u.email})` : u.email} perde o acesso imediatamente e sai
+                    desta lista. O histórico de alterações dele é mantido. Para voltar, precisará de
+                    um acesso concedido de novo.
+                  </>
+                )}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={removeUser.isPending}>
+                {u.pendingInvite ? "Manter convite" : "Cancelar"}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={removeUser.isPending}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={(event) => {
+                  // Sem isto o Radix fecha o diálogo no clique, e uma falha na
+                  // exclusão viraria um toast sem contexto nenhum na tela.
+                  event.preventDefault();
+                  removeUser.mutate(u);
+                }}
+              >
+                {u.pendingInvite
+                  ? removeUser.isPending
+                    ? "Cancelando..."
+                    : "Cancelar convite"
+                  : removeUser.isPending
+                    ? "Excluindo..."
+                    : "Excluir"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <Dialog open={linkOpen} onOpenChange={setLinkOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="break-all">Link de acesso de {u.email}</DialogTitle>
+              <DialogDescription>
+                Quem abre este link entra na conta dessa pessoa. Envie só para ela.
+              </DialogDescription>
+            </DialogHeader>
+            <CopyLinkField id={`link-${u.id}`} label="Link de acesso" link={link} initiallyFailed />
+          </DialogContent>
+        </Dialog>
+      </TableCell>
+    </TableRow>
   );
 }
