@@ -19,6 +19,24 @@ export function needsConfirmation({ from, to }: Pick<RoleChange, "from" | "to">)
   return from !== to && (to === null || to === "admin" || from === "admin");
 }
 
+/** Espelha as recusas do banco (W2002 e W2003), para a opção já aparecer desabilitada. */
+export function blockedRoleReason({
+  isSelf,
+  from,
+  to,
+  adminCount,
+}: {
+  isSelf: boolean;
+  from: AppRole | null;
+  to: AppRole | null;
+  adminCount: number;
+}): string | null {
+  if (from !== "admin" || to === "admin") return null;
+  if (isSelf) return "Você não pode remover seu próprio acesso de administrador.";
+  if (adminCount <= 1) return "É necessário ao menos um administrador na plataforma.";
+  return null;
+}
+
 /** Só faz sentido para mudanças em que `needsConfirmation` é verdadeiro. */
 export function confirmationCopy({ email, to }: RoleChange): {
   title: string;
@@ -29,7 +47,7 @@ export function confirmationCopy({ email, to }: RoleChange): {
   if (to === null) {
     return {
       title: "Remover o acesso?",
-      description: `${email} deixa de enxergar a plataforma imediatamente e perde as rotas liberadas.`,
+      description: `${email} deixa de enxergar a plataforma imediatamente e perde as guias liberadas.`,
       action: "Remover acesso",
       destructive: true,
     };

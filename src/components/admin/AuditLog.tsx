@@ -26,7 +26,7 @@ function routeLabel(entry: AuditEntry): string {
  * A coluna "Mudança" descreve o eixo de PAPEL. Nem todo evento mexe nele:
  * `route_grant`/`route_revoke` (eixo de rota) e `cancel` (convite cancelado)
  * gravam os dois lados nulos, e aí "— → —" é só ruído — o que aconteceu já
- * está nas colunas "Ação" e "Rota".
+ * está nas colunas "Ação" e "Guia".
  *
  * A condição olha para o DADO (nenhum papel dos dois lados), não para o tipo
  * de ação: assim uma ação futura que também não mexa em papel entra no caso
@@ -90,7 +90,7 @@ export function AuditLog() {
               <TableHead>Alvo</TableHead>
               <TableHead>Responsável</TableHead>
               <TableHead className="w-44">Mudança</TableHead>
-              <TableHead className="w-32">Rota</TableHead>
+              <TableHead className="w-32">Guia</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
