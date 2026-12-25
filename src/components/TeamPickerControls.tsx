@@ -2,6 +2,7 @@ import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Check } from "lucide-react";
 import { SelectItem } from "@/components/ui/select";
 import { TEAM_COLORS, type Team } from "@/lib/board";
+import { dataColor } from "@/lib/data-color";
 
 // Nomes das cores das duas paletas (times e categorias), para quem não as vê.
 const COLOR_NAMES: Record<string, string> = {
@@ -54,14 +55,14 @@ export function TeamColorSwatches({
         <RadioGroup.Item
           key={c}
           value={c}
-          style={{ backgroundColor: c }}
+          style={{ backgroundColor: dataColor(c) }}
           className={`flex size-7 cursor-pointer items-center justify-center rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring ${
             value === c ? "scale-110 ring-2 ring-ring ring-offset-2" : ""
           }`}
           aria-label={COLOR_NAMES[c] ?? `Cor ${c}`}
         >
           <RadioGroup.Indicator>
-            <Check aria-hidden className="size-4 text-white" />
+            <Check aria-hidden className="size-4 text-white dark:text-background" />
           </RadioGroup.Indicator>
         </RadioGroup.Item>
       ))}
@@ -78,7 +79,10 @@ export function TeamSelectOption({ team }: { team: Pick<Team, "id" | "name" | "c
   return (
     <SelectItem value={team.id}>
       <span className="flex items-center gap-2">
-        <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: team.color }} />
+        <span
+          className="size-2.5 shrink-0 rounded-full"
+          style={{ backgroundColor: dataColor(team.color) }}
+        />
         {team.name}
       </span>
     </SelectItem>

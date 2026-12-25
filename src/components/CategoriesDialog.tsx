@@ -32,6 +32,7 @@ import { useDiscardGuard } from "@/hooks/use-discard-guard";
 import { useSubmitLock } from "@/hooks/use-submit-lock";
 import { CATEGORY_COLORS, type AllocationCategory } from "@/lib/categories";
 import type { JiraProjectKey } from "@/lib/projects";
+import { dataColor } from "@/lib/data-color";
 
 const NEW_CATEGORY = "__new__";
 
@@ -224,7 +225,7 @@ export function CategoriesDialog({
                     <span
                       aria-hidden
                       className="size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: c.color }}
+                      style={{ backgroundColor: dataColor(c.color) }}
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm">{c.name}</span>

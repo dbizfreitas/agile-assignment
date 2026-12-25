@@ -7,6 +7,7 @@ import type { GanttBar, GanttQuarter, GanttSegment } from "@/lib/gantt";
 import type { BarEdit } from "@/lib/gantt-edit";
 import { TIPO_ICON } from "./category";
 import { DEV_COL_PX, NAV_SCROLL_MARGIN } from "./layout";
+import { dataColor } from "@/lib/data-color";
 
 /** Semanas do segmento dentro da própria sprint: `sem. 1–2`. */
 function segmentWeeks(quarter: GanttQuarter, segment: GanttSegment) {
@@ -159,7 +160,7 @@ export function GanttBarView({
             gridColumn: `${bar.from + 2} / ${bar.to + 3}`,
             gridRow: row,
             ...NAV_SCROLL_MARGIN,
-            borderColor: category.color,
+            borderColor: dataColor(category.color),
             backgroundColor: `color-mix(in oklab, ${category.color} 18%, var(--surface))`,
           }}
           className={`relative z-[2] mx-0.5 flex ${short ? "h-10" : "h-7"} min-w-0 select-none items-center gap-1 self-center overflow-clip rounded-md border px-1 text-left text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${

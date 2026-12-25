@@ -210,6 +210,9 @@
   --surface: var(--card);
   --surface-2: #f0f7fc;
   --grid-line: #c9d9e8;
+  /* Cores de time e categoria sobre a superfície: ver `dataColor`. */
+  --data-weight: 95%;
+  --data-toward: #000000;
   --header: var(--card);
   --header-foreground: var(--foreground);
 
@@ -230,6 +233,8 @@
 .dark {
   --surface-2: #10254a;
   --grid-line: #3a5285;
+  --data-weight: 60%;
+  --data-toward: #ffffff;
 
   --st-nao-especificada: rgba(255, 198, 26, 0.12);
   --st-nao-especificada-fg: #ffc61a;

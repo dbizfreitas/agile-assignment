@@ -16,6 +16,7 @@ import type { AllocationStatus, AllocationTipo, Dev, Team } from "@/lib/board";
 import { resultsLabel } from "@/lib/board-results";
 import type { BoardSearch } from "@/lib/board-search";
 import type { BoardVisibility } from "@/lib/board-visibility";
+import { dataColor } from "@/lib/data-color";
 
 /** Valor do filtro "Ano" sem ano escolhido: o padrão de cada visão. */
 const DEFAULT_YEAR = "padrao";
@@ -231,7 +232,10 @@ export function BoardToolbar({
                   {teamHidden ? (
                     <EyeOff aria-hidden className="size-3.5 shrink-0" />
                   ) : (
-                    <span className="size-2 rounded-full" style={{ backgroundColor: t.color }} />
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: dataColor(t.color) }}
+                    />
                   )}
                   {t.name}
                   {partial > 0 ? (

@@ -5,6 +5,7 @@ import { FALLBACK_CATEGORIES, type AllocationCategory } from "@/lib/categories";
 import { ls, save } from "@/lib/local-storage";
 import { TIPO_ICON } from "./category";
 import { HATCH } from "./layout";
+import { dataColor } from "@/lib/data-color";
 
 const LS_COLLAPSED = "ganttLegendCollapsed";
 
@@ -38,7 +39,7 @@ export function GanttLegend({ categories }: { categories: AllocationCategory[] }
                 aria-hidden
                 className="h-3 w-4 rounded-sm border"
                 style={{
-                  borderColor: c.color,
+                  borderColor: dataColor(c.color),
                   backgroundColor: `color-mix(in oklab, ${c.color} 18%, var(--surface))`,
                 }}
               />

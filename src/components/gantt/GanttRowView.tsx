@@ -19,6 +19,7 @@ import {
   NAV_SCROLL_MARGIN,
   STICKY_TOP_PX,
 } from "./layout";
+import { dataColor } from "@/lib/data-color";
 
 export type GanttSelection = { barId: string; allocationId: string };
 
@@ -91,7 +92,7 @@ export function GanttRowView({
         style={{
           gridColumn: 1,
           gridRow: "1 / -1",
-          boxShadow: `inset 3px 0 0 0 ${team?.color ?? "transparent"}`,
+          boxShadow: `inset 3px 0 0 0 ${dataColor(team?.color)}`,
         }}
         className="group sticky left-0 z-20 flex items-center gap-1 border-r border-grid-line bg-surface py-1 pl-3 pr-2"
       >
