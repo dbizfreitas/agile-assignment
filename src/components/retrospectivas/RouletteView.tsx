@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { RotateCcw, Shuffle } from "lucide-react";
+import { Dices, RotateCcw, Shuffle } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -204,8 +204,9 @@ export function RouletteView() {
               ) : null}
             </div>
 
-            <Card className="flex flex-col items-center gap-4 p-6">
-              <div className="grid min-h-[18rem] w-full">
+            {/* `dark` fixo: o palco é escuro também no tema claro, como os heróis da marca. */}
+            <Card className="dark bg-stage flex flex-col items-center gap-6 rounded-[20px] px-6 py-8">
+              <div className="grid min-h-[20rem] w-full">
                 {/* A região aria-live existe desde o primeiro render, mesmo vazia: é o
                 que faz o leitor de tela anunciar o vencedor quando ele aparece. A
                 altura mínima cabe o nome em duas linhas, para nada saltar. */}
@@ -227,6 +228,17 @@ export function RouletteView() {
                     />
                   ) : null}
                 </div>
+                {/* Antes do primeiro giro o palco não fica vazio. */}
+                {!roulette.spinning && !winner ? (
+                  <div
+                    aria-hidden="true"
+                    className="col-start-1 row-start-1 flex items-center justify-center"
+                  >
+                    <span className="flex size-32 items-center justify-center rounded-full border border-primary text-primary">
+                      <Dices className="size-14" strokeWidth={1.5} />
+                    </span>
+                  </div>
+                ) : null}
                 {/* Fora da região viva: cada troca de destaque seria anunciada. */}
                 {highlighted ? (
                   <div
@@ -347,8 +359,8 @@ function Hero({
 }) {
   const color = avatarColor(p, index);
   return (
-    <div className={cn("flex max-w-full flex-col items-center gap-2", className)}>
-      <Avatar className="size-32 ring-2 ring-primary">
+    <div className={cn("flex max-w-full flex-col items-center gap-3", className)}>
+      <Avatar className="size-32 ring-2 ring-primary ring-offset-4 ring-offset-background">
         <AvatarImage src={photoUrl} alt="" />
         <AvatarFallback
           style={{ backgroundColor: color, color: initialsColor(color) }}
@@ -360,10 +372,11 @@ function Hero({
       <p className="max-w-full break-words text-center text-5xl font-bold leading-tight">
         {shortName(p.name)}
       </p>
+      <span aria-hidden className="h-px w-[220px] max-w-full bg-primary" />
       {/* No giro a linha só guarda o lugar: mesmo tamanho, nada salta. */}
       <p
         className={cn(
-          "text-base uppercase tracking-wider text-muted-foreground",
+          "rounded-full border border-primary px-4 py-1 text-sm font-bold uppercase tracking-[.14em] text-foreground",
           drawing && "invisible",
         )}
       >

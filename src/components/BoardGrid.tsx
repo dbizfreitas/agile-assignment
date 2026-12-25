@@ -1102,7 +1102,7 @@ export function BoardGrid({
                                   <span className="flex w-full items-center gap-2">
                                     <span
                                       className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                                      style={{ backgroundColor: team?.color ?? "#94a3b8" }}
+                                      style={{ backgroundColor: team?.color ?? "#5e5e5e" }}
                                     >
                                       {d.initials || d.name.slice(0, 2).toUpperCase()}
                                     </span>
