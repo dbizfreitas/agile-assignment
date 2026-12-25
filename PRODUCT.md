@@ -69,6 +69,7 @@ Junta, por projeto, o plano de quem faz o quê (dado próprio) com a execução 
 - **A marca oficial da Way2 é obrigatória:** Nunito Sans, logo e cores oficiais, conforme a skill `way2-marca`. Prevalece sobre a paridade visual com a Visão Agile.
 - **Regras aplicadas (discussão #253, seguindo a skill):** tema escuro por padrão, com claro opcional; Nunito Sans 300 no texto e 700 em títulos e destaques; sem cor de sucesso, alerta ou erro nos status, que levam ícone ou texto; botões em pílula. Verde, amarelo e vermelho só identificam o tipo da alocação.
 - **Fora da paleta por decisão do time (23/12/2026):** cores de times, categorias e avatares.
+- **Cores com significado (discussão #253, seguindo a skill `impeccable`):** o vermelho da marca fica em erros e ações destrutivas, sempre com texto ou ícone. Cores de times e categorias identificam dados: passam por `dataColor`, com pelo menos 3:1 nos dois temas, e nunca são o único sinal.
 
 ## Evidence on Hand
 

@@ -96,6 +96,8 @@ import { DevDialog } from "./DevDialog";
 import { SprintDialog } from "./SprintDialog";
 import { ReplicateSprintDialog } from "./ReplicateSprintDialog";
 import { TeamsDialog } from "./TeamsDialog";
+import { dataColor } from "@/lib/data-color";
+import { INACTIVE_COLOR, initialsColor } from "@/lib/retrospectivas/participants";
 
 /** Preferência das teclas soltas (#149); ausente = ligadas. */
 const SINGLE_KEYS = "atalhosDeUmaTecla";
@@ -1001,7 +1003,7 @@ export function BoardGrid({
                             title={`Exibir ${d.name}`}
                             aria-label={`Exibir ${d.name}`}
                             style={{
-                              boxShadow: `inset 0 -3px 0 0 ${team?.color ?? "transparent"}`,
+                              boxShadow: `inset 0 -3px 0 0 ${dataColor(team?.color)}`,
                             }}
                             className="flex w-full min-w-0 flex-col items-center gap-2 overflow-hidden bg-surface-2 py-2 hover:bg-secondary"
                           >
@@ -1078,7 +1080,7 @@ export function BoardGrid({
                               if (isFocusGivenBack(e.target)) e.preventDefault();
                             }}
                             style={{
-                              boxShadow: `inset 0 -3px 0 0 ${team?.color ?? "transparent"}`,
+                              boxShadow: `inset 0 -3px 0 0 ${dataColor(team?.color)}`,
                             }}
                             className={`group sticky top-0 z-30 flex overflow-hidden border-b border-r border-grid-line bg-surface-2 last:border-r-0 ${
                               canEdit ? "cursor-grab hover:bg-secondary active:cursor-grabbing" : ""
@@ -1101,8 +1103,11 @@ export function BoardGrid({
                                 <>
                                   <span className="flex w-full items-center gap-2">
                                     <span
-                                      className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                                      style={{ backgroundColor: team?.color ?? "#5e5e5e" }}
+                                      className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                                      style={{
+                                        backgroundColor: team?.color ?? INACTIVE_COLOR,
+                                        color: initialsColor(team?.color ?? INACTIVE_COLOR),
+                                      }}
                                     >
                                       {d.initials || d.name.slice(0, 2).toUpperCase()}
                                     </span>
