@@ -11,6 +11,8 @@ export const SP_FIELD = process.env["JIRA_SP_FIELD"]?.trim() || "customfield_100
 export const SPRINT_FLD = process.env["JIRA_SPRINT_FIELD"]?.trim() || "customfield_10007";
 export const REVIEWER_FIELD = process.env["JIRA_REVIEWER_FIELD"]?.trim() || "customfield_10200";
 export const CHAMADOS_FIELD = process.env["JIRA_CHAMADOS_FIELD"]?.trim() || "customfield_12449";
+export const FINANCIADOR_FIELD =
+  process.env["JIRA_FINANCIADOR_FIELD"]?.trim() || "customfield_12438";
 // Deriva da lista única do cliente (src/lib/projects.ts) em vez de repetir as
 // quatro chaves: um projeto novo entra em um lugar só. `Set<string>` explícito
 // porque os chamadores testam `.has(key.toUpperCase())`, cujo argumento é

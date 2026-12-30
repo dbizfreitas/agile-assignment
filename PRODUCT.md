@@ -53,6 +53,7 @@ Junta, por projeto, o plano de quem faz o quê (dado próprio) com a execução 
 
 - Uma semana da sprint equivale a 5 dias úteis. O número de sprints por trimestre varia.
 - Alocações não depende do Jira: se ele cair, o planejamento continua funcionando. Compromisso e Cycle Time dependem.
+- O Jira sugere o tipo da alocação, a partir do tipo do item e do campo Financiador; a pessoa decide, e um card existente nunca muda sozinho. "Especificada" é manual, porque nenhum status do Jira indica isso nos quatro projetos (issue #153).
 - A interface é em português do Brasil.
 - O app funciona em tema claro e escuro.
 - O projeto é sincronizado com o Lovable; a branch conectada precisa ficar sempre funcionando.
@@ -60,7 +61,6 @@ Junta, por projeto, o plano de quem faz o quê (dado próprio) com a execução 
 
 **Decisões em aberto**
 
-- Se status e tipo da alocação devem vir do Jira em vez de digitados à mão (issue #153).
 - Como o projeto é definido quando Alocações é aberta dentro da Visão Agile (issue #13).
 
 ## Brand Commitments

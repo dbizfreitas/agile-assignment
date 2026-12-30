@@ -15,7 +15,7 @@ export function normalizeJiraKey(text: string): string | null {
   return JIRA_KEY_EXACT_RE.test(value) ? value : null;
 }
 
-function isJiraUrl(url: string): boolean {
+export function isJiraUrl(url: string): boolean {
   return url.trim().toLowerCase().startsWith(JIRA_BASE.toLowerCase());
 }
 

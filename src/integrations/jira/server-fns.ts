@@ -8,6 +8,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { IssueResponse, JiraProject, SprintResponse } from "@/lib/compromisso/types";
 import type { CycleTimeMode, CycleTimeResponse } from "@/lib/cycle-time/types";
+import type { JiraTicketInfo } from "@/lib/jira-ticket-info";
 
 /**
  * Erro que cruza a fronteira do RPC é serializado por `message` — sem este
@@ -78,4 +79,15 @@ export const getJiraCycleTime = createServerFn({ method: "GET" })
     return mapJiraError("cycle-time", () =>
       fetchCycleTime(data.project, data.mode, data.force ?? false),
     );
+  });
+
+// Para o diálogo da demanda (#153): quem tem só a guia Alocações também lê.
+export const getJiraTicketInfos = createServerFn({ method: "GET" })
+  .validator((data: { keys: string[] }) => data)
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context, data }): Promise<JiraTicketInfo[]> => {
+    const { assertRouteAccess } = await import("./access.server");
+    await assertRouteAccess(context.supabase, context.userId, "alocacoes");
+    const { fetchTicketInfos } = await import("./tickets.server");
+    return mapJiraError("tickets", () => fetchTicketInfos(data.keys));
   });
