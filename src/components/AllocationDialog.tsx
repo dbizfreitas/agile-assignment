@@ -48,6 +48,7 @@ import {
   clampWeeksToSprint,
   hasSpecStatus,
   sprintWeeks,
+  tipoInfo,
   weekLabel,
   type AllocationStatus,
   type AllocationTicket,
@@ -59,6 +60,8 @@ import type { JiraProjectKey } from "@/lib/projects";
 import type { AllocationDraft } from "@/lib/allocation-draft";
 import { defaultCategory } from "@/lib/categories";
 import { useCategoriesQuery } from "@/hooks/use-board-queries";
+import { useJiraTickets } from "@/hooks/use-jira-tickets";
+import { jiraKeyOf } from "@/lib/jira-ticket-info";
 import { boardErrorMessage } from "@/lib/board-errors";
 import {
   extractJiraKey,
@@ -141,6 +144,14 @@ export function AllocationDialog({
   const [tickets, setTickets] = useState<AllocationTicket[]>([]);
   const [status, setStatus] = useState<AllocationStatus>("nao_especificada");
   const [tipo, setTipo] = useState<AllocationTipo>("planejado");
+  // Demanda nova acompanha o tipo do Jira até a pessoa escolher um (#153).
+  const [tipoPicked, setTipoPicked] = useState(false);
+  const jira = useJiraTickets(tickets, !!draft);
+  const followsJira = !draft?.id && !tipoPicked;
+  const pickTipo = (value: AllocationTipo) => {
+    setTipo(value);
+    setTipoPicked(true);
+  };
   const [notes, setNotes] = useState("");
   const [weekStart, setWeekStart] = useState<number | null>(null);
   const [weekEnd, setWeekEnd] = useState<number | null>(null);
@@ -205,6 +216,7 @@ export function AllocationDialog({
     setTickets(values.tickets);
     setStatus(values.status);
     setTipo(values.tipo);
+    setTipoPicked(false);
     setNotes(values.notes);
     setCategoryId(values.categoryId);
     setWeekStart(values.weekStart);
@@ -221,6 +233,14 @@ export function AllocationDialog({
     // (refetch em segundo plano) apagaria a edição em andamento.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
+
+  useEffect(() => {
+    // `undefined`: resposta a caminho ou falha; o tipo fica como está, para não
+    // voltar ao padrão no meio da digitação de outro ticket.
+    if (draft && followsJira && jira.tipo !== undefined) {
+      setTipo(jira.tipo ?? draft.tipo ?? "planejado");
+    }
+  }, [draft, followsJira, jira.tipo]);
 
   const weeks = useMemo(() => (sprint ? sprintWeeks(sprint) : []), [sprint]);
 
@@ -437,7 +457,7 @@ export function AllocationDialog({
     ticketKeyProblem(t) !== null || shownUrlProblemAt(t, i) !== null;
 
   // Leva a pessoa até o que impede o Salvar: rola até a primeira linha com
-  // problema REAL (pode estar fora da área visível de `max-h-32`) e foca o
+  // problema REAL (pode estar fora da área visível de `max-h-48`) e foca o
   // campo inválido.
   const revealFirstTicketProblem = () => {
     // Fechado, o campo nem existe: abre antes de rolar e focar.
@@ -608,7 +628,7 @@ export function AllocationDialog({
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="alloc-tipo">Tipo</Label>
-                  <Select value={tipo} onValueChange={(v) => setTipo(v as AllocationTipo)}>
+                  <Select value={tipo} onValueChange={(v) => pickTipo(v as AllocationTipo)}>
                     <SelectTrigger id="alloc-tipo">
                       <SelectValue />
                     </SelectTrigger>
@@ -627,6 +647,27 @@ export function AllocationDialog({
                     </SelectContent>
                   </Select>
                 </div>
+                {followsJira && jira.tipo ? (
+                  <p className="col-span-2 text-xs text-muted-foreground">
+                    Tipo preenchido pelo Jira. Você pode trocar.
+                  </p>
+                ) : null}
+                {/* Férias é escolha deliberada: não se compara com o Jira. */}
+                {jira.tipo && jira.tipo !== tipo && hasSpecStatus(tipo) ? (
+                  <WarningText className="col-span-2">
+                    <div className="flex flex-wrap items-center gap-x-2">
+                      <span>No Jira: {tipoInfo(jira.tipo).label}.</span>
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="h-auto p-0 text-xs"
+                        onClick={() => jira.tipo && pickTipo(jira.tipo)}
+                      >
+                        Usar {tipoInfo(jira.tipo).label}
+                      </Button>
+                    </div>
+                  </WarningText>
+                ) : null}
               </div>
 
               <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
@@ -721,16 +762,18 @@ export function AllocationDialog({
                   <div className="space-y-1.5">
                     <Label>Tickets</Label>
                     <div className="space-y-2">
-                      {/* max-h-32 ≈ 3 linhas (h-9 cada + gap-2) — a 4ª em diante rola só
+                      {/* max-h-48 ≈ 3 linhas (campo, status no Jira e gap-2) — a 4ª em diante rola só
                   aqui dentro, sem esticar o diálogo inteiro. Auto-rola para o
                   fim ao adicionar linha, para a mais nova ficar sempre visível. */}
-                      <div ref={ticketsListRef} className="max-h-32 space-y-2 overflow-y-auto pr-1">
+                      <div ref={ticketsListRef} className="max-h-48 space-y-2 overflow-y-auto pr-1">
                         {tickets.map((t, i) => {
                           const linked = ticketKeyMismatch(t);
                           const typed = t.key.trim().toUpperCase();
                           const shownUrlProblem = shownUrlProblemAt(t, i);
                           const keyProblem = ticketKeyProblem(t);
                           const otherProject = ticketProjectMismatch(t, project);
+                          const jiraKey = jiraKeyOf(t);
+                          const inJira = jiraKey ? jira.byKey.get(jiraKey) : undefined;
                           // Ids das mensagens, ligados aos inputs por aria-describedby
                           // (issue #70). Sem role="alert": o erro de chave aparece a
                           // cada tecla e viraria ruído no leitor de tela; o foco no
@@ -807,6 +850,14 @@ export function AllocationDialog({
                                   <Trash2 className="size-4" />
                                 </Button>
                               </div>
+                              {inJira?.status ? (
+                                <p className="text-xs text-muted-foreground">
+                                  Status no Jira: {inJira.status}
+                                </p>
+                              ) : null}
+                              {inJira && !inJira.status ? (
+                                <WarningText>{jiraKey} não foi encontrado no Jira.</WarningText>
+                              ) : null}
                               {keyProblem ? (
                                 <ErrorText id={keyErrId}>
                                   "{t.key.trim()}" não é uma chave Jira (ex.: {project}-123).
@@ -877,6 +928,11 @@ export function AllocationDialog({
                           );
                         })}
                       </div>
+                      {jira.failed ? (
+                        <p className="text-xs text-muted-foreground">
+                          Não foi possível consultar o Jira. Você pode salvar normalmente.
+                        </p>
+                      ) : null}
                       <Button variant="outline" size="sm" onClick={addTicketRow}>
                         <Plus className="size-3.5" /> Ticket
                       </Button>
